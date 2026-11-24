@@ -11,7 +11,7 @@ import { RenameDocumentDialog } from '@/components/RenameDocumentDialog';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const UNNUMBERED = 'UNNUMBERED-aaaaaaaaaaaaaaaaaaaa';
-const VERT = 'MCI-TRT-167230-SANDALS-ST LUCIA RO-REV0.1';
+const TYPED_NUMBER = 'MCI-TRT-167230-SANDALS-ST LUCIA RO-REV0.1';
 const FIXED = 'MCI-TRT-167230-SANDALS-ST LUCIA RO-OMM-REV0.1';
 
 let root: Root;
@@ -66,7 +66,7 @@ afterEach(async () => {
 describe('Assign document number: missing doc type', () => {
   it('shows the specific error and a suggestion that only fills the field', async () => {
     await render(UNNUMBERED, { projectType: 'TRT', docType: 'OMM', manualStatus: 'Master' });
-    await type(VERT);
+    await type(TYPED_NUMBER);
     await act(async () => button('Assign number')!.click());
     expect(errorText()).toBe('Add the document type before REV, for example \u2026-ST LUCIA RO-OMM-REV0.1 (OMM, MNT, SOP, WSP).');
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -88,7 +88,7 @@ describe('Assign document number: missing doc type', () => {
 
   it("suggests the manual's own doc type", async () => {
     await render(UNNUMBERED, { projectType: 'TRT', docType: 'MNT' });
-    await type(VERT);
+    await type(TYPED_NUMBER);
     await act(async () => button('Assign number')!.click());
     expect(button('MCI-TRT-167230-SANDALS-ST LUCIA RO-MNT-REV0.1')).toBeDefined();
   });
@@ -103,17 +103,17 @@ describe('Assign document number: missing doc type', () => {
 
   it('editing the field drops a stale suggestion', async () => {
     await render(UNNUMBERED, { projectType: 'TRT' });
-    await type(VERT);
+    await type(TYPED_NUMBER);
     await act(async () => button('Assign number')!.click());
     expect(button(FIXED)).toBeDefined();
-    await type(VERT + 'x');
+    await type(TYPED_NUMBER + 'x');
     expect(button(FIXED)).toBeUndefined();
   });
 
   it('Change #: same hint with the PCN wording', async () => {
     await render('MCI-TRT-9999997-E2E-TEST-OMM-REV0', { projectType: 'TRT', docType: 'OMM' });
     await act(async () => button('Correct this draft')!.click());
-    await type(VERT);
+    await type(TYPED_NUMBER);
     await act(async () => button('Save corrected number')!.click());
     expect(errorText()).toBe(
       'Add the document type before REV, for example \u2026-ST LUCIA RO-OMM-REV0.1 (OMM, MNT, SOP, WSP), or enter a PCN number.'
@@ -151,7 +151,7 @@ describe('Assign document number: close register number', () => {
   const settle = () => act(async () => new Promise((r) => setTimeout(r, 450)));
   const registerLine = () => host.querySelector('[data-register-suggestion]');
 
-  it('offers the register number for what VERT typed, and clicking only fills the field', async () => {
+  it('offers the register number for what the user typed, and clicking only fills the field', async () => {
     lookup.fn.mockImplementation(async (n: string) => (n.includes('167230') ? REGISTER : null));
     await render(UNNUMBERED, { projectType: 'TRT', docType: 'OMM' });
     await type(FIXED);
@@ -170,7 +170,7 @@ describe('Assign document number: close register number', () => {
   it('shows the register number first when the doc type is missing too', async () => {
     lookup.fn.mockImplementation(async () => REGISTER);
     await render(UNNUMBERED, { projectType: 'TRT', docType: 'OMM' });
-    await type(VERT);
+    await type(TYPED_NUMBER);
     await settle();
     await act(async () => button('Assign number')!.click());
     expect(errorText()).toContain('Add the document type before REV');
@@ -208,7 +208,7 @@ describe('Assign document number: field error state', () => {
     expect(field().className).not.toContain('border-[#C41230]');
     expect(field().className).toContain('focus:ring-[#1565A3]');
 
-    await type(VERT);
+    await type(TYPED_NUMBER);
     await act(async () => button('Assign number')!.click());
     expect(field().getAttribute('aria-invalid')).toBe('true');
     expect(field().getAttribute('aria-describedby')).toBe('rename-doc-error');
@@ -226,7 +226,7 @@ describe('Assign document number: field error state', () => {
   it('puts the error, then the register match, then the type suggestion, right under the field', async () => {
     lookup.fn.mockImplementation(async () => REGISTER);
     await render(UNNUMBERED, { projectType: 'TRT', docType: 'OMM' });
-    await type(VERT);
+    await type(TYPED_NUMBER);
     await settle();
     await act(async () => button('Assign number')!.click());
     const input = field();

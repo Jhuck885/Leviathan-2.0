@@ -117,7 +117,7 @@ describe('GET /api/masters redaction + picker contents', () => {
     expect(JSON.stringify(row)).not.toMatch(/jhuckabee|ownerEmail|masterOf|workingOf|createdBy|updatedBy|18:30/i);
   });
 
-  it('excludes unnamed Masters from the picker (Cheaky)', async () => {
+  it('excludes unnamed Masters from the picker', async () => {
     seed('UNNUMBERED-unnamedaaaaaaaaaaaaa', {
       manualStatus: 'Master',
       masterName: '',

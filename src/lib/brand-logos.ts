@@ -41,7 +41,7 @@ export const PAGE_RULE = '1px solid #ccc';
 export const WET_PAGE_RULE = `1px solid ${WET_RULE_GRAY}`;
 
 
-/** @deprecated FloBoy print uses FTX_BRAND_BLUE (VERT 2026-10-28 / designer rev2.2). Kept as alias so older imports resolve. */
+/** @deprecated FloBoy print uses FTX_BRAND_BLUE. Kept as alias so older imports resolve. */
 export const FLOBOY_BRAND_BLUE = FTX_BRAND_BLUE;
 
 export const MCI_LOGO_PATH = '/branding/MCI_Primary_Red_Logo.png';
@@ -52,7 +52,7 @@ export const WET_LOGO_PATH = '/branding/WET_Primary_Logo_2026.png';
 /** WET running header: the 2026 mark without the "A brand of Motor Controls Inc." line, which is unreadable at 34px. */
 export const WET_HEADER_LOGO_PATH = '/branding/WET_Primary_Logo_2026_header.png';
 
-/** Official FloBoy Cortex primary mark (VERT 2026-10-28). Own dark green; not recolored. */
+/** Official FloBoy Cortex primary mark. Own dark green; not recolored. */
 export const FLOBOY_LOGO_PATH = '/branding/MCI_FLOBOY_Primary_Logo.png';
 
 export function brandingFromProjectType(projectType: string): BrandingKey {
@@ -94,7 +94,7 @@ export function brandTableBlue(projectType: string): string {
     case 'flowtronex':
       return FTX_BRAND_BLUE;
     case 'floboy':
-      // Designer rev2.2 / VERT: FloBoy print accents = Flowtronex blue (no separate FB token).
+      // FloBoy print accents = Flowtronex blue (no separate FB token).
       return FTX_BRAND_BLUE;
     case 'wet':
       return WET_DEEP_BLUE;

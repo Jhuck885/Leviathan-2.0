@@ -48,7 +48,7 @@ export function buildDocumentNumber(parts: DocumentNumberParts): string | null {
   const revTag = formatRevisionTag(revision);
   if (!revTag) return null;
 
-  // FloBoy packaged form: FLOBOY-CORTEX-OMM-REV0.1 (VERT 2026-10-28 20:26 CT all-caps).
+  // FloBoy packaged form: FLOBOY-CORTEX-OMM-REV0.1.
   // Fixed name; only REV changes. No FP-CTX / per-project numbers / client / description.
   if (projectType === 'FB') {
     const pkg = floboyPackagedById(floboyStationId);

@@ -45,7 +45,7 @@ export async function requestCheck(opts: {
  */
 export function OmCheckPanel(props: {
   documentNumber: string;
-  /** Master / Working / document — Masters hide Check entirely (spec §7 / Designer review). */
+  /** Master / Working / document — Masters hide Check entirely (spec §7). */
   role?: 'master' | 'working' | 'document';
   /** Optional ctx so role can be inferred when role prop is omitted. */
   ctx?: { manualStatus?: unknown };

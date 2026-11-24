@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// VERT / Designer: single shared path — cover, then Revision History (own page), then TOC, then body.
+// Single shared path — cover, then Revision History (own page), then TOC, then body.
 // Cover has no revision table or footer; document number is its last block.
 // Hard break-after lives on .om-page.om-cover; one-page clamp on .om-cover-clamp (no overflow on the break node).
 import { describe, expect, it } from 'vitest';

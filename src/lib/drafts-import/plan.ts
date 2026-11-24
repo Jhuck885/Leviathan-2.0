@@ -1,6 +1,6 @@
 /**
  * Lev1 -> Lev2 O&M book import planner. Pure: takes Lev1 books (full rows), Lev2 books (identity and
- * fingerprint only, never content), Lev2 register numbers, both sides' live column lists and VERT's
+ * fingerprint only, never content), Lev2 register numbers, both sides' live column lists and the reviewer's
  * rulings; returns one disposition per Lev1 book. Serialized canonically so --apply can demand a
  * byte-equal re-plan of live data.
  */
@@ -56,7 +56,7 @@ export const DISPOSITIONS: readonly DraftDisposition[] = [
   'INVALID',
 ];
 
-/** Blocking reasons VERT may rule in with 'insert'. Clashes never: an insert-only import cannot take a number that exists. */
+/** Blocking reasons a reviewer may rule in with 'insert'. Clashes never: an insert-only import cannot take a number that exists. */
 export const RULABLE_DRAFT_REASONS: readonly string[] = [
   'placeholder-number',
   'unknown-status',
@@ -97,7 +97,7 @@ export interface DraftPlanItem {
   reasons: string[];
   warnings: string[];
   ruling: Ruling | null;
-  /** What the tool proposes when VERT has not ruled (templates: skip). */
+  /** What the tool proposes when no ruling was given (templates: skip). */
   proposedRuling: Ruling | null;
   /** sha256 of every column of the Lev1 row (check.draftContentSha). */
   contentSha256: string;

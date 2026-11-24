@@ -380,7 +380,7 @@ export function stampAttachIndexPages(
     const pageEl = line.querySelector('.om-attach-page');
     if (!pageEl) return;
     if (line.getAttribute('data-attach-missing') === '1') {
-      // Designer: missing keeps '?' unless the user typed a hand page.
+      // Missing keeps '?' unless the user typed a hand page.
       const cur = (pageEl.textContent || '').trim();
       if (!cur || cur === 'X') pageEl.textContent = '?';
       return;

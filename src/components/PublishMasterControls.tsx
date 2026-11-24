@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Owner-only Publish to Master / Make Working copy / Open Working (Designer spec-rev3 §2, §6).
+ * Owner-only Publish to Master / Make Working copy / Open Working.
  * Sits in the top bar to the left of the status text.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
