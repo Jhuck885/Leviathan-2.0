@@ -1,7 +1,7 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
 import type { MediaMap } from '@/lib/om-media';
 import { sectionTextBoxes, textAlignOf } from '@/lib/om-media';
-import { bodyContentCount } from '@/lib/book-body-content';
+import { bodyContentCount, typedTitleCount } from '@/lib/book-body-content';
 import { applyLocalMediaMirror } from '@/lib/om-local-media';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
 import { selectBookTemplate, type BookTemplateInput } from '@/lib/om-template-select';
@@ -101,13 +101,25 @@ export type LoadedDraft = {
 };
 
 /**
- * The book holds work: body content by the one rule (bodyContentCount: text, added sections and
- * tables with text, pictures, notes, plates, PDFs, text boxes with text), or a filled cover. An empty
- * grid or an empty added section is not work, so a blank book that carries one still opens blank.
+ * The book holds work: body content by the one rule (bodyContentCount: text, added sections with
+ * text or a typed title, renamed sections, tables with text, pictures, notes, plates, PDFs, text
+ * boxes with text), or a filled cover. An empty grid or an untitled empty added section is not work,
+ * so a blank book that carries one still opens blank.
  */
 export function draftHasPayload(draft: LoadedDraft | null): boolean {
   if (!draft) return false;
   if (bodyContentCount(draft) > 0) return true;
+  return coverHasWork(draft);
+}
+
+/** A blank book whose only work is typed titles: they are kept, and it still gets no stock text. */
+function titlesOnly(draft: LoadedDraft | null): boolean {
+  if (!draft || coverHasWork(draft)) return false;
+  const titles = typedTitleCount(draft);
+  return titles > 0 && bodyContentCount(draft) === titles;
+}
+
+function coverHasWork(draft: LoadedDraft): boolean {
   if (draft.cover && typeof draft.cover === 'object') {
     const c = draft.cover;
     if (String(c.projectTitle || '').trim()) return true;
@@ -276,7 +288,10 @@ export function applyDraftToState(
   // keeps its WSP template and sections but opens with no stock text, as Blank does on every builder.
   const draftCtxBlank =
     !!draft?.ctx && typeof draft.ctx === 'object' && (draft.ctx as { blankDocument?: unknown }).blankDocument === true;
-  const wspBlank = incomingWsp && !hasWork && (!!parsed.blankDocument || draftCtxBlank);
+  // Typed titles with no text yet ('Site Notes', a renamed section) are work, so they are kept, but
+  // the book stays blank: no stock text comes back around them.
+  const titleOnly = titlesOnly(draft);
+  const wspBlank = incomingWsp && (!hasWork || titleOnly) && (!!parsed.blankDocument || draftCtxBlank);
   let ctx = parsed;
 
   if (!firstOpenBlank && incomingWsp && draft?.ctx && typeof draft.ctx === 'object') {
@@ -305,7 +320,7 @@ export function applyDraftToState(
   } else if (hasWork || vms) {
     ctx = {
       ...parsed,
-      blankDocument: vms ? false : parsed.blankDocument,
+      blankDocument: vms ? false : parsed.blankDocument || wspBlank,
       psTemplateId: vms ? parsed.psTemplateId || DEFAULT_CP_TEMPLATE_ID : parsed.psTemplateId,
     };
   }
@@ -335,6 +350,7 @@ export function applyDraftToState(
   }
 
   setters.setCtx(ctx);
+  const noStockText = firstOpenBlank || wspBlank || (titleOnly && !!ctx.blankDocument);
   const rawOverrides = firstOpenBlank ? emptySectionOverrides() : extractOverrides(draft);
   const savedOverrides = !!(
     draft &&
@@ -402,7 +418,7 @@ export function applyDraftToState(
       client: ctx.client,
       wetTemplateId: ctx.wetTemplateId,
       psTemplateId: ctx.psTemplateId,
-      blankDocument: firstOpenBlank || wspBlank,
+      blankDocument: noStockText,
       docType: ctx.docType,
       documentNumber: ctx.documentNumber,
     },
@@ -447,7 +463,7 @@ export function applyDraftToState(
   const nextMediaEarly = initialOmMedia(
     ctx.projectType,
     mergedMedia,
-    firstOpenBlank || wspBlank,
+    noStockText,
     ctx.psTemplateId,
     ctx.wetTemplateId,
     ctx.docType,

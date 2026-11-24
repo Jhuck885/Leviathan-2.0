@@ -401,8 +401,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       // An empty page never replaces a saved book that has text (it opened empty or did not load).
       // File > Blank document is the one deliberate replace: its own Save Draft sends it.
       const replaceWithEmpty = blankPendingRef.current && !silent;
-      if (!replaceWithEmpty && emptiesStoredBody({ fields, customSections, mediaMap: mediaMapRef.current || mediaMap }, storedBodyRef.current)) {
-        // Refused. This page has no book text, so it is not kept: Reload book opens the saved copy.
+      if (!replaceWithEmpty && emptiesStoredBody({ fields, customSections, sectionOverrides, mediaMap: mediaMapRef.current || mediaMap }, storedBodyRef.current)) {
+        // Refused. This page has no book text and no typed title, so it is not kept: Reload book opens the saved copy.
         setDraftStatus(EMPTY_SAVE_MESSAGE);
         return { kind: 'failed', reason: 'empty-over-content' };
       }

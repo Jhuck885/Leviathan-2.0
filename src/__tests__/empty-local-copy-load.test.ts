@@ -94,13 +94,23 @@ describe.each(Object.entries(BOOKS))('%s', (_name, launch) => {
   it.each([
     ['an empty table', { fields: {}, mediaMap: { s1: { images: [], tables: [{ id: 't0', headers: [], rows: [] }], alerts: [], hmiPlates: [], pdfs: [] } } }],
     ['a table with blank cells', { fields: {}, mediaMap: { s1: { tables: [{ id: 't1', headers: ['', '<p></p>'], rows: [['&nbsp;', '']] }] } } }],
-    ['an added section with no text', { fields: {}, customSections: { 3: [{ id: 'c1', sectionNum: '3.9', title: 'New', content: '<p></p>', level: 2 }] } }],
+    ['an added section with no text and no typed title', { fields: {}, customSections: { 3: [{ id: 'c1', sectionNum: '3.9', title: 'Untitled', content: '<p></p>', level: 2 }] } }],
   ])('a newer browser copy holding only %s does not beat the full server copy', (_n, hollow) => {
     const server = fullServer(launch);
     const local = { ...emptyLocalOf(server), ...hollow } as unknown as DraftLike;
     expect(localCopyWins(server, local)).toBe(false);
     const opened = open(launch, resolveDraftForLoad(server, local) as LoadedDraft);
     expect(userFields(opened)).toBe(Object.keys(server.fields as object).length);
+  });
+
+  // Zero lost edits: a typed title is the user's work, as text in a field is, so that copy is the newer one.
+  it.each([
+    ['an added section titled Site Notes', { fields: {}, customSections: { 3: [{ id: 'c1', sectionNum: '3.9', title: 'Site Notes', content: '<p></p>', level: 2 }] } }],
+    ['a renamed section', { fields: {}, sectionOverrides: { hidden: [], numbers: {}, titles: { s1_1: 'Site Notes Scope' } } }],
+  ])('a newer browser copy holding only %s (typed, no text) wins, so the title is kept', (_n, typed) => {
+    const server = fullServer(launch);
+    const local = { ...emptyLocalOf(server), ...typed } as unknown as DraftLike;
+    expect(localCopyWins(server, local)).toBe(true);
   });
 
   it('a newer browser copy with text still wins (normal newer-local-wins)', () => {

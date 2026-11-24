@@ -1,19 +1,23 @@
 /**
  * Empty-over-content guard, shared by every builder and book type (one save path).
  *
- * A save whose book body is empty (no field text, no added sections, no figures, tables, notes,
- * HMI plates, PDFs or text boxes with text) never replaces a stored book whose body is not: an editor that opened empty or did
+ * A save whose book body is empty (no field text, no added sections with text or a typed title, no
+ * renamed sections, no figures, tables, notes, HMI plates, PDFs or text boxes with text) never replaces a stored book whose body is not: an editor that opened empty or did
  * not load is refused, so the stored text stays. The cover and revision rows are not body: a page
  * that failed to load still sends its default cover.
  */
 import { sectionTextBoxes, type SectionTextBox } from './om-media';
 import { checkImageSrc } from './om-image-src';
+import { WTP_TITLES } from './om-presets/ftx-wtp-verbiage';
 
 export const EMPTY_SAVE_CODE = 'EMPTY_OVER_CONTENT';
 export const EMPTY_SAVE_MESSAGE =
   'Not saved: this page shows no book text, but the saved copy has text, so it was not replaced. Reload the book to see the saved copy.';
 
-type BodyLike = { fields?: unknown; customSections?: unknown; mediaMap?: unknown } | null | undefined;
+type BodyLike =
+  | { fields?: unknown; customSections?: unknown; mediaMap?: unknown; sectionOverrides?: unknown; ctx?: unknown }
+  | null
+  | undefined;
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === 'object' && !Array.isArray(v);
@@ -65,15 +69,50 @@ export function tableHasContent(t: unknown): boolean {
   return Array.isArray(t.cellImages) && t.cellImages.some((row) => Array.isArray(row) && row.some(isCellPicture));
 }
 
-/** An added section is content only when its text is. */
-function customHasContent(c: unknown): boolean {
+/** The title + Add Section gives an added section when none was typed. */
+export const UNTYPED_SECTION_TITLE = 'Untitled';
+
+/** A title the user typed: text, and not the untyped default. */
+function isTypedTitle(v: unknown): boolean {
+  const t = plainText(v);
+  return !!t && t !== UNTYPED_SECTION_TITLE;
+}
+
+/** An added section with text. */
+function customHasText(c: unknown): boolean {
   return isRecord(c) && hasText(c.content);
 }
 
+/** An added section with no text yet whose title was typed ('Site Notes'). */
+function customTitleOnly(c: unknown): boolean {
+  return isRecord(c) && !hasText(c.content) && isTypedTitle(c.title);
+}
+
+function customCount(book: Record<string, unknown>, test: (c: unknown) => boolean): number {
+  if (!isRecord(book.customSections)) return 0;
+  let n = 0;
+  for (const list of Object.values(book.customSections)) if (Array.isArray(list)) n += list.filter(test).length;
+  return n;
+}
+
+/** The book's section title overrides (top level, or in ctx as the server stores them). */
+function titleOverrides(book: Record<string, unknown>): Record<string, unknown> {
+  const top = isRecord(book.sectionOverrides) ? book.sectionOverrides : null;
+  const inCtx = isRecord(book.ctx) && isRecord(book.ctx.sectionOverrides) ? book.ctx.sectionOverrides : null;
+  const titles = (top && isRecord(top.titles) ? top.titles : null) || (inCtx && isRecord(inCtx.titles) ? inCtx.titles : null);
+  return titles || {};
+}
+
+/** A section renamed by the user: title text that is not the PS WTP preset's own (the open adds those). */
+function renamedCount(book: Record<string, unknown>): number {
+  return Object.entries(titleOverrides(book)).filter(([id, t]) => hasText(t) && plainText(t) !== WTP_TITLES[id]).length;
+}
+
 /**
- * How many body items the book holds: fields with text, added sections with text, tables with
- * text, figures, notes, HMI plates, PDFs and text boxes with text. One counter for the save guard
- * (client and server) and for which copy opens (om-draft-merge).
+ * How many body items the book holds: fields with text, added sections with text or a typed title,
+ * template sections renamed (a title override with text), tables with text, figures, notes, HMI
+ * plates, PDFs and text boxes with text. One counter for the save guard (client and server), for
+ * which copy opens (om-draft-merge) and for what counts as work on open (draftHasPayload).
  */
 export function bodyContentCount(book: BodyLike): number {
   if (!isRecord(book)) return 0;
@@ -81,9 +120,7 @@ export function bodyContentCount(book: BodyLike): number {
   if (isRecord(book.fields)) {
     for (const v of Object.values(book.fields)) if (hasText(v)) n += 1;
   }
-  if (isRecord(book.customSections)) {
-    for (const list of Object.values(book.customSections)) if (Array.isArray(list)) n += list.filter(customHasContent).length;
-  }
+  n += customCount(book, customHasText) + typedTitleCount(book);
   if (isRecord(book.mediaMap)) {
     for (const m of Object.values(book.mediaMap)) {
       if (!isRecord(m)) continue;
@@ -93,6 +130,16 @@ export function bodyContentCount(book: BodyLike): number {
     }
   }
   return n;
+}
+
+/**
+ * The titles the user typed that hold no text yet: added sections with a typed title and no text,
+ * and template sections renamed. Part of bodyContentCount (a typed title is the user's work); the
+ * open uses it only to tell a title-only blank book from one with text, so no stock text is added.
+ */
+export function typedTitleCount(book: BodyLike): number {
+  if (!isRecord(book)) return 0;
+  return customCount(book, customTitleOnly) + renamedCount(book);
 }
 
 /** True when saving `incoming` would replace the stored book's body with an empty one. */
