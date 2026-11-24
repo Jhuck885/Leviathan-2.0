@@ -114,11 +114,74 @@ export function draftHasPayload(draft: LoadedDraft | null): boolean {
 
 const hasEntries = (v: unknown) => !!v && typeof v === 'object' && Object.keys(v as object).length > 0;
 
+/** No value: absent, '', an empty list or an empty object. A stored key holding one is what a fresh blank stores. */
+function isUnsetValue(v: unknown): boolean {
+  if (v === undefined || v === '') return true;
+  if (Array.isArray(v)) return v.length === 0;
+  return !!v && typeof v === 'object' && Object.keys(v as object).length === 0;
+}
+
+/** Keys the File > Blank payload (om-start-blank) stores on its cover; not cover settings. */
+const BLANK_PAYLOAD_COVER_KEYS = new Set(['documentNumber', 'systemLine', 'logoScale', 'systemImageScale']);
+
 /**
- * The book holds anything the user made, with text or not: content (draftHasPayload), any added
- * section (a heading with no text yet), any table, picture, note, plate, PDF or text box, or any
- * section change (a rename, a removed or renumbered section, page numbers, the legend, landscape).
- * A blank-flagged book with any of these is opened as stored, never dropped as a fresh blank.
+ * The cover differs from what a fresh blank stores (newCover, or emptyCover for a cover saved
+ * without its gaps): a title (or a cleared one, null), specs, pictures, the number lines, gaps,
+ * logo or picture size, the banner, revision columns, header labels or widths, the issue legend.
+ */
+function coverChanged(cover: unknown): boolean {
+  if (!cover || typeof cover !== 'object') return false;
+  const fresh = newCover() as unknown as Record<string, unknown>;
+  const empty = emptyCover() as unknown as Record<string, unknown>;
+  return Object.entries(cover as Record<string, unknown>).some(([key, v]) => {
+    if (BLANK_PAYLOAD_COVER_KEYS.has(key)) return false;
+    if (key in fresh) return v !== fresh[key] && v !== empty[key] && !(v === undefined);
+    return !isUnsetValue(v);
+  });
+}
+
+/**
+ * The revision rows differ from the one default row a fresh blank stores (defaultRevisionRows: dated
+ * the day the book was created, or the day it was opened before its first save).
+ */
+function revisionRowsChanged(draft: LoadedDraft): boolean {
+  const rows = draft.revisionRows;
+  if (!Array.isArray(rows) || rows.length === 0) return false;
+  if (rows.length > 1) return true;
+  const row = rows[0] as unknown as Record<string, unknown>;
+  const dctx = (draft.ctx || {}) as { revision?: unknown; revisionLabel?: unknown };
+  const base = { revision: String(dctx.revision || ''), revisionLabel: String(dctx.revisionLabel || '') };
+  const days = [draft.createdAt, draft.savedAt, draft.updatedAt, undefined].map((at) => defaultRevisionRows(base, at)[0].date);
+  const def = defaultRevisionRows(base)[0] as unknown as Record<string, unknown>;
+  return Object.entries(row).some(([key, v]) => {
+    if (key === 'date') return !days.includes(String(v));
+    if (key in def) return v !== def[key];
+    if (key === 'extra') return !!v && typeof v === 'object' && Object.values(v as object).some((x) => String(x ?? '').trim());
+    return !isUnsetValue(v);
+  });
+}
+
+/** A section's media with anything the user made: a list entry, a text box, or a set alignment, page break or legend. */
+function mediaHasWork(m: unknown): boolean {
+  if (!m || typeof m !== 'object') return false;
+  const e = m as Record<string, unknown>;
+  const any = (v: unknown) => Array.isArray(v) && v.length > 0;
+  return (
+    any(e.images) || any(e.tables) || any(e.alerts) || any(e.hmiPlates) || any(e.pdfs) ||
+    sectionTextBoxes(e as never).length > 0 ||
+    (typeof e.bodyAlign === 'string' && e.bodyAlign !== 'left') ||
+    e.startOnNewPage === true ||
+    e.safetyLegend === true
+  );
+}
+
+/**
+ * The book holds anything the user made, with text or not, i.e. it differs from what a fresh blank
+ * stores: content (draftHasPayload), any added section (a heading with no text yet), any table,
+ * picture, note, plate, PDF, text box or section alignment, any section change (a rename, a removed or
+ * renumbered section, page numbers, the legend, landscape), a cover or revision row changed from the
+ * fresh blank's, or a body text size. A blank-flagged book with any of these is opened as stored,
+ * never dropped as a fresh blank.
  */
 export function draftKeepsWork(draft: LoadedDraft | null): boolean {
   if (!draft) return false;
@@ -126,13 +189,9 @@ export function draftKeepsWork(draft: LoadedDraft | null): boolean {
   if (draft.customSections && typeof draft.customSections === 'object') {
     if (Object.values(draft.customSections as Record<string, unknown>).some((list) => Array.isArray(list) && list.length > 0)) return true;
   }
-  if (draft.mediaMap && typeof draft.mediaMap === 'object') {
-    const any = (v: unknown) => Array.isArray(v) && v.length > 0;
-    const media = Object.values(draft.mediaMap).some(
-      (m) => !!m && (any(m.images) || any(m.tables) || any(m.alerts) || any(m.hmiPlates) || any(m.pdfs) || sectionTextBoxes(m).length > 0)
-    );
-    if (media) return true;
-  }
+  if (draft.mediaMap && typeof draft.mediaMap === 'object' && Object.values(draft.mediaMap).some(mediaHasWork)) return true;
+  if (coverChanged(draft.cover) || revisionRowsChanged(draft)) return true;
+  if (persistableBodyFontSize((draft.ctx as { bodyFontSize?: unknown } | undefined)?.bodyFontSize)) return true;
   const o = extractOverrides(draft);
   return (
     hasEntries(o.titles) ||
@@ -304,10 +363,9 @@ export function applyDraftToState(
     blankDocument: parsed.blankDocument,
   });
   const kind = coverDocTypeCode(parsed.documentNumber, parsed.docType);
-  // Two rules: anything the user made keeps the stored book (hasWork); only content (text, pictures,
-  // a filled cover) decides stock text and the blank flag (hasContent).
+  // Anything the user made keeps the stored book (hasWork). A book flagged blank never gets stock
+  // text or stock tables back, whatever it holds.
   const hasWork = draftKeepsWork(draft);
-  const hasContent = draftHasPayload(draft);
   const vms =
     isCpVmsTemplate(parsed.psTemplateId) ||
     ((parsed.projectType || '').toUpperCase() === 'CP' && kind === 'OMM' && parsed.psTemplateId !== 'blank');
@@ -317,7 +375,7 @@ export function applyDraftToState(
   // keeps its WSP template and sections but opens with no stock text, as Blank does on every builder.
   const draftCtxBlank =
     !!draft?.ctx && typeof draft.ctx === 'object' && (draft.ctx as { blankDocument?: unknown }).blankDocument === true;
-  const wspBlank = incomingWsp && !hasContent && (!!parsed.blankDocument || draftCtxBlank);
+  const wspBlank = incomingWsp && (!!parsed.blankDocument || draftCtxBlank);
   let ctx = parsed;
 
   if (!firstOpenBlank && incomingWsp && draft?.ctx && typeof draft.ctx === 'object') {
@@ -376,8 +434,8 @@ export function applyDraftToState(
   }
 
   setters.setCtx(ctx);
-  // A blank book with no content gets no stock text, whatever headings, empty tables or renames it keeps.
-  const noStockText = firstOpenBlank || wspBlank || (!hasContent && !vms && !!ctx.blankDocument);
+  // Blank means no stock: a book flagged blank gets none, with content or without.
+  const noStockText = firstOpenBlank || wspBlank || (!vms && !!ctx.blankDocument);
   const rawOverrides = firstOpenBlank ? emptySectionOverrides() : extractOverrides(draft);
   const savedOverrides = !!(
     draft &&
