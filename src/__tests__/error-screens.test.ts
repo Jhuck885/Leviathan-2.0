@@ -43,7 +43,7 @@ async function show(el: ReturnType<typeof createElement>) {
   return host;
 }
 const buttons = (host: HTMLElement) => [...host.querySelectorAll('button, a')].map((b) => b.textContent);
-const crash = () => Object.assign(new Error('render blew up'), { digest: 'ref123' });
+const crash = () => Object.assign(new Error('render blew up'), { digest: '2453618793' });
 
 describe('the builder crash screen', () => {
   it('with a local copy of the book: says the work is kept, offers Reload and Export working copy, reports once', async () => {
@@ -53,9 +53,9 @@ describe('the builder crash screen', () => {
     expect(host.querySelector('[role=alert]')!.textContent).toContain(ERROR_SCREEN_TITLE);
     expect(host.textContent).toContain(ERROR_SCREEN_KEPT);
     expect(buttons(host)).toEqual(['Reload', 'Export working copy (.json)', 'Dashboard']);
-    expect(host.textContent).toContain('Error reference: ref123');
+    expect(host.textContent).toContain('Error reference: 2453618793');
     expect(reports).toHaveLength(1);
-    expect(reports[0]).toMatchObject({ where: 'om-builder', name: 'Error', digest: 'ref123' });
+    expect(reports[0]).toMatchObject({ where: 'om-builder', name: 'Error', digest: '2453618793' });
     expect(JSON.stringify(reports[0])).not.toContain('render blew up');
   });
 
