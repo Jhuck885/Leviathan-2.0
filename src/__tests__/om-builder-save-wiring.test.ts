@@ -1159,16 +1159,20 @@ describe('real OmBuilder: save status colour and the save overlay (spec rev1 + a
 
   it('Save Draft that lands: status says saved in green, back to the normal colour after 2 s', async () => {
     await open(X);
+    // The 2 s timer starts inside the save, before save() returns and React finishes rendering, so
+    // time it from before the save: green can't end sooner than 2 s after this. A later reference
+    // under-counts by however long the runner takes to render (1926 ms seen on CI). The exact 2000 ms
+    // edge is covered with fake timers in om-save-status-tone.test.ts.
+    const tStart = Date.now();
     expect(await save()).toEqual({ kind: 'saved', drive: false });
-    const tSaved = Date.now();
     await flush(20);
     expect(statusLine()!.textContent).toBe('Draft saved. Open this number again any time.');
     expect(statusLine()!.className).toContain('text-success');
     expect(statusLine()!.className).toContain('transition-none');
     await until(() => !statusLine()!.className.includes('text-success'), 'the colour to go back', 5000);
-    const held = Date.now() - tSaved;
-    expect(held).toBeGreaterThanOrEqual(1950);
-    expect(held).toBeLessThan(3500);
+    const held = Date.now() - tStart;
+    expect(held).toBeGreaterThanOrEqual(1995); // 5 ms for Date.now and timer rounding
+    expect(held).toBeLessThan(4500);
     expect(statusLine()!.className).toContain('text-[#4A4A4A]');
     expect(statusLine()!.className).toContain('transition-colors duration-300 motion-reduce:transition-none');
   });
