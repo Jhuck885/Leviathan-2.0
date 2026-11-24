@@ -16,8 +16,9 @@ export async function POST(req: NextRequest) {
   if (!email) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const declared = Number(req.headers.get('content-length') || 0);
   if (declared > CLIENT_ERROR_LIMITS.body) return NextResponse.json({ error: 'Too large' }, { status: 413 });
-  const text = await req.text().catch(() => '');
-  if (text.length > CLIENT_ERROR_LIMITS.body) return NextResponse.json({ error: 'Too large' }, { status: 413 });
+  // Content-Length can be missing or wrong: the read itself stops past the limit.
+  const text = await readCapped(req, CLIENT_ERROR_LIMITS.body);
+  if (text === null) return NextResponse.json({ error: 'Too large' }, { status: 413 });
   let body: unknown = null;
   try {
     body = JSON.parse(text);
@@ -30,4 +31,33 @@ export async function POST(req: NextRequest) {
   const userId = await userIdFor(email);
   console.error(JSON.stringify({ event: CLIENT_ERROR_EVENT, side: 'client', at: new Date().toISOString(), userId, ...report }));
   return NextResponse.json({ ok: true });
+}
+
+/** The body as text, or null once it passes `limit` bytes (the rest is not read). */
+async function readCapped(req: NextRequest, limit: number): Promise<string | null> {
+  if (!req.body) return '';
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return '';
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.byteLength;
+  }
+  return new TextDecoder().decode(all);
 }

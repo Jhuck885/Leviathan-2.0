@@ -47,26 +47,38 @@ export function cleanErrorPath(raw: unknown): string {
   return segs.join('/').slice(0, CLIENT_ERROR_LIMITS.path);
 }
 
-/** A frame as a code location only: the script's path (origin and query such as ?dpl= dropped), line and column. */
-const LOCATION = /((?:https?:\/\/[^/\s()]+)?\/[A-Za-z0-9_./[\]@~-]*\.(?:m?js|tsx?|jsx?))(?:\?[^:\s()]*)?:(\d+):(\d+)/;
+/**
+ * A code location: the script's path (an origin and a query such as ?dpl= are dropped), line and
+ * column, and nothing else. The whole string must be the location. A path with "@" (an email) or
+ * any character a bundled script path does not use is refused.
+ */
+const LOCATION = /^(?:https?:\/\/[A-Za-z0-9.-]+(?::\d+)?)?(\/[A-Za-z0-9_./[\]~-]*\.(?:m?js|tsx?|jsx?))(?:\?[^\s()@]*)?:(\d+):(\d+)$/;
 
 export function cleanFrame(raw: unknown): string {
   if (typeof raw !== 'string') return '';
-  const m = raw.match(LOCATION);
+  const m = raw.trim().match(LOCATION);
   if (!m) return '';
-  const file = m[1].replace(/^https?:\/\/[^/]+/, '');
-  if (!/^\/[A-Za-z0-9_./[\]@~-]+$/.test(file)) return '';
-  return `${file}:${m[2]}:${m[3]}`.slice(0, CLIENT_ERROR_LIMITS.frame);
+  return `${m[1]}:${m[2]}:${m[3]}`.slice(0, CLIENT_ERROR_LIMITS.frame);
 }
 
-/** The code locations in a stack, without any of its text (the message line is never read). */
+/** One V8 stack frame line: "    at fn (LOC)" or "    at LOC". Anything else is not a frame. */
+const AT_FRAME = /^\s+at (?:(?:async |new )?[^\s()]+ \(([^()\s]+)\)|([^()\s]+))$/;
+
+/**
+ * The code locations in a stack, without any of its text. Line 1 is the error's message and is
+ * skipped; after it only real "at" frames are read, so a message that quotes a path (one line or
+ * several) never becomes a frame.
+ */
 export function framesFromStack(stack: unknown): string[] {
   if (typeof stack !== 'string') return [];
-  return stack
-    .split('\n')
-    .map(cleanFrame)
-    .filter(Boolean)
-    .slice(0, CLIENT_ERROR_LIMITS.frames);
+  const out: string[] = [];
+  for (const line of stack.split('\n').slice(1)) {
+    const m = line.match(AT_FRAME);
+    const frame = m ? cleanFrame(m[1] ?? m[2]) : '';
+    if (frame) out.push(frame);
+    if (out.length >= CLIENT_ERROR_LIMITS.frames) break;
+  }
+  return out;
 }
 
 function cleanName(v: unknown): string {
@@ -74,14 +86,20 @@ function cleanName(v: unknown): string {
   return /^[A-Za-z_$][\w$]{0,59}$/.test(s) ? s : 'Error';
 }
 
+const WHERE = /^[a-z][a-z-]{0,39}$/;
+
 /** A report as logged: known fields only, each checked against its shape. */
 export function cleanClientError(body: unknown): ClientErrorReport | null {
   if (!body || typeof body !== 'object') return null;
   const b = body as Record<string, unknown>;
   const frames = Array.isArray(b.frames) ? b.frames.map(cleanFrame).filter(Boolean).slice(0, CLIENT_ERROR_LIMITS.frames) : [];
-  const digest = typeof b.digest === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(b.digest) ? b.digest : '';
+  // Next's digest is a number or a hex hash; anything else (a book number, text) is dropped.
+  const digest = typeof b.digest === 'string' && /^(?:\d{1,40}|[0-9a-f]{1,40})$/.test(b.digest) ? b.digest : '';
+  // "where" is a name the app sets (page, om-builder, server-route). Anything else, such as an
+  // email or a book number, is not cleaned into something readable: it becomes "page".
+  const where = typeof b.where === 'string' && WHERE.test(b.where) ? b.where : 'page';
   return {
-    where: (typeof b.where === 'string' ? b.where : '').replace(/[^a-z0-9-]/gi, '').slice(0, CLIENT_ERROR_LIMITS.where) || 'page',
+    where,
     name: cleanName(b.name),
     frames,
     digest,
@@ -90,9 +108,30 @@ export function cleanClientError(body: unknown): ClientErrorReport | null {
 }
 
 /** The report for one thrown value: type, code locations and digest; never its message. */
+/** One property of a thrown value; a throwing getter or proxy trap reads as nothing. */
+function readProp(error: unknown, key: 'name' | 'stack' | 'digest'): unknown {
+  try {
+    if (!error || (typeof error !== 'object' && typeof error !== 'function')) return undefined;
+    const v = (error as Record<string, unknown>)[key];
+    return typeof v === 'string' ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The report for one thrown value: type, code locations and digest; never its message. Never throws. */
 export function reportFor(error: unknown, where: string, path: string): ClientErrorReport {
-  const e = (error && typeof error === 'object' ? error : {}) as { name?: unknown; stack?: unknown; digest?: unknown };
-  return cleanClientError({ where, name: e.name, frames: framesFromStack(e.stack), digest: e.digest, path })!;
+  try {
+    return cleanClientError({
+      where,
+      name: readProp(error, 'name'),
+      frames: framesFromStack(readProp(error, 'stack')),
+      digest: readProp(error, 'digest'),
+      path,
+    })!;
+  } catch {
+    return { where: 'page', name: 'Error', frames: [], digest: '', path: '' };
+  }
 }
 
 let sentThisPage = 0;

@@ -212,3 +212,93 @@ describe('reportClientError (browser)', () => {
     expectClean(sent[0]);
   });
 });
+
+describe('review probes: what can never become a logged field', () => {
+  it('M1: a message line that looks like a code location is not a frame (one line or several)', () => {
+    const stack = (msg: string) => [`Error: ${msg}`, '    at a (https://www.mcidocs.xyz/_next/static/chunks/a.js:1:2)'].join('\n');
+    expect(framesFromStack(stack('/om-builder/MCI-PS-000001.js:10:20'))).toEqual(['/_next/static/chunks/a.js:1:2']);
+    expect(framesFromStack(stack('/x/someone@motorcontrols.com.js:1:2'))).toEqual(['/_next/static/chunks/a.js:1:2']);
+    // The first line is skipped even when it is itself only a location.
+    expect(framesFromStack('/om-builder/MCI-PS-000001.js:10:20')).toEqual([]);
+    // A message over several lines: its later lines are not "at" frames, so they are not read either.
+    expect(framesFromStack(['Error: bad', '/om-builder/MCI-PS-000001.js:10:20', 'x@/a/b.js:1:2', '    at f (/_next/static/chunks/b.js:3:4)'].join('\n'))).toEqual([
+      '/_next/static/chunks/b.js:3:4',
+    ]);
+  });
+
+  it('M1: a frame whose path has "@" (an email) is refused, in a stack and in a sent body', () => {
+    const at = (loc: string) => `Error: x\n    at f (${loc})\n    at ${loc}`;
+    expect(framesFromStack(at('/x/someone@motorcontrols.com.js:1:2'))).toEqual([]);
+    expect(framesFromStack(at('https://www.mcidocs.xyz/a/someone@motorcontrols.com/b.js:1:2'))).toEqual([]);
+    expect(cleanClientError({ frames: ['/x/someone@motorcontrols.com.js:1:2', '/a/b@c/d.js:1:2', 'see /a.js:1:2'] })!.frames).toEqual([]);
+  });
+
+  it('M2: a thrown value with throwing getters still gives a clean report; reportFor never throws', () => {
+    const evil = {
+      get name(): string {
+        throw new Error(EMAIL);
+      },
+      get stack(): string {
+        throw new Error(BOOK);
+      },
+      get digest(): string {
+        throw new Error(SECRET);
+      },
+    };
+    const r = reportFor(evil, 'page', '/om-builder');
+    expect(r).toEqual({ where: 'page', name: 'Error', frames: [], digest: '', path: '/om-builder' });
+    const trap = new Proxy({}, { get: () => { throw new Error(EMAIL); }, has: () => { throw new Error(EMAIL); } });
+    expect(() => reportFor(trap, 'page', '/')).not.toThrow();
+    expectClean(JSON.stringify(reportFor(trap, 'page', '/')));
+  });
+
+  it('M2: onRequestError resolves and logs only a clean line when the error, request or context throws', async () => {
+    const boom = () => {
+      throw new Error(EMAIL);
+    };
+    const evil = Object.defineProperty({}, 'stack', { get: boom });
+    const request = Object.defineProperty({}, 'path', { get: boom }) as { path?: string };
+    const context = Object.defineProperty({}, 'routePath', { get: boom }) as { routePath?: string };
+    await expect(onRequestError(evil, request, context)).resolves.toBeUndefined();
+    expect(logged).toHaveLength(1);
+    expectClean(logged[0]);
+    expect(JSON.parse(logged[0])).toMatchObject({ side: 'server', name: 'Error', frames: [], path: '', route: '' });
+  });
+
+  it('S1: a digest is Next\'s number or hex hash; a book number or text is dropped', () => {
+    expect(cleanClientError({ digest: '2453618793' })!.digest).toBe('2453618793');
+    expect(cleanClientError({ digest: '3f2a9c' })!.digest).toBe('3f2a9c');
+    for (const bad of ['MCI-PS-000001', 'PS-9999997', 'someone_motorcontrols', 'NEXT_HTTP_ERROR']) {
+      expect(cleanClientError({ digest: bad })!.digest).toBe('');
+    }
+  });
+
+  it('S2: "where" that is an email or a book number is not squeezed into text; it becomes "page"', () => {
+    for (const bad of [EMAIL, 'MCI-PS-000001', BOOK, 'om builder', 'OM-BUILDER']) {
+      expect(cleanClientError({ where: bad })!.where).toBe('page');
+    }
+    expect(cleanClientError({ where: 'om-builder' })!.where).toBe('om-builder');
+    expect(cleanClientError({ where: 'server-route' })!.where).toBe('server-route');
+  });
+
+  it('S3: an oversize body with no Content-Length is refused without being read in full', async () => {
+    let pulled = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(c) {
+        pulled += 1;
+        if (pulled > 1000) return c.close();
+        c.enqueue(new TextEncoder().encode('x'.repeat(1024)));
+      },
+    });
+    const req = new NextRequest('http://localhost/api/client-error', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: stream,
+      duplex: 'half',
+    } as RequestInit & { duplex: 'half' });
+    expect(req.headers.get('content-length')).toBeNull();
+    expect((await POST(req)).status).toBe(413);
+    expect(pulled).toBeLessThan(20);
+    expect(logged).toEqual([]);
+  });
+});
