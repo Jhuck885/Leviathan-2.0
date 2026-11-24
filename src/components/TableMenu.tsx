@@ -30,6 +30,7 @@ export function TableMenu({
   colMenuKey,
   text,
   bar,
+  glyph = '▾',
 }: {
   label: string;
   items: TableMenuItem[];
@@ -50,6 +51,8 @@ export function TableMenu({
    * nothing here changes.
    */
   bar?: { triggerClassName: string; busy?: boolean; below?: () => number };
+  /** The small button's glyph without `text` (default ▾; the section row's overflow uses ⋯). */
+  glyph?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number; width?: number } | null>(null);
@@ -273,7 +276,7 @@ export function TableMenu({
               </svg>
             </>
           ) : (
-            '▾'
+            glyph
           )}
         </button>
       )}

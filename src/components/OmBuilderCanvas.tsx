@@ -15,7 +15,8 @@ import { SafetyLegendPreview } from './SafetyLegendPreview';
 import { SetSafetyLegendContext } from './om-safety-legend-context';
 import { CustomSectionsBlock } from './CustomSectionsBlock';
 import { OmFieldBlock, TextBoxEditor } from './OmFieldBlock';
-import { LandscapeCanvasContext, OM_CANVAS_MAX_PX, OmLandscapeBadge, OmPortraitInWide, landscapeCanvasStyle } from './OmLandscapeBadge';
+import { FIXED_LEVEL_REASON, FIXED_MOVE_REASON, OmSectionRow } from './OmSectionRow';
+import { LandscapeCanvasContext, OM_CANVAS_MAX_PX, OmPortraitInWide, landscapeCanvasStyle } from './OmLandscapeBadge';
 import { SectionMediaControls } from './SectionMediaControls';
 import { TablePrintContext } from './om-table-print-context';
 import { SectionFigureCards } from './SectionFigureCards';
@@ -972,32 +973,25 @@ export function OmBuilderCanvas(props: {
                 className={`bg-white border border-mci-border rounded-md mb-2.5${unclip ? '' : ' overflow-hidden'}`}
                 style={majorWide ? landscapeCanvasStyle() : undefined}
               >
-                <div
-                  data-om-major-bar=""
-                  className={`bg-mci-charcoal text-white px-3.5 py-2.5 flex items-center justify-between cursor-pointer select-none${
+                <OmSectionRow
+                  num={displaySectionNum((displayNumbers[majorId] || '').trim() || String(major))}
+                  title={majorTitle}
+                  major
+                  className={`bg-mci-charcoal cursor-pointer select-none${
                     unclip ? (openMajors[major] ? ' rounded-t-[5px]' : ' rounded-[5px]') : ''
                   }`}
-                  onClick={() => toggleMajor(major)}
-                >
-                  <h2 className="text-[13px] font-bold tracking-wide uppercase">
-                    Section {displaySectionNum((displayNumbers[majorId] || '').trim() || String(major))} — {majorTitle}
-                  </h2>
-                  {isLandscape(majorId, sectionOverrides) && !isHidden(majorId, sectionOverrides) ? (
-                    <span className="ml-2 mr-auto">
-                      <OmLandscapeBadge dark />
-                    </span>
-                  ) : null}
-                  <span className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      type="button"
-                      onClick={() => hideIds(idsForMajor(tpl.fixed, major))}
-                      className="text-[10px] font-semibold px-2 py-0.5 rounded bg-white/15 hover:bg-red-600"
-                    >
-                      Delete
-                    </button>
-                    <span className={`text-sm opacity-70 ${openMajors[major] ? 'rotate-180' : ''}`}>▾</span>
-                  </span>
-                </div>
+                  rootProps={{ 'data-om-major-bar': '', onClick: () => toggleMajor(major) }}
+                  move={{ reason: FIXED_MOVE_REASON }}
+                  levels={{ current: 1, reason: FIXED_LEVEL_REASON }}
+                  landscape={{
+                    own: isLandscape(majorId, sectionOverrides) && !isHidden(majorId, sectionOverrides),
+                    from: null,
+                    onToggle: () => toggleLandscape(majorId),
+                  }}
+                  onRename={(t) => t && renameSection(majorId, t)}
+                  onDelete={() => hideIds(idsForMajor(tpl.fixed, major))}
+                  trailing={<span aria-hidden className={`text-sm opacity-70 ${openMajors[major] ? 'rotate-180' : ''}`}>▾</span>}
+                />
                 {openMajors[major] && (
                   <div>
                     <div className="px-3.5 py-3 border-b-2 border-[#00468B]/30 bg-[#eef4fa]">
@@ -1023,6 +1017,7 @@ export function OmBuilderCanvas(props: {
                         projectDescription={ctx.description}
                         client={ctx.client}
                         isFixed
+                        rowInBar
                         sectionTitle={majorTitle}
                         onRename={(t) => renameSection(majorId, t)}
                         onDelete={() => hideIds(idsForMajor(tpl.fixed, major))}
