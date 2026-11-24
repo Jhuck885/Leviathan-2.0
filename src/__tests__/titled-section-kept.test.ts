@@ -25,15 +25,13 @@ vi.mock('@/repositories/implementations/prisma-om-manual-repository', () => ({
 import { saveBook } from '@/lib/draft-cabinet';
 import { applyDraftToState, normalizeContext, type LoadedDraft } from '@/lib/om-builder-model';
 import { blankBookPayload } from '@/lib/om-start-blank';
-import { bodyContentCount } from '@/lib/book-body-content';
 import { OWNER_EMAIL } from '@/lib/owner';
 
 process.env.__OWNER__ = OWNER_EMAIL;
-const wspKey = (pt: string) => `MCI\u2013${pt}-9999997\u2013E2E 9999997\u2013BLANK DOC\u2013WSP\u2013REV0.1`;
 import { resolveDraftForLoad, localCopyWins } from '@/lib/om-draft-merge';
 import { fillContextFromStored } from '@/lib/om-open-context';
 import { WTP_TITLES } from '@/lib/om-presets/ftx-wtp-verbiage';
-import { emptiesStoredBody, typedTitleCount } from '@/lib/book-body-content';
+import { bodyContentCount, emptiesStoredBody, typedTitleCount } from '@/lib/book-body-content';
 
 const base = { projectNumber: '9999997', client: 'E2E 9999997', description: 'BLANK DOC', revision: '0.1', revisionLabel: 'Initial draft for review' };
 type Page = { ctx: Record<string, unknown>; fields: Record<string, string>; mediaMap: Record<string, unknown>; customSections: Record<string, unknown>; sectionOverrides: Record<string, unknown> };
