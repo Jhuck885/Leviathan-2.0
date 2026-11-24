@@ -290,12 +290,8 @@ describe('review probes: what can never become a logged field', () => {
         c.enqueue(new TextEncoder().encode('x'.repeat(1024)));
       },
     });
-    const req = new NextRequest('http://localhost/api/client-error', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: stream,
-      duplex: 'half',
-    } as RequestInit & { duplex: 'half' });
+    const init = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: stream, duplex: 'half' };
+    const req = new NextRequest('http://localhost/api/client-error', init as ConstructorParameters<typeof NextRequest>[1]);
     expect(req.headers.get('content-length')).toBeNull();
     expect((await POST(req)).status).toBe(413);
     expect(pulled).toBeLessThan(20);
