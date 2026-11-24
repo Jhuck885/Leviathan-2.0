@@ -19,7 +19,7 @@ const headings = (html: string) => [...doc(html).querySelectorAll('h2,h3,h4,h5')
 
 describe('deleting a template major (RO Template book: 3 template subsections and 9 custom sections under 1.0)', () => {
   it('canvas aside, TOC and print: the template sections go, the custom ones stay (renumbered); the confirm counts the 3 that go', async () => {
-    const book = (await printBook(PRINT_CASES['trt-ro-preset'])) as {
+    const book = (await printBook(PRINT_CASES['trt-ro-preset'])) as unknown as {
       ctx: Record<string, unknown> & { sectionOverrides?: { hidden?: string[] } };
       sectionOverrides?: { hidden?: string[] };
       customSections: Record<number, { id: string; title: string; box?: boolean }[]>;
