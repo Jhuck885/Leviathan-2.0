@@ -30,6 +30,8 @@ import { applyDraftToState, normalizeContext, type LoadedDraft, type OmBuilderCo
 import { bodyContentCount, emptiesStoredBody, STARTER_SAVE_CODE, STARTER_SAVE_MESSAGE } from '@/lib/book-body-content';
 import { bookStarter, hasNoUserText, startersOverStoredText, userContentCount } from '@/lib/book-starter-content';
 import { saveOverlaySubline } from '@/lib/om-save-overlay';
+import { localCopyWins } from '@/lib/om-draft-merge';
+import { requestStoredReload, takeStoredReload } from '@/lib/om-reload-stored';
 import { FAILED_MESSAGES } from '@/lib/om-save-command';
 import { wspBlankStoredBook, WSP_BLANK_STORED_CTX } from './fixtures/wsp-blank-stored-shape';
 import { OWNER_EMAIL } from '@/lib/owner';
@@ -127,6 +129,23 @@ describe('regression: newer empty local copy, editor fills defaults (89 -> 27)',
     expect(userContentCount(page, bookStarter(page, stored))).toBe(0);
     expect(startersOverStoredText(page, stored)).toBe(true);
     expect(hasNoUserText(page)).toBe(true);
+  });
+
+  it('an empty browser copy no longer opens over the stored book (#226 load rule)', () => {
+    expect(localCopyWins({ ...stored, savedAt: '2026-11-24T14:00:00.000Z' } as never, localEmpty as never)).toBe(false);
+  });
+
+  it('a newer browser copy holding only that starter text still opens (not empty): this guard refuses its save, and Reload book drops it', () => {
+    const starterLocal = { ...page, savedAt: '2099-01-01T00:00:00.000Z' };
+    expect(localCopyWins({ ...stored, savedAt: '2026-11-24T14:00:00.000Z' } as never, starterLocal as never)).toBe(true);
+    expect(startersOverStoredText(starterLocal, stored)).toBe(true);
+    const m = new Map<string, string>();
+    const mem = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+    const doc = String(stored.documentNumber);
+    m.set('mci_om_draft_' + doc, '{}');
+    requestStoredReload(doc, mem);
+    expect(takeStoredReload(doc, starterLocal as never, mem, mem)).toBeNull();
+    expect(m.has('mci_om_draft_' + doc)).toBe(false);
   });
 });
 
