@@ -57,8 +57,13 @@ export function emptiesStoredBody(incoming: BodyLike, stored: BodyLike): boolean
   return bodyContentCount(incoming) === 0 && bodyContentCount(stored) > 0;
 }
 
+/** Starter-text guard (book-starter-content): only template starter text over the user's saved text. */
+export const STARTER_SAVE_CODE = 'STARTER_OVER_CONTENT';
+export const STARTER_SAVE_MESSAGE =
+  "Not saved: this page shows only the template's starter text, but the saved copy has your text, so it was not replaced. Reload the book to see the saved copy.";
+
 export class EmptyOverContentError extends Error {
-  readonly code = EMPTY_SAVE_CODE;
+  readonly code: string = EMPTY_SAVE_CODE;
   readonly status = 409;
   constructor() {
     super(EMPTY_SAVE_MESSAGE);

@@ -4,10 +4,10 @@
  * The page showed no book text, so this browser's copy has none either. On a normal reload the
  * newer browser copy wins (and leaving the page writes one), which would put the empty page back
  * over the saved text. Reload book marks this tab; the next open of the same book drops a browser
- * copy with no body content and takes the server copy. A browser copy that has content is kept:
+ * copy with none of the user's text (empty, or only template starter text) and takes the server copy. A browser copy that has content is kept:
  * dropping it could lose real work.
  */
-import { bodyContentCount } from './book-body-content';
+import { hasNoUserText } from './book-starter-content';
 
 type KV = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -27,7 +27,7 @@ export function requestStoredReload(doc: string, session: KV): void {
 export function takeStoredReload<T>(doc: string, localDraft: T | null, session: KV, local: KV): T | null {
   if (!doc || session.getItem(flagKey(doc)) !== '1') return localDraft;
   session.removeItem(flagKey(doc));
-  if (localDraft && bodyContentCount(localDraft as never) > 0) return localDraft;
+  if (localDraft && !hasNoUserText(localDraft as never)) return localDraft;
   for (const k of localCopyKeys(doc)) local.removeItem(k);
   return null;
 }

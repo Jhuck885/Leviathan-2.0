@@ -9,7 +9,7 @@
  * - Error stays until Retry or Close.
  */
 import type { SaveResult } from './om-save-command';
-import { EMPTY_SAVE_MESSAGE } from './book-body-content';
+import { EMPTY_SAVE_MESSAGE, STARTER_SAVE_MESSAGE } from './book-body-content';
 
 export const SAVE_OVERLAY_SHOW_DELAY_MS = 300;
 export const SAVE_OVERLAY_MIN_SHOWN_MS = 600;
@@ -50,7 +50,10 @@ export function saveOverlayOutcome(r: SaveResult): SaveOverlayOutcome {
 
 /** The error card's subline for a save refused on purpose; undefined keeps the general one. */
 export function saveOverlaySubline(r: SaveResult | null | undefined): string | undefined {
-  return r?.kind === 'failed' && r.reason === 'empty-over-content' ? EMPTY_SAVE_MESSAGE : undefined;
+  if (r?.kind !== 'failed') return undefined;
+  if (r.reason === 'empty-over-content') return EMPTY_SAVE_MESSAGE;
+  if (r.reason === 'starter-over-content') return STARTER_SAVE_MESSAGE;
+  return undefined;
 }
 
 type Timers = {

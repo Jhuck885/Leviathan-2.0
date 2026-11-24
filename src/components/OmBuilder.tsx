@@ -1,6 +1,7 @@
 'use client';
 
-import { EMPTY_SAVE_CODE, EMPTY_SAVE_MESSAGE, emptiesStoredBody } from '@/lib/book-body-content';
+import { EMPTY_SAVE_CODE, EMPTY_SAVE_MESSAGE, STARTER_SAVE_CODE, STARTER_SAVE_MESSAGE, emptiesStoredBody } from '@/lib/book-body-content';
+import { startersOverStoredText } from '@/lib/book-starter-content';
 import { omBuilderHref } from '@/lib/om-draft-boot';
 import { displayDocNumber, isPlaceholderDocNumber } from '@/lib/om-unnumbered';
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
@@ -161,7 +162,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   // File > Blank document cleared this book here only: no AutoSave or owed save sends it until Save Draft.
   const blankPendingRef = useRef(false);
   // The body of the book as the server holds it (as opened, then as last saved): see emptiesStoredBody.
-  const storedBodyRef = useRef<{ fields?: unknown; customSections?: unknown; mediaMap?: unknown } | null>(null);
+  const storedBodyRef = useRef<{ ctx?: unknown; fields?: unknown; customSections?: unknown; mediaMap?: unknown } | null>(null);
   const [missingDoc, setMissingDoc] = useState('');
   const [workingUnavailable, setWorkingUnavailable] = useState<WorkingUnavailable | null>(null);
   const [publishedOn, setPublishedOn] = useState('');
@@ -326,6 +327,17 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         // Refused. This page has no book text, so it is not kept: Reload book opens the saved copy.
         setDraftStatus(EMPTY_SAVE_MESSAGE);
         return { kind: 'failed', reason: 'empty-over-content' };
+      }
+      // Nor only the template's starter text over the user's saved text (this browser's copy is left as it is).
+      if (
+        !replaceWithEmpty &&
+        startersOverStoredText(
+          { ctx, fields, customSections, mediaMap: mediaMapRef.current || mediaMap },
+          storedBodyRef.current
+        )
+      ) {
+        setDraftStatus(STARTER_SAVE_MESSAGE);
+        return { kind: 'failed', reason: 'starter-over-content' };
       }
       // When this save took its copy of the book: an owed save marked before it is paid once it lands.
       const copiedAt = Date.now();
@@ -562,6 +574,10 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         if (data.code === EMPTY_SAVE_CODE) {
           setDraftStatus(EMPTY_SAVE_MESSAGE);
           return { kind: 'failed', reason: 'empty-over-content' };
+        }
+        if (data.code === STARTER_SAVE_CODE) {
+          setDraftStatus(STARTER_SAVE_MESSAGE);
+          return { kind: 'failed', reason: 'starter-over-content' };
         }
                 const superseded = data.code === SUPERSEDED_CODE && !!data.error;
         if (superseded) setSupersededMsg(data.error || '');

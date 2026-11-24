@@ -355,6 +355,8 @@ describe('what each caller does with the result (spec §7 table)', () => {
       busy: 'A save is already running. Wait for it to finish.',
       'missing-on-server': MISSING_ON_SERVER_MESSAGE,
       'empty-over-content': 'Not saved: this page shows no book text, but the saved copy has text, so it was not replaced. Reload the book to see the saved copy.',
+      'starter-over-content':
+        "Not saved: this page shows only the template's starter text, but the saved copy has your text, so it was not replaced. Reload the book to see the saved copy.",
       timeout: 'Saving took too long. Your work is kept in this browser. Try again.',
       error: 'The save stopped with an error. Your work is kept in this browser. Try again.',
     });

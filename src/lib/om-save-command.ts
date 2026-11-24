@@ -5,9 +5,9 @@
  * caller acts on that result.
  */
 import { HELD_SAVE_MESSAGE } from './om-held-save';
-import { EMPTY_SAVE_MESSAGE } from './book-body-content';
+import { EMPTY_SAVE_MESSAGE, STARTER_SAVE_MESSAGE } from './book-body-content';
 
-export type SaveFailReason = 'no-context' | 'busy' | 'missing-on-server' | 'empty-over-content' | 'timeout' | 'error';
+export type SaveFailReason = 'no-context' | 'busy' | 'missing-on-server' | 'empty-over-content' | 'starter-over-content' | 'timeout' | 'error';
 
 export type SaveResult =
   /** Server (and Drive) save: HTTP OK and data.ok. */
@@ -33,6 +33,7 @@ export const FAILED_MESSAGES: Record<SaveFailReason, string> = {
   busy: 'A save is already running. Wait for it to finish.',
   'missing-on-server': MISSING_ON_SERVER_MESSAGE,
   'empty-over-content': EMPTY_SAVE_MESSAGE,
+  'starter-over-content': STARTER_SAVE_MESSAGE,
   timeout: 'Saving took too long. Your work is kept in this browser. Try again.',
   error: 'The save stopped with an error. Your work is kept in this browser. Try again.',
 };

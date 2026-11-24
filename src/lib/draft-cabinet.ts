@@ -1,5 +1,6 @@
 
 import { bodyContentCount, EmptyOverContentError } from './book-body-content';
+import { StarterOverContentError, startersOverStoredText } from './book-starter-content';
 import { DRIVE_DRAFTS_FOLDER_URL } from './drive-cabinet';
 import {
   driveDraftsConfigured,
@@ -386,6 +387,10 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
   }
   if (!replaceWithEmpty && bodyContentCount(body) === 0 && bodyContentCount(await storedBook()) > 0) {
     throw new EmptyOverContentError();
+  }
+  // Nor does a body of only the template's starter text replace the user's saved text.
+  if (!replaceWithEmpty && startersOverStoredText(body, await storedBook())) {
+    throw new StarterOverContentError();
   }
   if (!isOwner(email)) {
     const ctx = nonOwnerCtx(documentNumber, body.ctx, await storedBook());
