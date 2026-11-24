@@ -354,7 +354,7 @@ describe('what each caller does with the result (spec §7 table)', () => {
       'no-context': "The manual isn't loaded yet. Reload and try again.",
       busy: 'A save is already running. Wait for it to finish.',
       'missing-on-server': MISSING_ON_SERVER_MESSAGE,
-      'empty-over-content': 'Not saved: this page shows no book text, but the saved copy has text. Nothing was overwritten. Reload the book to see it.',
+      'empty-over-content': 'Not saved: this page shows no book text, but the saved copy has text, so it was not replaced. This page is kept in this browser.',
       timeout: 'Saving took too long. Your work is kept in this browser. Try again.',
       error: 'The save stopped with an error. Your work is kept in this browser. Try again.',
     });

@@ -322,6 +322,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       // File > Blank document is the one deliberate replace: its own Save Draft sends it.
       const replaceWithEmpty = blankPendingRef.current && !silent;
       if (!replaceWithEmpty && emptiesStoredBody({ fields, customSections, mediaMap: mediaMapRef.current || mediaMap }, storedBodyRef.current)) {
+        // Refused: keep this page in this browser first, so the message's "kept in this browser" is true.
+        persistLocalNow(true);
         setDraftStatus(EMPTY_SAVE_MESSAGE);
         return { kind: 'failed', reason: 'empty-over-content' };
       }

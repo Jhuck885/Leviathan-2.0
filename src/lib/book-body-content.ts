@@ -1,15 +1,15 @@
 /**
  * Empty-over-content guard, shared by every builder and book type (one save path).
  *
- * A save whose book body is empty (no field text, no added sections, no figures, tables, notes or
- * HMI plates) never replaces a stored book whose body is not: an editor that opened empty or did
+ * A save whose book body is empty (no field text, no added sections, no figures, tables, notes,
+ * HMI plates, PDFs or text boxes with text) never replaces a stored book whose body is not: an editor that opened empty or did
  * not load is refused, so the stored text stays. The cover and revision rows are not body: a page
  * that failed to load still sends its default cover.
  */
 
 export const EMPTY_SAVE_CODE = 'EMPTY_OVER_CONTENT';
 export const EMPTY_SAVE_MESSAGE =
-  'Not saved: this page shows no book text, but the saved copy has text. Nothing was overwritten. Reload the book to see it.';
+  'Not saved: this page shows no book text, but the saved copy has text, so it was not replaced. This page is kept in this browser.';
 
 type BodyLike = { fields?: unknown; customSections?: unknown; mediaMap?: unknown } | null | undefined;
 
@@ -21,7 +21,18 @@ function listLength(v: unknown): number {
   return Array.isArray(v) ? v.length : 0;
 }
 
-/** How many body items the book holds: filled fields, added sections and media items. */
+function hasText(box: unknown): boolean {
+  if (!isRecord(box) || typeof box.content !== 'string') return false;
+  return !!box.content.replace(/<[^>]*>/g, '').replace(/&nbsp;|\u00a0/g, ' ').trim();
+}
+
+/** Text boxes with text: the textBoxes list, or the legacy single textBox when the list is empty. */
+function textBoxCount(m: Record<string, unknown>): number {
+  const list = Array.isArray(m.textBoxes) && m.textBoxes.length ? m.textBoxes : m.textBox ? [m.textBox] : [];
+  return list.filter(hasText).length;
+}
+
+/** How many body items the book holds: filled fields, added sections, media items and text boxes with text. */
 export function bodyContentCount(book: BodyLike): number {
   if (!isRecord(book)) return 0;
   let n = 0;
@@ -35,6 +46,7 @@ export function bodyContentCount(book: BodyLike): number {
     for (const m of Object.values(book.mediaMap)) {
       if (!isRecord(m)) continue;
       n += listLength(m.images) + listLength(m.tables) + listLength(m.alerts) + listLength(m.hmiPlates) + listLength(m.pdfs);
+      n += textBoxCount(m);
     }
   }
   return n;

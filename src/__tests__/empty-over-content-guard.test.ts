@@ -99,3 +99,63 @@ describe('save path refuses an empty page over a stored book', () => {
     expect(store.writes).toBe(1);
   });
 });
+
+// A text box is book content: the same helper decides on the client (OmBuilder) and the server (saveBook).
+const boxOnly = (content: string, legacy = false) => ({
+  documentNumber: KEY,
+  ctx: { documentNumber: KEY, projectType: 'PS', docType: 'OMM', psTemplateId: 'blank', blankDocument: true },
+  fields: { s1: '', s1_01: '' },
+  customSections: {},
+  mediaMap: {
+    s1: legacy
+      ? { textBox: { id: 'tb0', content, align: 'left', border: true } }
+      : { textBoxes: [{ id: 'tb0', content, align: 'left', border: true }, { id: 'tb1', content: '  ', align: 'left', border: true }] },
+  },
+  cover: {},
+  revisionRows: [],
+});
+
+describe('text boxes count as book content', () => {
+  it('a text box with text counts (list and legacy single box); a blank one does not', () => {
+    expect(bodyContentCount(boxOnly('Box text 9999997'))).toBe(1);
+    expect(bodyContentCount(boxOnly('Box text 9999997', true))).toBe(1);
+    expect(bodyContentCount(boxOnly('   '))).toBe(0);
+    expect(bodyContentCount(boxOnly('<p>&nbsp;</p>'))).toBe(0);
+    expect(emptiesStoredBody(emptyPage(), boxOnly('Box text 9999997'))).toBe(true);
+    expect(emptiesStoredBody(emptyPage(), boxOnly('Box text 9999997', true))).toBe(true);
+  });
+
+  it('a stored book whose only content is a text box is protected: 409, nothing written', async () => {
+    for (const legacy of [false, true]) {
+      store.rows.set(KEY, { id: 'r1', createdAt: '2026-09-14T00:00:00.000Z', updatedAt: '2026-11-24T13:14:06.032Z', status: 'draft', ...boxOnly('Box text 9999997', legacy) });
+      store.writes = 0;
+      const before = JSON.stringify(store.rows.get(KEY));
+      const res = await post(emptyPage());
+      expect(res.status).toBe(409);
+      expect((await res.json()).code).toBe(EMPTY_SAVE_CODE);
+      expect(store.writes).toBe(0);
+      expect(JSON.stringify(store.rows.get(KEY))).toBe(before);
+    }
+  });
+
+  it('fields cleared but the text box kept: the save goes through (no 409)', async () => {
+    for (const legacy of [false, true]) {
+      store.writes = 0;
+      const res = await post(boxOnly('Box text 9999997', legacy));
+      expect(res.status).toBe(200);
+      expect(store.writes).toBe(1);
+      expect(bodyContentCount(store.rows.get(KEY))).toBe(1);
+    }
+  });
+
+  it('the client refusal keeps the page in this browser before it refuses, and says so', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync('src/components/OmBuilder.tsx', 'utf8');
+    const at = src.indexOf('emptiesStoredBody(');
+    const block = src.slice(at, src.indexOf("reason: 'empty-over-content'", at));
+    expect(block.indexOf('persistLocalNow(true)')).toBeGreaterThan(-1);
+    expect(block.indexOf('persistLocalNow(true)')).toBeLessThan(block.indexOf('setDraftStatus(EMPTY_SAVE_MESSAGE)'));
+    expect(EMPTY_SAVE_MESSAGE).toContain('kept in this browser');
+    expect(EMPTY_SAVE_MESSAGE).not.toMatch(/reload/i);
+  });
+});
