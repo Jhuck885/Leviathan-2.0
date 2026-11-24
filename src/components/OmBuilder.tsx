@@ -218,6 +218,10 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   // The book opened as a superseded revision (the register said so on open): read-only from the
   // first paint. Nothing on this page saves, AutoSaves or keeps a copy in this browser.
   const [readOnlySuperseded, setReadOnlySuperseded] = useState<SupersededInfo | null>(null);
+  // Superseded mid-session while this page had unsaved edits (they stay on screen, unsent).
+  const [supersededWithUnsent, setSupersededWithUnsent] = useState(false);
+  const unsavedRef = useRef(unsaved);
+  unsavedRef.current = unsaved;
   const [lastSaveManual, setLastSaveManual] = useState(false);
   const [saveGaveUp, setSaveGaveUp] = useState(false);
   /** The last landed save kept some pictures in this browser (too large to send): "Saved · text only". */
@@ -235,6 +239,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
    */
   const becomeSuperseded = useCallback((documentNumber: string) => {
     readOnlyRef.current = true;
+    // Edits on this page that never reached the server: the bar says so and offers Export (S9).
+    if (unsavedRef.current) setSupersededWithUnsent(true);
     setReadOnlySuperseded((prev) => prev || { currentRevision: '', currentNumber: '' });
     void fetch('/api/drafts/' + encodeURIComponent(documentNumber), { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
@@ -1812,7 +1818,13 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         {serverHoldMessage(serverHold.status)}
       </div>
     ) : null}
-    {readOnlySuperseded ? <OmSupersededBar documentNumber={ctx.documentNumber} info={readOnlySuperseded} /> : null}
+    {readOnlySuperseded ? (
+      <OmSupersededBar
+        documentNumber={ctx.documentNumber}
+        info={readOnlySuperseded}
+        onExportUnsent={supersededWithUnsent ? () => void downloadOfficialSnapshot(readOpenBuilderDraft()) : undefined}
+      />
+    ) : null}
     {ctx && bookRole(ctx.documentNumber, ctx) === 'master' && !isOwner(emailRef.current) ? (
       <MasterReadOnlyBar masterNumber={ctx.documentNumber} publishedOn={publishedOn} projectType={ctx.projectType} />
     ) : null}

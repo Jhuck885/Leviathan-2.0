@@ -16,7 +16,18 @@ import { useCopyBook } from './OmCopyBookButton';
  */
 export const RO_BAR_HEIGHT_VAR = '--om-ro-bar-h';
 const FOCUS = 'focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1565A3] focus-visible:outline-offset-2';
-export function OmSupersededBar({ documentNumber, info }: { documentNumber: string; info: SupersededInfo }) {
+/** Shown when the revision was superseded while this page had edits that never reached the server (S9). */
+export const SUPERSEDED_UNSENT_TEXT = "Your last changes weren't saved.";
+export function OmSupersededBar({
+  documentNumber,
+  info,
+  onExportUnsent,
+}: {
+  documentNumber: string;
+  info: SupersededInfo;
+  /** Set when edits on this page were not saved: the bar says so and links the builder's Export working copy. */
+  onExportUnsent?: () => void;
+}) {
   const thisRevision = bareRevision(parseDocumentNumber(documentNumber)?.revision || '');
   const copy = useCopyBook(documentNumber);
   const openLabel = info.currentRevision ? `Open REV ${info.currentRevision}` : 'Open current revision';
@@ -45,8 +56,24 @@ export function OmSupersededBar({ documentNumber, info }: { documentNumber: stri
       <div className="mx-auto flex flex-wrap items-center gap-3 px-3 py-2 text-[13px] text-[#1C1C1C]">
         <p className="min-w-0 flex-1 m-0">
           <strong>{supersededBarText(thisRevision, info)}</strong> This revision is read-only.
+          {onExportUnsent ? (
+            <span data-testid="om-superseded-unsent" className="ml-1">
+              {' '}
+              {SUPERSEDED_UNSENT_TEXT}
+            </span>
+          ) : null}
           {copy.msg ? <span className={copy.failed ? 'ml-2 text-[#C41230]' : 'ml-2 text-[#4A4A4A]'}>{copy.msg}</span> : null}
         </p>
+        {onExportUnsent ? (
+          <button
+            type="button"
+            data-testid="om-superseded-export"
+            onClick={onExportUnsent}
+            className={`text-[12px] font-semibold text-[#1565A3] underline underline-offset-2 hover:text-[#0D3D66] shrink-0 rounded-sm ${FOCUS}`}
+          >
+            Export working copy
+          </button>
+        ) : null}
         <button
           type="button"
           data-testid="om-superseded-copy"

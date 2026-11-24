@@ -118,7 +118,7 @@ const session = (email: string) => ({
   status: 'authenticated' as const,
   update: async () => null,
 });
-const open = async (doc: string, o: { status?: number; email?: string } = {}) => {
+const open = async (doc: string, o: { status?: number; email?: string; unsaved?: boolean } = {}) => {
   getStatus = o.status ?? 200;
   window.history.replaceState({}, '', '/om-builder?doc=' + doc);
   const host = document.createElement('div');
@@ -126,7 +126,9 @@ const open = async (doc: string, o: { status?: number; email?: string } = {}) =>
   await act(async () => {
     root = createRoot(host);
     root.render(
-      o.email ? createElement(SessionContext.Provider, { value: session(o.email) }, createElement(OmBuilder)) : createElement(OmBuilder)
+      o.email
+        ? createElement(SessionContext.Provider, { value: session(o.email) }, createElement(OmBuilder, { unsaved: o.unsaved }))
+        : createElement(OmBuilder, { unsaved: o.unsaved })
     );
   });
   await until(() => gets >= 1, 'the open GET');
@@ -1145,6 +1147,55 @@ describe('real OmBuilder: a save refused because the revision is superseded (F8)
     await save();
     await flush(20);
     expect(posts.length).toBe(before);
+  });
+
+  const supersedeMidSession = async (unsaved: boolean) => {
+    await open(X, { unsaved });
+    postReplies = [{ status: 409, body: { error: MSG, code: 'SUPERSEDED' } }];
+    getExtra = { superseded: { currentRevision: 'B', currentNumber: 'MCI-OM-REV-B' } };
+    await save();
+    await flush(40);
+    return document.querySelector<HTMLElement>('[data-testid="om-superseded-readonly"]')!;
+  };
+
+  it("S9: superseded mid-session with unsaved edits: the bar says the last changes weren't saved and offers the builder's Export working copy", async () => {
+    const clicks: string[] = [];
+    const realCreate = URL.createObjectURL;
+    URL.createObjectURL = () => 'blob:test';
+    URL.revokeObjectURL = () => undefined;
+    const realClick = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+      clicks.push(this.download);
+    };
+    try {
+      const bar = await supersedeMidSession(true);
+      expect(bar.querySelector('[data-testid="om-superseded-unsent"]')!.textContent!.trim()).toBe("Your last changes weren't saved.");
+      const exp = bar.querySelector<HTMLButtonElement>('[data-testid="om-superseded-export"]')!;
+      expect(exp.textContent).toBe('Export working copy');
+      // The link sits before Copy to new number, then Open REV B.
+      const order = [...bar.querySelectorAll('button, a')].map((e) => e.getAttribute('data-testid'));
+      expect(order).toEqual(['om-superseded-export', 'om-superseded-copy', 'om-superseded-open-current']);
+      const before = posts.length;
+      await act(async () => {
+        exp.click();
+      });
+      await flush(40);
+      // The existing export: one .json download of this page's working copy, nothing sent to the server.
+      expect(clicks).toHaveLength(1);
+      expect(clicks[0]).toMatch(/\.json$/);
+      expect(posts.length).toBe(before);
+    } finally {
+      URL.createObjectURL = realCreate;
+      HTMLAnchorElement.prototype.click = realClick;
+    }
+  });
+
+  it('S9: superseded mid-session with nothing unsaved: no unsaved line and no Export in the bar', async () => {
+    const bar = await supersedeMidSession(false);
+    expect(bar.textContent).toContain('Open REV B');
+    expect(bar.querySelector('[data-testid="om-superseded-unsent"]')).toBeNull();
+    expect(bar.querySelector('[data-testid="om-superseded-export"]')).toBeNull();
+    expect(bar.textContent).not.toContain("weren't saved");
   });
 
   it('normal saves: the chip says Saved with the time, then Not saved with Retry after a 500; no alert shows', async () => {
