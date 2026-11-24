@@ -240,10 +240,21 @@ async function writeServer(
   documentNumber: string,
   body: Record<string, unknown>,
   email: string,
-  status: 'draft' | 'template'
+  status: 'draft' | 'template',
+  baseVersion = ''
 ): Promise<OmDraftRecord | null> {
   if (!isDatabaseConfigured()) return null;
-  return getPrismaOmManualRepository().saveFull(serverPayload(documentNumber, body, email, status));
+  return getPrismaOmManualRepository().saveFull(serverPayload(documentNumber, body, email, status), { baseVersion });
+}
+
+/**
+ * The stored row's version stamp (its updatedAt as an ISO string), which a save sends back as
+ * `baseVersion` so the server can refuse it when another tab or computer saved since ('' when none).
+ */
+export function versionOf(raw: unknown): string {
+  if (raw == null || raw === '') return '';
+  const t = raw instanceof Date ? raw.getTime() : Date.parse(String(raw));
+  return Number.isFinite(t) ? new Date(t).toISOString() : '';
 }
 
 /**
@@ -425,6 +436,8 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
   }
   applyBodyFontSizeOnBookPayload(body);
   body = sanitizeBookImages(body);
+  // The version of the stored book this save was based on (drafts; Masters use baseUpdatedAt above).
+  const baseVersion = String(body.baseVersion ?? '').trim();
 
   const payload: Record<string, unknown> = {
     ...body,
@@ -433,6 +446,8 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
     savedBy: email,
     status: 'draft',
   };
+  delete payload.baseVersion;
+  delete payload.serverVersion;
 
   let database = false;
   // The server copy's stamp, so the reply can name the copy loadBook will open (see savedAt below).
@@ -463,6 +478,12 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
       }
     }
   } else {
+    // A save that names the version it was based on: the database checks and writes it first (409
+    // when another tab or computer saved since), so a stale save writes nothing, Drive included.
+    if (baseVersion && !database && isDatabaseConfigured()) {
+      serverStamp = (await writeServer(documentNumber, payload, email, 'draft', baseVersion))?.updatedAt ?? null;
+      database = true;
+    }
     if (driveDraftsConfigured()) {
       try {
         drive = await saveDraftToDrive({ documentNumber, body: payload });
@@ -497,6 +518,8 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
     source,
     savedAt,
     updatedAt: serverStamp || savedAt,
+    // The stored row's new version: the next save sends it back as baseVersion.
+    serverVersion: versionOf(serverStamp),
     drive,
     database,
     driveConfigured: driveDraftsConfigured(),
@@ -679,7 +702,9 @@ export async function loadBook(documentNumber: string, opts: { failOnDriveError?
   const pick =
     stampOf(driveRaw) >= stampOf(serverRaw) && driveRaw ? driveRaw : serverRaw || driveRaw;
   // A Drive copy has no creation time; the server row's is kept when the Drive copy wins.
-  return asBook(pick && serverRaw ? { ...pick, createdAt: serverRaw.createdAt } : pick);
+  const book = asBook(pick && serverRaw ? { ...pick, createdAt: serverRaw.createdAt } : pick);
+  // The database row's version, whichever copy is shown: a save sends it back as baseVersion.
+  return book && { ...book, serverVersion: versionOf(serverRaw?.updatedAt) };
 }
 
 export type DeleteBookOptions = {
