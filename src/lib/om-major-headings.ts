@@ -237,17 +237,23 @@ export function majorTocHeadingsFromState(input: MajorHeadingInput): { num: stri
 }
 
 /**
- * What a template major's Delete leaves behind: its added (custom, non-box) sections stay in the book
- * (Delete hides template ids only), under the heading canvas, TOC and print then show for that major:
- * its first L1 custom section, or the "Section n" placeholder.
+ * What a template major's Delete leaves behind (Delete hides template ids only): its added sections
+ * (custom, non-box) stay in the book, under the heading print then shows for that major. That heading is
+ * its first added level-1 section, which the TOC lists too, or else the "Section n" placeholder, which
+ * print shows but the TOC does not list (`listed` false).
  */
-export function majorDeleteKeeps(input: MajorHeadingInput, major: number, hideIds: string[]): { count: number; heading: string } {
+export function majorDeleteKeeps(
+  input: MajorHeadingInput,
+  major: number,
+  hideIds: string[]
+): { count: number; heading: string; listed: boolean } {
   const count = (input.customSections[major] || []).filter((c) => !c.box).length;
-  if (!count) return { count, heading: '' };
+  if (!count) return { count, heading: '', listed: false };
   const after: MajorHeadingInput = {
     ...input,
     sectionOverrides: { ...input.sectionOverrides, hidden: [...(input.sectionOverrides?.hidden || []), ...hideIds] },
   };
   const step = majorHeadingsFromState(after).find((h) => h.customOnly && h.major === major);
-  return { count, heading: step?.title || `Section ${major}` };
+  const listed = (displayDensifiedFromState(after).customSections[major] || []).some((c) => c.level === 1 && !c.box && !c.page);
+  return { count, heading: step?.title || `Section ${major}`, listed };
 }

@@ -155,8 +155,9 @@ export function confirmRemoveTemplateSection(
   sectionNum: string,
   name: string,
   subsections?: number,
-  /** A major's added (custom) sections, which stay in the book, and the heading they then sit under. */
-  kept?: { count: number; heading: string }
+  /** A major's added (custom, non-box) sections, which stay in the book; the heading print then shows over
+   * them; whether the Table of Contents lists that heading (an added level-1 section) or not (the placeholder). */
+  kept?: { count: number; heading: string; listed: boolean }
 ): boolean {
   const tail = 'It will drop from the body and the Table of Contents. You can restore it later from the section list.';
   // A major names how many sections go with it.
@@ -166,10 +167,13 @@ export function confirmRemoveTemplateSection(
       : subsections > 0
         ? `Delete Section ${sectionNum} and its ${subsections} subsection${subsections === 1 ? '' : 's'}?`
         : `Delete Section ${sectionNum}?`;
-  const keep =
-    kept && kept.count > 0
-      ? `\n\n${kept.count === 1 ? 'Your 1 added section stays' : `Your ${kept.count} added sections stay`} in the book under a heading named "${kept.heading}".`
-      : '';
+  const one = kept?.count === 1;
+  const stay = kept && kept.count > 0 ? (one ? 'Your 1 added section stays' : `Your ${kept.count} added sections stay`) : '';
+  const keep = !kept || kept.count <= 0
+    ? ''
+    : kept.listed
+      ? `\n\n${stay} in the book under a heading named "${kept.heading}".`
+      : `\n\n${stay} in the book. ${one ? 'It prints' : 'They print'} under a heading named "${kept.heading}", which the Table of Contents does not list.`;
   return window.confirm(`${ask}\n\n${tail}${keep}`);
 }
 

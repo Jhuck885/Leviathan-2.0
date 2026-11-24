@@ -50,9 +50,36 @@ describe('deleting a template major (RO Template book: 3 template subsections an
     for (const t of ['Operation', 'Limitation of Liability', 'Exclusions']) expect(printedUnder.some((h) => h.endsWith(' ' + t))).toBe(false);
     // The heading they then sit under, as printed, is the one the confirm names.
     const keeps = majorDeleteKeeps({ tpl, customSections: book.customSections, sectionOverrides: book.sectionOverrides || {} } as never, MAJOR, idsForMajor(tpl.fixed, MAJOR));
-    expect(keeps).toEqual({ count: 9, heading: 'Section 1' });
+    expect(keeps).toEqual({ count: 9, heading: 'Section 1', listed: false });
     expect(headings(after)).toContain(`Section ${MAJOR}.0 ${keeps.heading}`);
+    // ...and the TOC has no line for it (nothing numbered 1.0); the added sections list from 1.1.
+    expect(toc(after).some((t) => t.num === `${MAJOR}.0`)).toBe(false);
+    expect(under(after)[0]).toEqual({ num: '1.1', line: '1.1Purpose' });
+    // Level-3 added sections that sat under the template 1.3 now list under the added 1.2 (as on main).
+    expect(under(after).map((t) => t.num).slice(1, 9)).toEqual(['1.2', '1.2.1', '1.2.2', '1.2.3', '1.2.4', '1.2.5', '1.2.6', '1.2.7']);
     // The confirm: "Delete Section 1.0 and its 3 subsections?" = the template subsections that go.
     expect(majorSubsectionCount(tpl.fixed, MAJOR, book.sectionOverrides)).toBe(3);
+  }, 60_000);
+
+  it('with an added level-1 section under the major, that section is the heading: printed and listed in the TOC', async () => {
+    const book = (await printBook(PRINT_CASES['trt-ro-preset'])) as unknown as {
+      ctx: Record<string, unknown> & { sectionOverrides?: { hidden?: string[] } };
+      sectionOverrides?: { hidden?: string[] };
+      customSections: Record<number, { id: string; title: string; box?: boolean; level?: number; sectionNum?: string }[]>;
+    };
+    const list = book.customSections[MAJOR];
+    book.customSections = { ...book.customSections, [MAJOR]: [{ ...list[0], id: 'l1', title: 'Site Notes', level: 1, sectionNum: '1' }, ...list] };
+    const tpl = getOmTemplate('TRT', book.ctx as never);
+    const ids = idsForMajor(tpl.fixed, MAJOR);
+    const hidden = [...(book.sectionOverrides?.hidden || []), ...ids];
+    const after = buildOmDocumentHtml({
+      ...book,
+      sectionOverrides: { ...book.sectionOverrides, hidden },
+      ctx: { ...book.ctx, sectionOverrides: { ...book.ctx.sectionOverrides, hidden } },
+    } as never);
+    const keeps = majorDeleteKeeps({ tpl, customSections: book.customSections, sectionOverrides: book.sectionOverrides || {} } as never, MAJOR, ids);
+    expect(keeps).toEqual({ count: 10, heading: 'Site Notes', listed: true });
+    expect(headings(after)).toContain(`Section ${MAJOR}.0 Site Notes`);
+    expect(toc(after).find((t) => t.num === `${MAJOR}.0`)?.line).toBe('1.0Site Notes');
   }, 60_000);
 });
