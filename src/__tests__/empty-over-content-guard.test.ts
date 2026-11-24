@@ -58,7 +58,7 @@ describe('bodyContentCount / emptiesStoredBody', () => {
   it('counts filled fields, added sections and media items; not the cover', () => {
     expect(bodyContentCount(wspBlankStoredBook())).toBe(89 + 1);
     expect(bodyContentCount(emptyPage())).toBe(0);
-    expect(bodyContentCount({ customSections: { 3: [{ id: 'c1' }] } })).toBe(1);
+    expect(bodyContentCount({ customSections: { 3: [{ id: 'c1', content: 'Added text 9999997' }] } })).toBe(1);
     expect(bodyContentCount(null)).toBe(0);
   });
   it('empties only when the incoming body is empty and the stored one is not', () => {
@@ -66,6 +66,52 @@ describe('bodyContentCount / emptiesStoredBody', () => {
     expect(emptiesStoredBody(emptyPage(), null)).toBe(false);
     expect(emptiesStoredBody(emptyPage(), emptyPage())).toBe(false);
     expect(emptiesStoredBody({ fields: { s1: 'one line' } }, wspBlankStoredBook())).toBe(false);
+  });
+});
+
+// Hollow leftovers: an empty grid or an added section with no text is not book content (SG M1).
+const HOLLOW_TABLES = [
+  { id: 't0', headers: [], rows: [] },
+  { id: 't1', headers: ['', '<p></p>'], rows: [['', '&nbsp;'], ['<br>', ' ']] },
+];
+const hollowPage = () =>
+  emptyPage({
+    fields: {},
+    customSections: { 3: [{ id: 'c1', sectionNum: '3.9', title: '', content: '<p>&nbsp;</p>', level: 2 }] },
+    mediaMap: { s1: { images: [], tables: HOLLOW_TABLES, alerts: [], hmiPlates: [], pdfs: [] } },
+  });
+
+describe('hollow tables and added sections', () => {
+  it('a table counts only when a header or cell has text (or a cell has a picture); an added section only when its text does', () => {
+    expect(bodyContentCount(hollowPage())).toBe(0);
+    const media = (tables: unknown[]) => ({ mediaMap: { s1: { tables } } });
+    expect(bodyContentCount(media([{ headers: ['Pump'], rows: [] }]))).toBe(1);
+    expect(bodyContentCount(media([{ headers: ['', ''], rows: [['', '<b>7.5 HP</b>']] }]))).toBe(1);
+    expect(bodyContentCount(media([{ headers: [''], rows: [['']], cellImages: [['data:image/png;base64,AAAA']] }]))).toBe(1);
+    expect(bodyContentCount({ customSections: { 3: [{ id: 'c1', content: '' }, { id: 'c2', content: 'Typed 9999997' }] } })).toBe(1);
+    expect(emptiesStoredBody(hollowPage(), stored())).toBe(true);
+  });
+
+  it('the save path refuses a hollow page over the stored book: 409, nothing written', async () => {
+    const before = JSON.stringify(store.rows.get(KEY));
+    const res = await post(hollowPage());
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe(EMPTY_SAVE_CODE);
+    expect(store.writes).toBe(0);
+    expect(JSON.stringify(store.rows.get(KEY))).toBe(before);
+  });
+});
+
+describe("text a user typed with '<' and '>' is text", () => {
+  it("'<>' and 'a < b > c' count; real tags, comments and &nbsp; do not", () => {
+    const f = (v: string) => bodyContentCount({ fields: { s1: v } });
+    expect(f('<>')).toBe(1);
+    expect(f('<p><></p>')).toBe(1);
+    expect(f('flow < 5 GPM > 2 GPM')).toBe(1);
+    expect(f('<p></p>')).toBe(0);
+    expect(f('<br/>')).toBe(0);
+    expect(f('<p class="x">&nbsp;</p>')).toBe(0);
+    expect(f('<!-- note -->')).toBe(0);
   });
 });
 

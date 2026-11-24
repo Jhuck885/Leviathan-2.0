@@ -293,6 +293,11 @@ export function applyDraftToState(
     ((parsed.projectType || '').toUpperCase() === 'CP' && kind === 'OMM' && parsed.psTemplateId !== 'blank');
   const firstOpenBlank =
     !hasWork && !incomingWsp && !vms && !!parsed.blankDocument;
+  // File > Blank document on a Written Spec (or a WSP book saved blank): no body, flagged blank. It
+  // keeps its WSP template and sections but opens with no stock text, as Blank does on every builder.
+  const draftCtxBlank =
+    !!draft?.ctx && typeof draft.ctx === 'object' && (draft.ctx as { blankDocument?: unknown }).blankDocument === true;
+  const wspBlank = incomingWsp && !hasWork && (!!parsed.blankDocument || draftCtxBlank);
   let ctx = parsed;
 
   if (!firstOpenBlank && incomingWsp && draft?.ctx && typeof draft.ctx === 'object') {
@@ -305,7 +310,7 @@ export function applyDraftToState(
         wetTemplateId: parsed.wetTemplateId || fromServer.wetTemplateId,
         psTemplateId: parsed.psTemplateId || fromServer.psTemplateId,
         wspTemplateId: parsed.wspTemplateId || fromServer.wspTemplateId,
-        blankDocument: false,
+        blankDocument: wspBlank,
       };
     }
   }
@@ -418,7 +423,7 @@ export function applyDraftToState(
       client: ctx.client,
       wetTemplateId: ctx.wetTemplateId,
       psTemplateId: ctx.psTemplateId,
-      blankDocument: firstOpenBlank,
+      blankDocument: firstOpenBlank || wspBlank,
       docType: ctx.docType,
       documentNumber: ctx.documentNumber,
     },
@@ -463,7 +468,7 @@ export function applyDraftToState(
   const nextMediaEarly = initialOmMedia(
     ctx.projectType,
     mergedMedia,
-    firstOpenBlank,
+    firstOpenBlank || wspBlank,
     ctx.psTemplateId,
     ctx.wetTemplateId,
     ctx.docType,

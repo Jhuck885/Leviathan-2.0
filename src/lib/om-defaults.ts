@@ -164,6 +164,12 @@ export function initialOmFields(
 
   const wsp = locked.kind === 'WSP' || looksWsp(docType, documentNumber);
 
+  // File > Blank document on a Written Spec: blank before the WSP stock text, as on every other
+  // builder, so its Save Draft (replaceWithEmpty) never sends the template's stock text.
+  if (wsp && blank) {
+    return { s1: '', ...(draftFields && typeof draftFields === 'object' ? draftFields : {}) };
+  }
+
   if (wsp) {
     const tpl = selectOmTemplate(type, {
       wetTemplateId: locked.wetTemplateId,

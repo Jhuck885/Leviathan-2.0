@@ -22,30 +22,60 @@ function listLength(v: unknown): number {
   return Array.isArray(v) ? v.length : 0;
 }
 
-/** Text with tags and non-breaking spaces removed: '<p></p>' or '&nbsp;' is no text. */
-function plainText(v: unknown): string {
-  return typeof v === 'string' ? v.replace(/<[^>]*>/g, '').replace(/&nbsp;|\u00a0/g, ' ').trim() : '';
+/**
+ * Text with markup and non-breaking spaces removed: '<p></p>', '<br>' or '&nbsp;' is no text.
+ * Only real tags are stripped (a '<' followed by a tag name, '/' or '!'), so text a user typed
+ * such as '<>' or 'a < b > c' stays text.
+ */
+export function plainText(v: unknown): string {
+  return typeof v === 'string'
+    ? v
+        .replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/<\/?[a-zA-Z][^<>]*>/g, '')
+        .replace(/&nbsp;|\u00a0/g, ' ')
+        .trim()
+    : '';
 }
+
+const hasText = (v: unknown) => !!plainText(v);
 
 /** Text boxes with text: the textBoxes list, or the legacy single textBox when the list is empty. */
 function textBoxCount(m: Record<string, unknown>): number {
-  return sectionTextBoxes(m as { textBoxes?: SectionTextBox[]; textBox?: SectionTextBox }).filter((box) => plainText(box.content)).length;
+  return sectionTextBoxes(m as { textBoxes?: SectionTextBox[]; textBox?: SectionTextBox }).filter((box) => hasText(box.content)).length;
 }
 
-/** How many body items the book holds: filled fields, added sections, media items and text boxes with text. */
+/** A table is content only when a header or a cell holds text (or a cell holds a picture); an empty grid is not. */
+function tableHasContent(t: unknown): boolean {
+  if (!isRecord(t)) return false;
+  if (Array.isArray(t.headers) && t.headers.some(hasText)) return true;
+  if (Array.isArray(t.rows) && t.rows.some((row) => Array.isArray(row) && row.some(hasText))) return true;
+  return Array.isArray(t.cellImages) && t.cellImages.some((row) => Array.isArray(row) && row.some((img) => typeof img === 'string' && !!img));
+}
+
+/** An added section is content only when its text is. */
+function customHasContent(c: unknown): boolean {
+  return isRecord(c) && hasText(c.content);
+}
+
+/**
+ * How many body items the book holds: fields with text, added sections with text, tables with
+ * text, figures, notes, HMI plates, PDFs and text boxes with text. One counter for the save guard
+ * (client and server) and for which copy opens (om-draft-merge).
+ */
 export function bodyContentCount(book: BodyLike): number {
   if (!isRecord(book)) return 0;
   let n = 0;
   if (isRecord(book.fields)) {
-    for (const v of Object.values(book.fields)) if (plainText(v)) n += 1;
+    for (const v of Object.values(book.fields)) if (hasText(v)) n += 1;
   }
   if (isRecord(book.customSections)) {
-    for (const list of Object.values(book.customSections)) n += listLength(list);
+    for (const list of Object.values(book.customSections)) if (Array.isArray(list)) n += list.filter(customHasContent).length;
   }
   if (isRecord(book.mediaMap)) {
     for (const m of Object.values(book.mediaMap)) {
       if (!isRecord(m)) continue;
-      n += listLength(m.images) + listLength(m.tables) + listLength(m.alerts) + listLength(m.hmiPlates) + listLength(m.pdfs);
+      n += listLength(m.images) + listLength(m.alerts) + listLength(m.hmiPlates) + listLength(m.pdfs);
+      if (Array.isArray(m.tables)) n += m.tables.filter(tableHasContent).length;
       n += textBoxCount(m);
     }
   }

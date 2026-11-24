@@ -91,6 +91,18 @@ describe.each(Object.entries(BOOKS))('%s', (_name, launch) => {
     expect(Object.values((shown?.fields as Record<string, string>) || {}).filter((v) => v.trim()).length).toBe(0);
   });
 
+  it.each([
+    ['an empty table', { fields: {}, mediaMap: { s1: { images: [], tables: [{ id: 't0', headers: [], rows: [] }], alerts: [], hmiPlates: [], pdfs: [] } } }],
+    ['a table with blank cells', { fields: {}, mediaMap: { s1: { tables: [{ id: 't1', headers: ['', '<p></p>'], rows: [['&nbsp;', '']] }] } } }],
+    ['an added section with no text', { fields: {}, customSections: { 3: [{ id: 'c1', sectionNum: '3.9', title: 'New', content: '<p></p>', level: 2 }] } }],
+  ])('a newer browser copy holding only %s does not beat the full server copy', (_n, hollow) => {
+    const server = fullServer(launch);
+    const local = { ...emptyLocalOf(server), ...hollow } as unknown as DraftLike;
+    expect(localCopyWins(server, local)).toBe(false);
+    const opened = open(launch, resolveDraftForLoad(server, local) as LoadedDraft);
+    expect(userFields(opened)).toBe(Object.keys(server.fields as object).length);
+  });
+
   it('a newer browser copy with text still wins (normal newer-local-wins)', () => {
     const server = fullServer(launch);
     const local = { ...emptyLocalOf(server), fields: { s1: 'Edited here 9999997' } } as unknown as DraftLike;
@@ -106,6 +118,8 @@ describe('the stored WSP Blank book (89 fields) and the defaults-fill repro', ()
     ['fields all empty strings', (s: DraftLike) => emptyLocalOf(s)],
     ['no fields at all', () => ({ ctx: WSP_BLANK_STORED_CTX, fields: {}, customSections: {}, mediaMap: {}, savedAt: LOCAL_AT }) as unknown as DraftLike],
     ['fields holding only empty markup', (s: DraftLike) => ({ ...emptyLocalOf(s), fields: { s1: '<p></p>', s1_01: '&nbsp;' } }) as unknown as DraftLike],
+    ['no fields and a hollow table', () => ({ ctx: WSP_BLANK_STORED_CTX, fields: {}, customSections: {}, mediaMap: { s1: { tables: [{ id: 't0', headers: [], rows: [] }] } }, savedAt: LOCAL_AT }) as unknown as DraftLike],
+    ['no fields and an empty added section', () => ({ ctx: WSP_BLANK_STORED_CTX, fields: {}, customSections: { 3: [{ id: 'c1', content: '' }] }, mediaMap: {}, savedAt: LOCAL_AT }) as unknown as DraftLike],
   ])('newer browser copy with %s: the 89 stored fields open, no defaults fill in', (_n, mk) => {
     const opened = open(WSP_BLANK_STORED_CTX, resolveDraftForLoad(stored, mk(stored)) as LoadedDraft);
     expect(filled(opened.fields)).toBe(89);

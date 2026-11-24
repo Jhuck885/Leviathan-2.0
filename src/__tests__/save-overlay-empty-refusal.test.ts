@@ -51,6 +51,8 @@ describe('error card text', () => {
     await save(store, { kind: 'failed', reason: 'empty-over-content' });
     expect(buttons()).toEqual(['Reload book', 'Close']);
     expect(document.activeElement?.textContent).toBe('Reload book');
+    // Wider card (340px) so the four-line message does not leave one word on its last line.
+    expect(document.querySelector('[data-testid="om-save-overlay-card"]')?.className).toContain('w-[340px]');
     await act(async () => (document.querySelector('[data-testid="om-save-overlay-card"] button') as HTMLButtonElement).click());
     expect(reloads).toBe(1);
     expect(retries).toBe(0);
@@ -74,5 +76,6 @@ describe('error card text', () => {
     await save(store, { kind: 'browser-only', reason: 'The server could not be reached.' });
     expect(card()).toContain(SAVE_ERROR_SUBLINE);
     expect(buttons()).toEqual(['Retry', 'Close']);
+    expect(document.querySelector('[data-testid="om-save-overlay-card"]')?.className).toContain('w-[280px]');
   });
 });

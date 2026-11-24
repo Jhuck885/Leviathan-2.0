@@ -131,7 +131,7 @@ export function OmSaveOverlay({
         {...(error
           ? { role: 'alertdialog', 'aria-modal': true, 'aria-labelledby': labelId, 'aria-describedby': sublineId, onKeyDown: onErrorKey }
           : { role: 'status', 'aria-live': 'polite' as const })}
-        className={`w-[280px] ${error ? '' : 'min-h-[140px]'} bg-white border border-[#D0D7DE] rounded-[6px] p-6 shadow-[0_8px_24px_rgba(0,0,0,0.12)] flex flex-col items-center gap-3 text-center`}
+        className={`${onReload ? 'w-[340px] max-w-[calc(100vw-32px)]' : 'w-[280px]'} ${error ? '' : 'min-h-[140px]'} bg-white border border-[#D0D7DE] rounded-[6px] p-6 shadow-[0_8px_24px_rgba(0,0,0,0.12)] flex flex-col items-center gap-3 text-center`}
       >
         {error ? (
           <ErrorIcon />
