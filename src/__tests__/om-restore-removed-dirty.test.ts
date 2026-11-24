@@ -11,8 +11,15 @@ import { restoreUndoAfterSave, restoreUndoStillValid } from '@/lib/om-restore-re
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/components/AppNav', () => ({ AppNav: () => createElement('header', null, createElement('a', { href: '/dashboard' }, 'Dashboard')) }));
+// The page hands its unsaved flag to the builder, whose save-state chip shows it ("Unsaved changes").
 vi.mock('@/components/OmBuilder', () => ({
-  OmBuilder: () => createElement('button', { type: 'button', onClick: () => markBuilderEdited() }, 'Undo'),
+  OmBuilder: ({ unsaved }: { unsaved?: boolean }) =>
+    createElement(
+      'div',
+      null,
+      createElement('button', { type: 'button', onClick: () => markBuilderEdited() }, 'Undo'),
+      unsaved ? createElement('span', null, 'Unsaved changes') : null
+    ),
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -24,7 +31,7 @@ afterEach(() => {
 });
 
 describe('Restore all Undo: unsaved flag and lifetime', () => {
-  it('a builder button that calls markBuilderEdited turns on the unsaved-changes banner and the leave warning', async () => {
+  it('a builder button that calls markBuilderEdited turns on the unsaved flag the save chip shows and the leave warning', async () => {
     const { default: OmBuilderClient } = await import('@/app/om-builder/OmBuilderClient');
     const host = document.createElement('div');
     document.body.appendChild(host);

@@ -105,6 +105,8 @@ import { RenameDocumentDialog, saveSameNumberParameters } from '@/components/Ren
 import { SessionContext } from 'next-auth/react';
 import {
   markOwedServerSave,
+  OM_SERVER_VERSION_EVENT,
+  versionWriteRunning,
   owedServerSaveKey,
   OWED_SAVE_OPEN_HERE_MESSAGE,
   OWED_SAVE_WAITING_MESSAGE,
@@ -566,6 +568,21 @@ describe('Issue next revision from the dashboard (no builder open)', () => {
     expect((db.rows.get(B)?.fields as { marker?: string })?.marker).toBe('a');
     expect(onRenamed).toHaveBeenCalledWith(expect.objectContaining({ to: B }));
     expect(window.location.pathname + window.location.search).toBe('/dashboard');
+  });
+
+  it('names the version the write left, so an open page saves on it; saves wait while it runs', async () => {
+    seed(A, 'a');
+    const seen: { version: string; running: boolean }[] = [];
+    const on = (e: Event) =>
+      seen.push({ version: (e as CustomEvent<{ version: string }>).detail.version, running: versionWriteRunning() });
+    window.addEventListener(OM_SERVER_VERSION_EVENT, on);
+    const r = await saveSameNumberParameters(A, { projectNumber: '9999997', client: 'E2E', description: 'Test' });
+    window.removeEventListener(OM_SERVER_VERSION_EVENT, on);
+    expect(r.ok).toBe(true);
+    expect(seen).toHaveLength(1);
+    expect(seen[0].version).toBe(db.rows.get(A)!.updatedAt.toISOString());
+    expect(seen[0].running).toBe(true);
+    expect(versionWriteRunning()).toBe(false);
   });
 });
 
