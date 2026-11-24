@@ -22,12 +22,6 @@ export const KNOWN_FAILURES: Record<string, Record<string, KnownFailure>> = {
     ])
   ),
   // Opening a Written Spec book adds another stock attachment index table under Hardware.
-  R6: Object.fromEntries(
-    ['wsp-ps-endurance', 'wsp-ps-blank', 'wsp-trt-blank', 'wsp-trt-default'].map((k) => [
-      k,
-      { reason: 'opening the book adds a stock attachment index table, so the printed book changes on open', fix: 'FAILURES.md F4' },
-    ])
-  ),
   'R8-caps': { '*': { reason: 'revision page headers and cells print as typed (Issue, Revision, Initial draft for review)', fix: 'FAILURES.md F5' } },
   'R8-one-line': { '*': { reason: 'revision page cells wrap (white-space:normal)', fix: 'FAILURES.md F5' } },
   'R8-wording': { '*': { reason: 'the legend prints ISSUE FOR APPROVAL and the change column is Amendment / Description Of Change', fix: 'FAILURES.md F5' } },

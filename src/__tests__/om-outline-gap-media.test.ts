@@ -65,6 +65,16 @@ describe('om-outline-gap-media', () => {
     expect(s8rows.some((r) => r.includes('HIGH PRESSURE PUMP DATA'))).toBe(true);
   });
 
+  it('reopening a stored WSP book does not seed the gap index onto Hardware again', () => {
+    const open = (m: MediaMap | null) => initialOmMedia('TRT', m, false, null, null, 'WSP', 'MCI-TRT-9999997-WSP-REV0');
+    const stored = JSON.parse(JSON.stringify(open(null))) as MediaMap;
+    const count = (m: MediaMap) => (m.s8?.tables || []).length;
+    let map = stored;
+    for (let i = 0; i < 3; i++) map = JSON.parse(JSON.stringify(open(map))) as MediaMap;
+    expect(count(map)).toBe(count(stored));
+    expect(map).toEqual(stored);
+  });
+
   it('open+close produces zero writes: absorb result must not be assigned back', () => {
     const stored: MediaMap = {
       s7: { ...emptyMedia(), tables: [createWetS7AttachmentIndex()] },

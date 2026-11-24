@@ -27,8 +27,8 @@ import {
   createPcnRevisionTable,
 } from '@/lib/om-presets/pcn-tables';
 import { lockSession, lockDivision } from '@/lib/om-division-lock';
-import { getOmTemplate } from '@/lib/om-template';
-import { remapSeedIndexesOffGaps } from '@/lib/om-outline-gap-media';
+import { getOmTemplate, majorBodyFieldId } from '@/lib/om-template';
+import { outlineGapMajors, remapSeedIndexesOffGaps } from '@/lib/om-outline-gap-media';
 import {
   type WetTemplateId,
   isWetTemplateId,
@@ -309,6 +309,7 @@ export function initialOmMedia(
   opts: { stockAttachIndex?: boolean } = {}
 ): MediaMap {
   let map: MediaMap = draftMedia && typeof draftMedia === 'object' ? { ...draftMedia } : {};
+  const storedBook = Object.keys(map).length > 0;
   if (isPcnDocType(docType, documentNumber)) {
     const seed: [string, ReturnType<typeof createPcnRevisionTable>][] = [
       ['s2', createPcnRevisionTable()],
@@ -403,8 +404,19 @@ export function initialOmMedia(
       : housing
         ? createHousingAttachmentIndexes()
         : createAllAttachmentIndexes();
+  const tpl = getOmTemplate(type, {
+    wetTemplateId: wetTemplateId || undefined,
+    psTemplateId: psTemplateId || undefined,
+    docType: docType || undefined,
+    documentNumber: documentNumber || undefined,
+    blankDocument: !!blankDocument,
+  });
+  // A stored book already moved its gap-key index onto the owner, so the empty gap key is not a
+  // missing index: seeding it again on open would add another table each time.
+  const gapIds = new Set(storedBook ? outlineGapMajors(tpl).map(majorBodyFieldId) : []);
   // New books (ctx.noStockAttachIndex) start with no stock Index; the user adds one by hand.
   for (const [sectionId, indexTable] of Object.entries(opts.stockAttachIndex === false ? {} : indexes)) {
+    if (gapIds.has(sectionId)) continue;
     const existing = getMedia(map, sectionId);
     if (hasTocVariant(existing.tables)) continue;
     map[sectionId] = {
@@ -419,13 +431,6 @@ export function initialOmMedia(
 
   // New books: seed gap-key indexes onto densified owners (WSP s7 → Hardware s8).
   // Existing drafts keep stored keys; print absorbs at render time (zero writes on open).
-  const tpl = getOmTemplate(type, {
-    wetTemplateId: wetTemplateId || undefined,
-    psTemplateId: psTemplateId || undefined,
-    docType: docType || undefined,
-    documentNumber: documentNumber || undefined,
-    blankDocument: !!blankDocument,
-  });
   map = remapSeedIndexesOffGaps(map, tpl, {});
 
   return stripRedundantTocTitles(map);
