@@ -1,6 +1,6 @@
 // Restore removed: the custom sections a removed section owned (sectionOverrides.removedUnder) come
-// back with it, in their own places, with whatever was nested under them meanwhile (SuperGrok r2
-// M1-M3). Each case runs with the record and without it (old drafts). These run the builder's own
+// back with it, in their own places, with whatever was nested under them meanwhile.
+// Each case runs with the record and without it (old drafts). These run the builder's own
 // calls: reflow + record + zip for a remove, restore + zip for a restore.
 import { describe, it, expect } from 'vitest';
 import type { CustomSection } from '@/components/OmSectionInsert';

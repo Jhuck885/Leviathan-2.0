@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Restore all's Undo (SuperGrok r2 S1): Undo, Restore and Restore all mark the page unsaved (they fire
+// Restore all's Undo: Undo, Restore and Restore all mark the page unsaved (they fire
 // no input event), and the Undo ends on any later change to sections, overrides, text or images.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';

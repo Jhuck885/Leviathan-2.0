@@ -192,7 +192,7 @@ describe('builder print attach publish (freeze extension)', () => {
       expect(alerts.some((a) => /Attachment list:/i.test(a))).toBe(true);
       expect(alerts.every((a) => !/Attachment pages are counted/i.test(a))).toBe(true);
       expect(alerts.some((a) => /SECTION-PACKS/i.test(a))).toBe(false);
-      // Cheaky: published body does not need the print window — no dialog after download.
+      // Published body does not need the print window — no dialog after download.
       expect(print).not.toHaveBeenCalled();
       expect(alerts.some((a) => /print dialog/i.test(a))).toBe(false);
       expect(fake.close).toHaveBeenCalled();

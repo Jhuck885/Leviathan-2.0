@@ -298,7 +298,7 @@ describe('print: the highlighted words only', () => {
   });
 });
 
-// SG review of #220 (S1–S3) and VERT's call on S4.
+// Review follow-ups for #220.
 async function menuItem(field: HTMLElement, label: 'Bold' | 'Underline', opts: { keyboard?: boolean } = {}) {
   const btn = field.closest('td')!.querySelector<HTMLButtonElement>('button[aria-label="Cell options"]')!;
   await act(async () => {
@@ -440,7 +440,7 @@ describe('S4: an empty cell greys out Bold and Underline (as in body text)', () 
   });
 });
 
-// SG delta review of #220 (M-D1, S-D1, S-D2, N-D2, N-D3).
+// Follow-up review of #220 (M-D1, S-D1, S-D2, N-D2, N-D3).
 /** Each printed character with whether print draws it bold / underlined (line breaks left out). */
 function printedStyles(raw: string): string {
   const out: string[] = [];

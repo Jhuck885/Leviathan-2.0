@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Restore removed (n): the list, its count, Restore / Restore all calls, Designer style (action blue
+// Restore removed (n): the list, its count, Restore / Restore all calls, Style (action blue
 // #1565A3, muted help 11px #4A4A4A, no red), and its place in the Keep Introduction panel.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement } from 'react';

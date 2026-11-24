@@ -41,7 +41,7 @@ export const PAGE_RULE = '1px solid #ccc';
 export const WET_PAGE_RULE = `1px solid ${WET_RULE_GRAY}`;
 
 
-/** @deprecated FloBoy print uses FTX_BRAND_BLUE (VERT 2026-10-28 / designer rev2.2). Kept as alias so older imports resolve. */
+/** @deprecated FloBoy print uses FTX_BRAND_BLUE. Kept as alias so older imports resolve. */
 export const FLOBOY_BRAND_BLUE = FTX_BRAND_BLUE;
 
 export const MCI_LOGO_PATH = '/branding/MCI_Primary_Red_Logo.png';
@@ -94,7 +94,7 @@ export function brandTableBlue(projectType: string): string {
     case 'flowtronex':
       return FTX_BRAND_BLUE;
     case 'floboy':
-      // Designer rev2.2 / VERT: FloBoy print accents = Flowtronex blue (no separate FB token).
+      // FloBoy print accents = Flowtronex blue (no separate FB token).
       return FTX_BRAND_BLUE;
     case 'wet':
       return WET_DEEP_BLUE;

@@ -3,7 +3,7 @@
  *
  * 1) jsdom: bare alerts must not match KEEP_TOGETHER_SELECTOR (same selector
  *    om-pdf-export / releaseOversizedRows use). Section alerts stay keep-together.
- * 2) Real Chrome (--headless=old print-to-pdf, same flags as #156/#157 Designer
+ * 2) Real Chrome (--headless=old print-to-pdf, same flags as #156/#157
  *    shots; no --user-data-dir — that combo hangs on this box): a Filter Fans
  *    cell holding a WARNING prints across >1 page and the PDF text still
  *    contains the alert label + message. Skipped where Chrome is missing
@@ -92,7 +92,7 @@ describe('in-cell alert tall row (Chrome print)', () => {
       const pdfPath = path.join(dir, 'tall.pdf');
       writeFileSync(htmlPath, fullHtml);
 
-      // Same launch as #156/#157 Designer print shots: headless=old, no user-data-dir
+      // Same launch as #156/#157 print shots: headless=old, no user-data-dir
       // (headless=new + user-data-dir hangs on this box; CDP pipe is used for screenshots).
       const r = spawnSync(
         CHROME,

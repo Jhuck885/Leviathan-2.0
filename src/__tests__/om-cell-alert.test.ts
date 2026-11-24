@@ -181,7 +181,7 @@ describe('bare in-cell HTML', () => {
     expect(box.querySelector('.om-safety-icon img')?.getAttribute('alt')).toBe('WARNING');
     expect(box.querySelector('.om-safety-label')!.textContent).toBe('WARNING:');
     expect(box.querySelector('.om-safety-msg')!.textContent).toContain('Remove all power');
-    // Wrap alignment (Designer #158 Must): label + message share ONE text container beside the icon
+    // Wrap alignment: label + message share ONE text container beside the icon
     // so line 2 hangs under WARNING:, not under the body start. Not a 3-col flex of icon|label|msg.
     const label = box.querySelector('.om-safety-label')!;
     const msg = box.querySelector('.om-safety-msg')!;

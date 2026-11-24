@@ -1,6 +1,6 @@
 // @vitest-environment node
 // VERT: cover numberLineAbove/Below stay in stored JSON but must not print.
-// Designer rev1.1: fixed COVER_SPACING; blank title omits the line; number is last.
+// Design spec rev1.1: fixed COVER_SPACING; blank title omits the line; number is last.
 import { describe, expect, it } from 'vitest';
 import { emptyCover, renderCoverPageHtml } from '@/lib/om-front-matter';
 import { COVER_SPACING } from '@/lib/om-cover-spacing';
