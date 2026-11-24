@@ -17,6 +17,7 @@ import {
   legacyRevisionTable,
   renderRevisionPageHtml,
   revisionHistoryTable,
+  revisionPageTable,
   revisionTableForCopy,
   withRevisionTable,
   type OmCoverData,
@@ -117,7 +118,7 @@ describe('old books load intact (in memory only)', () => {
     expect(plain(issueLegendTable(emptyCover())!)).toEqual([
       ['Revision Type', 'Definition'],
       ['IFR', 'ISSUED FOR REVIEW (INTERNAL/CLIENT)'],
-      ['IFA', 'ISSUE FOR APPROVAL'],
+      ['IFA', 'ISSUED FOR APPROVAL'],
     ]);
   });
 
@@ -171,13 +172,13 @@ describe('print', () => {
 
   it('the revision page prints both tables with the regular table renderer and the brand header fill', () => {
     const html = renderRevisionPageHtml(ctx('TRT'), OLD_ROWS, OLD_COVER);
-    expect(html).toContain(renderPageTableHtml(revisionHistoryTable(OLD_ROWS, OLD_COVER), WET_TABLE_BLUE));
-    expect(html).toContain(renderPageTableHtml(issueLegendTable(OLD_COVER)!, WET_TABLE_BLUE));
+    expect(html).toContain(renderPageTableHtml(revisionPageTable(revisionHistoryTable(OLD_ROWS, OLD_COVER), 'history'), WET_TABLE_BLUE, { oneLine: true }));
+    expect(html).toContain(renderPageTableHtml(revisionPageTable(issueLegendTable(OLD_COVER)!, 'legend'), WET_TABLE_BLUE, { oneLine: true }));
     expect(WET_TABLE_BLUE).toBe('#1F58A5');
     expect(html).toContain('#1F58A5');
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const text = doc.body.textContent || '';
-    ['Client comments <incorporated> & fixed', '04.05.2026', 'JH', 'For construction', 'Revision History'].forEach((t) => expect(text).toContain(t));
+    ['CLIENT COMMENTS <INCORPORATED> & FIXED', '04.05.2026', 'JH', 'FOR CONSTRUCTION', 'Revision History'].forEach((t) => expect(text).toContain(t));
     expect(doc.querySelector('sub')?.textContent).toBe('2');
     expect(doc.querySelector('sup')?.textContent).toBe('3');
     const ftx = renderRevisionPageHtml({ ...ctx('PS'), documentNumber: 'MCI-PS-9999997-OMM-REV0' }, OLD_ROWS, OLD_COVER);
@@ -208,7 +209,7 @@ describe('text PDF', () => {
   it('prints every revision row and the legend', async () => {
     const html = renderRevisionPageHtml({ documentNumber: 'MCI-TRT-9999997-OMM-REV0', projectType: 'TRT', description: '' }, OLD_ROWS, OLD_COVER);
     const text = await printed(await writeOmPdfBytes(html, 'T', { loadSymbolFont: () => Promise.resolve(null) }));
-    ['Revision History', 'Initial draft for review', '03.04.2026', '04.05.2026', 'JH', 'Issue Legend', 'For construction'].forEach((t) => expect(text).toContain(t));
+    ['Revision History', 'INITIAL DRAFT FOR REVIEW', '03.04.2026', '04.05.2026', 'JH', 'ISSUE LEGEND', 'FOR CONSTRUCTION'].forEach((t) => expect(text).toContain(t));
   });
 });
 
@@ -360,5 +361,43 @@ describe('review fixes', () => {
     expect(body).toContain('01.10.2026 Edited row VM');
     expect(body).not.toContain('Initial draft for review');
     expect(entries(withRevisionTable(deep(OLD_COVER), { ...legacyRevisionTable(OLD_ROWS, OLD_COVER), rows: [] })).find((e) => e.key === 'revision')).toBeUndefined();
+  });
+});
+
+describe('revision page prints in capitals on one line', () => {
+  it('upper-cases headers and cells and keeps marks and link targets', () => {
+    const tbl: SectionTable = {
+      id: 't',
+      headers: ['Issue', 'Notes'],
+      rows: [['{b}ifa{/b}', 'see [the spec](https://example.com/Spec) {color:#1f58a5}red{/color}']],
+    } as SectionTable;
+    const out = revisionPageTable(tbl, 'history');
+    expect(out.headers).toEqual(['ISSUE', 'NOTES']);
+    expect(out.rows[0]).toEqual(['{b}IFA{/b}', 'SEE [THE SPEC](https://example.com/Spec) {color:#1f58a5}RED{/color}']);
+    expect(tbl.rows[0][0]).toBe('{b}ifa{/b}');
+  });
+
+  it('a stored table still holding the old stock change header prints DESCRIPTION OF CHANGE; a typed header only goes to capitals', () => {
+    const tbl = { id: 't', headers: ['Issue', 'Amendment / Description Of Change'], rows: [['IFR', 'x']] } as SectionTable;
+    expect(revisionPageTable(tbl, 'history').headers).toEqual(['ISSUE', 'DESCRIPTION OF CHANGE']);
+    expect(revisionPageTable({ ...tbl, headers: ['Issue', 'Amendment / Description'] }, 'history').headers[1]).toBe('DESCRIPTION OF CHANGE');
+    expect(revisionPageTable({ ...tbl, headers: ['Issue', 'Amendment notes'] }, 'history').headers[1]).toBe('AMENDMENT NOTES');
+    expect(revisionHistoryTable(OLD_ROWS, {}).headers).toContain('Description of Change');
+  });
+
+  it('only the stock legend cell gets the settled status word; typed cells keep their words', () => {
+    const legend = { id: 'l', headers: ['Revision Type', 'Definition'], rows: [['{b}IFA{/b}', 'ISSUE FOR APPROVAL'], ['XYZ', 'ISSUE FOR APPROVAL'], ['IFA', 'Issue for approval by owner']] } as SectionTable;
+    expect(revisionPageTable(legend, 'legend').rows.map((r) => r[1])).toEqual(['ISSUED FOR APPROVAL', 'ISSUE FOR APPROVAL', 'ISSUE FOR APPROVAL BY OWNER']);
+    // Nowhere else: a revision row typed with the old words only goes to capitals.
+    const history = { id: 'h', headers: ['Issue', 'Description of Change'], rows: [['IFA', 'Issue for approval']] } as SectionTable;
+    expect(revisionPageTable(history, 'history').rows[0][1]).toBe('ISSUE FOR APPROVAL');
+  });
+
+  it('no revision page cell wraps', () => {
+    const html = renderRevisionPageHtml({ documentNumber: 'MCI-PS-9999997-OMM-REV0', projectType: 'PS', description: '' }, OLD_ROWS, OLD_COVER);
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const cells = [...doc.querySelectorAll('.om-revision table td, .om-revision table th')];
+    expect(cells.length).toBeGreaterThan(0);
+    cells.forEach((c) => expect(c.getAttribute('style')).toContain('white-space:nowrap'));
   });
 });

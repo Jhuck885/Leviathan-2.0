@@ -92,7 +92,7 @@ const captions = (html: string) =>
 // buildOmDocumentHtml(manual(checklistTable())) on main 7977044, before the table options existed.
 // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
 // Table header cells print bold and centred (column headers at 700, title rows centred with om-tbl-title).
-const MAIN_HASH = '9845e3cb528ca0ef37b87d41b493e13af8a26c261da6fd457c2ed5a78f595e81';
+const MAIN_HASH = '65b90795b7de34f9eb8b08d07913616ea4d9efada8923bc39ada7aa8e57ee052';
 
 describe('tables without the options', () => {
   it('print byte-identical to main', () => {

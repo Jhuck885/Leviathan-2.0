@@ -11,37 +11,11 @@ const each = (keys: string[], f: KnownFailure) => Object.fromEntries(keys.map((k
 
 /** rule id -> case key ('*' for every case) -> the exact state main prints today. */
 export const KNOWN_FAILURES: Record<string, Record<string, KnownFailure>> = {
-  R4: each(['ps-blank', 'ps-mnt', 'custom-added-sections'], {
-    reason: 'the body prints a 1.7 Warranty and Limitations heading the TOC does not list',
-    fix: 'FAILURES.md F2',
-    bad: { extraInBody: ['1.7'], missingFromBody: [] },
-  }),
   R5: each(['trt-ro-preset', 'wet-master-ro-preset'], {
     reason: 'after Delete on 1.0 the TOC lists 1.1 to 1.2.7 with no 1.0 and the body prints an unlisted Section 1',
     fix: 'FAILURES.md F3',
     bad: { tocGaps: GAPS_FROM_2, bodyGaps: [], navGaps: GAPS_FROM_2 },
   }),
-  R6: each(['wsp-ps-endurance', 'wsp-ps-blank', 'wsp-trt-blank', 'wsp-trt-default'], {
-    reason: 'opening the book adds a stock attachment index table under Hardware, so the printed book changes on open',
-    fix: 'FAILURES.md F4',
-    bad: { addedOnOpen: ['s8: 3 -> 4'], addedOnReopen: ['s8: 4 -> 5'], printUnchanged: false },
-  }),
-  'R8-caps': {
-    '*': {
-      reason: 'revision page headers and cells print as typed (Issue, Revision, Initial draft for review)',
-      fix: 'FAILURES.md F5',
-      bad: ['Issue', 'Revision', 'Date', 'Revised Sections', 'Amendment / Description Of Change', 'Revision Type', 'Definition', 'Initial draft for review'],
-    },
-  },
-  'R8-one-line': { '*': { reason: 'revision page cells wrap (white-space:normal)', fix: 'FAILURES.md F5', bad: 'every cell wraps' } },
-  'R8-wording': {
-    '*': {
-      reason: 'the legend prints ISSUE FOR APPROVAL and the change column is Amendment / Description Of Change',
-      fix: 'FAILURES.md F5',
-      bad: { missing: ['ISSUED FOR APPROVAL', 'DESCRIPTION OF CHANGE'], printsIssueFor: true },
-    },
-  },
-  'R9-pdf-pending': { '*': { reason: 'the text PDF draws a blank for ≥ ≤ Ω', fix: 'FAILURES.md F6', bad: ['\u2265', '\u2264', '\u03A9'] } },
   'R15-late-l1': {
     'trt-ro-preset': {
       reason: 'after Delete on 1.0, a level-1 added section at 1.6 drops the 9 added sections before it from the body',

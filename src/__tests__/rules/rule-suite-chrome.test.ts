@@ -50,6 +50,7 @@ describe('printed in Chrome: front matter, one-page cover, level 1 on a new page
       expect(pages[0]).not.toMatch(/Revision History|Issue Legend/);
       // Then Revision History on its own page, then the TOC.
       expect(pages[1]).toMatch(/Revision History/);
+      expect(lines(pages[1]), 'revision headers on one line').toContain('ISSUE REVISION DATE REVISED SECTIONS DESCRIPTION OF CHANGE');
       expect(pages[1]).not.toMatch(/Table of Contents/i);
       const toc = pages.findIndex((pg) => /Table of Contents/i.test(pg));
       expect(toc).toBe(2);

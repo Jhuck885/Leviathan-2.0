@@ -83,8 +83,11 @@ export const REVISION_STANDARD_COLUMNS = [
   { key: 'revision', label: 'Revision', print: 'Revision', width: 10 },
   { key: 'date', label: 'Date', print: 'Date', width: 12 },
   { key: 'revisedSections', label: 'Revised Sections', print: 'Revised Sections', width: 16 },
-  { key: 'description', label: 'Amendment / Description', print: 'Amendment / Description Of Change', width: 52 },
+  { key: 'description', label: 'Amendment / Description', print: 'Description of Change', width: 52 },
 ] as const;
+
+/** Header words the stock Revision History table printed before; a stored table may still carry them. */
+const REVISION_HEADER_WAS: Partial<Record<string, string>> = { description: 'Amendment / Description Of Change' };
 
 export type RevisionColumnKey = (typeof REVISION_STANDARD_COLUMNS)[number]['key'];
 
@@ -210,7 +213,7 @@ export function defaultRevisionRows(
 
 const ISSUE_LEGEND: [string, string][] = [
   ['IFR', 'ISSUED FOR REVIEW (INTERNAL/CLIENT)'],
-  ['IFA', 'ISSUE FOR APPROVAL'],
+  ['IFA', 'ISSUED FOR APPROVAL'],
 ];
 
 export interface IssueLegendData {
@@ -577,6 +580,7 @@ export function appendRevisionRows(tbl: SectionTable, rows: RevisionRow[], cover
     add(revisionHeaderText(cover, col.key, col.print), field);
     add(col.print, field);
     add(col.label, field);
+    add(REVISION_HEADER_WAS[col.key] || '', field);
   });
   extras.forEach((col) => add(col.label || 'Column', extraField(col.id)));
   const taken = new Set<string>();
@@ -678,6 +682,34 @@ export function issueLegendTable(cover?: RevisionCover | null): SectionTable | n
   return storedTable(cover?.issueLegendTable) || legacyIssueLegendTable(cover?.issueLegend || defaultIssueLegend());
 }
 
+// Revision page tables print in capitals, one line per cell; marks ({b}, {color:#hex}) and link
+// targets keep their case. Typed text is only put in capitals. Two stock cells print the settled
+// words: a header still holding a stock column's old words, and the legend's old stock IFA wording.
+const STOCK_HEADER_NOW = new Map(
+  REVISION_STANDARD_COLUMNS.flatMap((col) => [col.label, REVISION_HEADER_WAS[col.key]].filter((w): w is string => !!w).map((w) => [headerKey(w), col.print]))
+);
+const STOCK_LEGEND_WAS = { code: 'IFA', was: 'ISSUE FOR APPROVAL', now: 'ISSUED FOR APPROVAL' };
+
+function revisionCaps(raw: string): string {
+  return String(raw ?? '')
+    .split(/(\{[^}]*\}|\]\([^)]*\))/)
+    .map((part, i) => (i % 2 ? part : part.toUpperCase()))
+    .join('');
+}
+
+/** A revision page table as it prints: headers and cells in capitals (stored text is unchanged). */
+export function revisionPageTable(tbl: SectionTable, kind: 'history' | 'legend'): SectionTable {
+  const header = (h: string) => (kind === 'history' && STOCK_HEADER_NOW.get(headerKey(h))) || h;
+  const cell = (row: string[], c: string, ci: number) =>
+    kind === 'legend' && ci === 1 && unwrapBold(String(row[0] ?? '')).trim() === STOCK_LEGEND_WAS.code && c === STOCK_LEGEND_WAS.was ? STOCK_LEGEND_WAS.now : c;
+  return {
+    ...tbl,
+    ...(tbl.title ? { title: revisionCaps(tbl.title) } : {}),
+    headers: tbl.headers.map((h) => revisionCaps(header(h))),
+    rows: tbl.rows.map((row) => row.map((c, ci) => revisionCaps(cell(row, c, ci)))),
+  };
+}
+
 export function renderRevisionPageHtml(
   ctx: {
     documentNumber: string;
@@ -704,11 +736,11 @@ export function renderRevisionPageHtml(
 
   html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:0 0 10px;color:#111;">Revision History</h2>`;
   // Both tables print as every other table does (the same renderer as a full-page table).
-  html += renderPageTableHtml(revisionHistoryTable(rows, cover), blue);
+  html += renderPageTableHtml(revisionPageTable(revisionHistoryTable(rows, cover), 'history'), blue, { oneLine: true });
   const legend = issueLegendTable(cover);
   // In the text PDF the legend keeps the space its old heading had above it (28pt with its title line);
   // no height in print.
-  if (legend) html += `<div class="om-pdf-gap" data-pdf-gap="11" style="height:0;margin:0;padding:0;line-height:0;"></div>` + renderPageTableHtml(legend, blue);
+  if (legend) html += `<div class="om-pdf-gap" data-pdf-gap="11" style="height:0;margin:0;padding:0;line-height:0;"></div>` + renderPageTableHtml(revisionPageTable(legend, 'legend'), blue, { oneLine: true });
 
   (cover?.revisionTables || []).forEach((tbl) => {
     if (!tbl || !tbl.headers || !tbl.headers.length) return;

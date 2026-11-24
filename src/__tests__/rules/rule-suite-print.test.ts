@@ -260,17 +260,20 @@ describe('R8 revision page tables: ALL CAPS, no blank rows, every cell on one li
       expect(cells.length).toBeGreaterThan(2);
       const wrapping = cells.filter((td) => !styleOf(td).includes('white-space:nowrap')).length;
       verdict(wrapping === 0 ? 'no cell wraps' : wrapping === cells.length ? 'every cell wraps' : `${wrapping} of ${cells.length} cells wrap`, 'no cell wraps');
+      expect(p.css).toMatch(/\.om-revision table:not\(\.om-print-shell\):not\(\.om-cover-frame\) td[^{]*\{\s*white-space: nowrap !important;/);
     });
     ruleIt('R8-wording', key, `${label(key)}: the exact status and column words`, async ({ verdict }) => {
       const p = await printed(key);
       const all = text(p.doc.querySelector('.om-revision'));
       expect(all).toContain('Revision History');
+      const history = p.doc.querySelector('.om-revision table');
       verdict(
         {
+          headers: [...(history?.querySelectorAll('th') || [])].map(text),
           missing: ['ISSUED FOR REVIEW', 'ISSUED FOR APPROVAL', 'DESCRIPTION OF CHANGE'].filter((w) => !all.includes(w)),
           printsIssueFor: all.includes('ISSUE FOR APPROVAL'),
         },
-        { missing: [], printsIssueFor: false },
+        { headers: ['ISSUE', 'REVISION', 'DATE', 'REVISED SECTIONS', 'DESCRIPTION OF CHANGE'], missing: [], printsIssueFor: false },
       );
     });
   }

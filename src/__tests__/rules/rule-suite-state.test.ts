@@ -7,7 +7,7 @@ import { applyDraftToState, type LoadedDraft, type OmBuilderContext } from '@/li
 import { builderEditState, hideSectionsEdit, zipBuilderEdit } from '@/lib/om-builder-edits';
 import { persistOmDraftLocal } from '@/lib/om-builder-autosave';
 import { persistableDraftFingerprint, type PersistableDraftSlice } from '@/lib/om-persist-baseline';
-import { mediaMapForDraftSave } from '@/lib/om-media';
+import { mediaMapForDraftSave, type MediaMap } from '@/lib/om-media';
 import { persistableBodyFontSize } from '@/lib/om-body-typo';
 import { emptySectionOverrides, type SectionOverrides } from '@/lib/om-section-overrides';
 import { RULE_CASES, RULE_KEYS, printHtml, ruleBook, templateFor, withAddedSections, overridesOf } from '../fixtures/rule-books';
@@ -92,6 +92,9 @@ beforeEach(() => {
 });
 
 /** Index (TOC-variant) tables per section: what an open must never add or drop. */
+/** JSON with object keys sorted, so key order does not count as a change. */
+const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x));
+
 function indexTables(media: unknown): Record<string, number> {
   const out: Record<string, number> = {};
   Object.entries((media || {}) as Record<string, { tables?: { variant?: string }[] }>).forEach(([k, m]) => {
@@ -115,7 +118,19 @@ describe('R6 opening a book never changes its numbers or content', () => {
         { major: 1, contextNum: '1', level: 2, title: 'Opened Added', content: 'Opened added text.' },
       ]);
       // The book as the builder first saves it (a fixture is built in memory, not through an open), then reopened.
+      const first = stored(typed).mediaMap as Record<string, unknown>;
       const saved = open(typed.ctx, stored(typed)).state;
+      // Opening a book with stored media never adds an empty media entry (a book with none is seeded
+      // as a new one). A Written Spec book keeps its stored media byte for byte.
+      if (Object.keys(first).length) {
+        const added = Object.keys(saved.mediaMap).filter((k) => !(k in first));
+        const empty = (m: unknown) => Object.values(m as object).every((v) => !Array.isArray(v) || v.length === 0);
+        expect(added.filter((k) => empty(saved.mediaMap[k])), 'empty media entries added on open').toEqual([]);
+        if (typed.ctx.docType === 'WSP') {
+          expect(added, 'media keys added on open').toEqual([]);
+          expect(canon(mediaMapForDraftSave(saved.mediaMap)), 'stored media on open').toBe(canon(first));
+        }
+      }
       const draft = JSON.parse(JSON.stringify({ ...stored(typed), ...saved, ctx: saved.ctx })) as LoadedDraft;
       const savedBook = asBook(typed, saved);
       const before = JSON.stringify(draft);
@@ -138,6 +153,34 @@ describe('R6 opening a book never changes its numbers or content', () => {
       if (indexDiff(indexTables(state.mediaMap), indexTables(again.state.mediaMap)).length === 0) {
         expect(fingerprintOf(again.state)).toBe(now);
       }
+    });
+  }
+});
+
+describe('R6 an older Written Spec book that stores its attachment index under the outline gap (s7)', () => {
+  for (const key of ['wsp-ps-endurance', 'wsp-ps-blank', 'wsp-trt-blank', 'wsp-trt-default']) {
+    ruleIt('R6-gap-index', key, `${label(key)}: opening leaves the stored s7 index alone and prints it once`, async () => {
+      const book = await ruleBook(key);
+      const media = mediaMapForDraftSave(book.mediaMap) as Record<string, { tables?: { variant?: string }[] }>;
+      // A new book moves the outline gap's stock index onto Hardware (s8), after s8's own index; an
+      // older book still has it under s7.
+      const s8 = media.s8.tables || [];
+      const gapIndex = s8.filter((t) => t.variant === 'toc').slice(-1);
+      expect(s8.filter((t) => t.variant === 'toc').length, 'Hardware holds its own index and the gap index').toBe(2);
+      const older = JSON.parse(
+        JSON.stringify({
+          ...stored(book),
+          mediaMap: mediaMapForDraftSave({ ...media, s7: { ...(media.s7 || { images: [] }), tables: gapIndex }, s8: { ...media.s8, tables: s8.filter((t) => t !== gapIndex[0]) } } as unknown as MediaMap),
+        })
+      ) as LoadedDraft;
+      const before = canon(older.mediaMap);
+      const { state } = open(book.ctx, older);
+      expect(canon(mediaMapForDraftSave(state.mediaMap)), 'stored bytes on open').toBe(before);
+      expect(indexDiff(indexTables(older.mediaMap), indexTables(state.mediaMap))).toEqual([]);
+      const again = open(book.ctx, JSON.parse(JSON.stringify({ ...older, ...state, ctx: state.ctx })) as LoadedDraft);
+      expect(canon(mediaMapForDraftSave(again.state.mediaMap)), 'stored bytes on reopen').toBe(before);
+      // Print reads the gap-key index onto Hardware: the opened older book prints as the new layout does.
+      expect(printHtml(asBook(book, state))).toBe(printHtml(book));
     });
   }
 });

@@ -108,24 +108,24 @@ const h2Colors = (html: string) => colorsOf(html, /<h2 [^>]*class="om-major-head
 // sha256 of print CSS, running header, document HTML, text PDF. Rebaselined for header doc-number 11 pt; text PDF unchanged.
 const MAIN: Record<'ftx' | 'mci' | 'floboy', Record<'css' | 'header' | 'html' | 'pdf', string>> = {
   ftx: {
-    css: 'd289432e4791c4ad79e7b9fedfde979971049729aa735fbaabdf9060bb834fda',
+    css: '52b6276b9c34110e850ade8bee7d4552183c311881e85705f9cece5c353b3dd1',
     header: '27203aeeee6d0eb475af372b5160850ba1044373c84ac26ffb9c95d5b5e30062',
     // Rebaselined for OM_BODY_TYPO body 13px (+2 from 11).
-    html: 'f786a3eaa8056b1fca9443ee09c9e6e5236c80b1adef6edb006f6ff75974a69f',
-    pdf: 'bcfe9701649563b8a82db18e07f64bb4904793ab8ed0b3556fce75b9641505b4',
+    html: 'ae144f7813a5d573806340267acd3eb130cbfa0ec3f0c3852dcd061c15a16980',
+    pdf: 'f5e11a54d84ef843f960bd78b6bbdc0d187dab9f32fcb78c81dadafa512893cf',
   },
   mci: {
-    css: 'f3a73565d321cc5e7c1fb6845913c85a8ce23542ff15c26a68be3b9f14e30d71',
+    css: '47f4173a9a2776206ac30a4d0d104a8b6b33675edf20753b93dc95aa58c19841',
     header: 'c6bc6c265c8d663e53765d60f23f578c0fd2e027cee2e5458224bcce00869362',
-    html: '50eab1fa625633719cf9506a1f1a8b7135632ab27beae3f546e370d3a8d8ca7e', // OM_BODY_TYPO body 13px
-    pdf: '41b9b31908fdbbe791d79d451c01b2fb6ba8f492e97b0674d9d26f060fc784ae',
+    html: 'ec8568f63f00aaeeeff5e40f54f833bd81acf72c06af118b98fb05f6dacd28f1', // OM_BODY_TYPO body 13px
+    pdf: 'a45383a365c2f43b19cc436afb4117ddb40dd365353a70e3a08828d0a7cfcd3c',
   },
   floboy: {
     // Rebaselined for OM_BODY_TYPO body 13px (+2 from 11). FloBoy accents/logo unchanged.
-    css: 'd289432e4791c4ad79e7b9fedfde979971049729aa735fbaabdf9060bb834fda',
+    css: '52b6276b9c34110e850ade8bee7d4552183c311881e85705f9cece5c353b3dd1',
     header: 'de7383e51d701bf3e02e4fc39c2308b726d40b8733aabc7559cc43c778c580f0',
-    html: '8f8c92af83aaa5a9625622dfe5dfbb2c481c93fce156f86b8de0b641fff321b9',
-    pdf: '9087c426dccccaf2a3c18e8d2b26f7c4640869b313b7f25b49491c4eb9e2e6bc',
+    html: '491928996794f28b4ccd9db8586eb2c4ff09f89c01b856b7fd27af78a23e434d',
+    pdf: '6a9da59c4cb6f2d65c2a686c64ef1670c8252060629b9da5d56aafbd975117cf',
   },
 };
 
