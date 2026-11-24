@@ -29,6 +29,7 @@ export const CHROME_PRINT_TESTS = [
   'src/__tests__/om-sec-markers-strip.test.ts',
   'src/__tests__/om-table-checklist-chrome.test.ts',
   'src/__tests__/om-tall-keep-head-chrome.test.ts',
+  'src/__tests__/rules/rule-suite-chrome.test.ts',
 ];
 
 /** Which part of the suite this run is: everything, all but the Chrome print tests (CI), or only them. */

@@ -1,0 +1,159 @@
+// @vitest-environment jsdom
+// Opening a book never changes it, and typed edits survive save, reload and export, in every builder
+// and book type (fixtures/rule-books.ts). RULES.md maps each rule id to its source.
+import { beforeEach, describe, expect } from 'vitest';
+import type { CustomSection } from '@/components/OmSectionInsert';
+import { applyDraftToState, type LoadedDraft, type OmBuilderContext } from '@/lib/om-builder-model';
+import { builderEditState, hideSectionsEdit, zipBuilderEdit } from '@/lib/om-builder-edits';
+import { persistOmDraftLocal } from '@/lib/om-builder-autosave';
+import { persistableDraftFingerprint, type PersistableDraftSlice } from '@/lib/om-persist-baseline';
+import { mediaMapForDraftSave } from '@/lib/om-media';
+import { persistableBodyFontSize } from '@/lib/om-body-typo';
+import { emptySectionOverrides, type SectionOverrides } from '@/lib/om-section-overrides';
+import { RULE_CASES, RULE_KEYS, printOf, ruleBook, templateFor, withAddedSections, text, overridesOf } from '../fixtures/rule-books';
+import type { PrintBook } from '../fixtures/builder-print-cases';
+import { ruleIt } from './rule-it';
+
+const label = (key: string) => `${key} (${RULE_CASES[key].builder} / ${RULE_CASES[key].template})`;
+
+type Opened = PersistableDraftSlice & { ctx: OmBuilderContext };
+
+/** What the builder holds after opening a stored draft (applyDraftToState with real setters). */
+function open(ctx: PrintBook['ctx'], draft: LoadedDraft): { state: Opened; baseline: PersistableDraftSlice } {
+  const state = {} as Opened;
+  const baseline = applyDraftToState(ctx as unknown as OmBuilderContext, JSON.parse(JSON.stringify(draft)) as LoadedDraft, {
+    setFields: (v) => (state.fields = v),
+    setMediaMap: (v) => (state.mediaMap = v),
+    setCustomSections: (v) => (state.customSections = v),
+    setCover: (v) => (state.cover = v),
+    setRevisionRows: (v) => (state.revisionRows = v),
+    setCtx: (v) => (state.ctx = v),
+    setSectionOverrides: (v) => (state.sectionOverrides = v),
+  });
+  return { state, baseline };
+}
+
+/** The stored draft a saved book holds: what Save Draft sends, as JSON. */
+function stored(book: PrintBook): LoadedDraft {
+  return JSON.parse(
+    JSON.stringify({
+      fields: book.fields,
+      customSections: book.customSections,
+      sectionOverrides: book.sectionOverrides,
+      mediaMap: mediaMapForDraftSave(book.mediaMap),
+      cover: book.cover,
+      revisionRows: book.revisionRows,
+      ctx: book.ctx,
+    })
+  ) as LoadedDraft;
+}
+
+/** The ctx fields AutoSave compares (OmBuilder's AutoSave gate). */
+const ctxPersist = (ctx: Record<string, unknown>) => ({
+  documentNumber: ctx.documentNumber,
+  projectType: ctx.projectType,
+  docType: ctx.docType,
+  wetTemplateId: ctx.wetTemplateId,
+  psTemplateId: ctx.psTemplateId,
+  wspTemplateId: ctx.wspTemplateId,
+  blankDocument: ctx.blankDocument,
+  ...(persistableBodyFontSize(ctx.bodyFontSize) ? { bodyFontSize: persistableBodyFontSize(ctx.bodyFontSize) } : {}),
+});
+const fingerprintOf = (s: Opened) => persistableDraftFingerprint({ ...s, ctxPersist: ctxPersist(s.ctx as unknown as Record<string, unknown>) });
+
+const asBook = (base: PrintBook, s: Opened): PrintBook => ({
+  ...base,
+  ctx: { ...base.ctx, ...s.ctx } as PrintBook['ctx'],
+  fields: s.fields,
+  customSections: s.customSections,
+  sectionOverrides: { ...emptySectionOverrides(), ...s.sectionOverrides } as SectionOverrides,
+  mediaMap: s.mediaMap,
+  cover: s.cover as PrintBook['cover'],
+  revisionRows: s.revisionRows as PrintBook['revisionRows'],
+});
+
+/** A book with a section deleted: stored numbers and hidden ids as the Delete wrote them. */
+function withDelete(book: PrintBook): PrintBook {
+  const tpl = templateFor(book.ctx);
+  const target = tpl.fixed.find(([, level]) => level === 2);
+  if (!target) return book;
+  const st = builderEditState(book.customSections as Record<number, CustomSection[]>, overridesOf(book));
+  const e = hideSectionsEdit(tpl, st, [target[0]]);
+  return {
+    ...book,
+    customSections: zipBuilderEdit(book.customSections as Record<number, CustomSection[]>, e, tpl.fixed),
+    sectionOverrides: { ...overridesOf(book), numbers: e.numbers, hidden: e.hidden },
+  };
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+});
+
+describe('R6 opening a book never changes its numbers or content', () => {
+  for (const key of RULE_KEYS) {
+    ruleIt('R6', key, label(key), async () => {
+      const typed = withAddedSections(withDelete(await ruleBook(key)), [
+        { major: 1, contextNum: '1', level: 2, title: 'Opened Added', content: 'Opened added text.' },
+      ]);
+      const draft = stored(typed);
+      const before = JSON.stringify(draft);
+      const { state, baseline } = open(typed.ctx, draft);
+      expect(JSON.stringify(draft)).toBe(before);
+      expect(state.sectionOverrides.numbers || {}).toEqual(draft.sectionOverrides ? (draft.sectionOverrides as SectionOverrides).numbers || {} : {});
+      expect(state.sectionOverrides.hidden || []).toEqual((draft.sectionOverrides as SectionOverrides).hidden || []);
+      const now = fingerprintOf(state);
+      expect(now).toBe(persistableDraftFingerprint(baseline));
+      expect(printOf(key, asBook(typed, state)).html).toBe(printOf(key, typed).html);
+      const again = open(typed.ctx, JSON.parse(JSON.stringify({ ...draft, ...state, ctx: state.ctx })) as LoadedDraft);
+      expect(fingerprintOf(again.state)).toBe(now);
+      expect(printOf(key, asBook(typed, again.state)).html).toBe(printOf(key, asBook(typed, state)).html);
+    });
+  }
+});
+
+describe('R14 no lost edits: typed content survives save, reload and export', () => {
+  for (const key of RULE_KEYS) {
+    ruleIt('R14', key, label(key), async () => {
+      const base = await ruleBook(key);
+      const field = Object.keys(base.fields).find((k) => /^s\d/.test(k)) || 's1';
+      const typed = withAddedSections(
+        {
+          ...base,
+          fields: { ...base.fields, [field]: 'TYPED-BODY-7731 kept after reload' },
+          cover: { ...base.cover, projectTitle: 'TYPED-COVER-7731' } as PrintBook['cover'],
+        },
+        [{ major: 1, contextNum: '1', level: 2, title: 'TYPED-TITLE-7731', content: 'TYPED-ADDED-7731 body' }]
+      );
+      const doc = String(typed.ctx.documentNumber || 'rule-suite');
+      persistOmDraftLocal({
+        documentNumber: doc,
+        ctx: typed.ctx as unknown as Record<string, unknown>,
+        fields: typed.fields,
+        customSections: typed.customSections,
+        mediaMap: typed.mediaMap,
+        cover: typed.cover,
+        revisionRows: typed.revisionRows,
+        sectionOverrides: typed.sectionOverrides,
+        status: 'draft',
+        savedAt: '2026-11-24T19:00:00.000Z',
+      });
+      const local = JSON.parse(localStorage.getItem('mci_om_draft_' + doc) || 'null') as LoadedDraft;
+      expect(local).toBeTruthy();
+      for (const draft of [stored(typed), local]) {
+        const { state } = open(typed.ctx, draft);
+        const p = printOf(key, asBook(typed, state));
+        const body = text(p.doc.body);
+        for (const w of ['TYPED-BODY-7731', 'TYPED-TITLE-7731', 'TYPED-ADDED-7731', 'TYPED-COVER-7731']) expect(body).toContain(w);
+      }
+    });
+    ruleIt('R14-title-only', key, `${label(key)}: an added section with only a typed title survives reload`, async () => {
+      const base = await ruleBook(key);
+      const typed = withAddedSections(base, [{ major: 1, contextNum: '1', level: 2, title: 'TITLE-ONLY-7731', content: '' }]);
+      const { state } = open(typed.ctx, stored(typed));
+      const titles = Object.values(state.customSections || {}).flat().map((c) => c.title);
+      expect(titles).toContain('TITLE-ONLY-7731');
+    });
+  }
+});

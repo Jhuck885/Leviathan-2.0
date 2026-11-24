@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint .",
     "test": "vitest run",
+    "test:rules": "vitest run src/__tests__/rules",
     "test:chrome": "LEV2_CHROME_TESTS=only COVER_ONE_PAGE_CHROME=1 COVER_ORDER_CHROME=1 vitest run",
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",
