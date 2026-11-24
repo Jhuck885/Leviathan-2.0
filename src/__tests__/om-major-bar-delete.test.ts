@@ -1,0 +1,115 @@
+// @vitest-environment jsdom
+// A template major's Delete is in its bar's ⋯ menu (one section row). It asks the same confirm as a
+// template section's own Delete before the major and every section under it leave the book. The
+// confirm text is the section block's, so all builders show one confirm.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, createElement, useState } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { emptyCover } from '@/lib/om-front-matter';
+import { getOmTemplate } from '@/lib/om-template';
+import { idsForMajor } from '@/lib/om-hide-sections';
+import { RO_TEMPLATE_ID } from '@/lib/om-wet-templates';
+import { roTemplateDraft, type RoTemplateSnapshot } from '@/lib/om-ro-template';
+import snap from '@/lib/om-presets/wet-ro-template.json';
+import { OmBuilderCanvas } from '@/components/OmBuilderCanvas';
+import { applySearchHighlight, clearSearchHighlight } from '@/lib/om-section-text';
+import type { SectionOverrides } from '@/lib/om-section-overrides';
+import type { CustomSection } from '@/components/OmSectionInsert';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const num = 'MCI-TRT-9999997-OMM-REV0';
+const baseCtx = {
+  documentNumber: num, projectType: 'TRT', projectNumber: '9999997', client: 'E2E 9999997', description: '',
+  docType: 'OMM', docTypeName: 'O&M Manual', revision: '0', revisionLabel: 'REV0',
+};
+const draft = roTemplateDraft(num, baseCtx, snap as unknown as RoTemplateSnapshot) as {
+  ctx: typeof baseCtx & { wetTemplateId: string };
+  fields: Record<string, string>;
+  customSections: Record<number, CustomSection[]>;
+  sectionOverrides: SectionOverrides;
+  mediaMap: Record<string, unknown>;
+};
+const tpl = getOmTemplate('TRT', { wetTemplateId: RO_TEMPLATE_ID, documentNumber: num, docType: 'OMM' } as never);
+const noop = () => {};
+
+function Canvas() {
+  const [overrides, setOverrides] = useState<SectionOverrides>(draft.sectionOverrides);
+  const props = {
+    ctx: draft.ctx, fields: { ...tpl.emptyFieldMap(), ...draft.fields }, setField: noop,
+    customSections: draft.customSections, setCustomSections: noop,
+    mediaMap: draft.mediaMap, onMediaChange: noop, cover: emptyCover(), setCover: noop, revisionRows: [], setRevisionRows: noop,
+    sectionOverrides: overrides, setSectionOverrides: setOverrides, setCtx: noop,
+    handleDocumentNumberChange: noop, handleAddSection: noop, handleDeleteCustom: noop, handleMoveCustom: noop, canMove: () => false,
+    extraMajors: [], openMajors: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i + 1, true])),
+    openSubs: new Proxy({}, { get: () => true }), setOpenMajors: noop, setOpenSubs: noop,
+    toggleMajor: noop, toggleSub: noop,
+    hideIds: (ids: string[]) => setOverrides((o) => ({ ...o, hidden: [...(o.hidden || []), ...ids] })),
+    renameSection: noop, deleteSection: noop,
+    showPreview: false, previewRef: { current: null }, buildPreviewHTML: () => '', generatePreview: noop, generatePdf: noop, saveDraft: noop,
+    saveBusy: false, pdfBusy: false, draftStatus: '',
+  };
+  return createElement(OmBuilderCanvas as never, props as never);
+}
+
+let host: HTMLDivElement;
+let root: Root;
+beforeEach(async () => {
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  await act(async () => root.render(createElement(Canvas)));
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.restoreAllMocks();
+});
+
+const MAJOR = 1;
+const majorIds = idsForMajor(tpl.fixed, MAJOR);
+const bar = () => host.querySelector<HTMLElement>(`[data-om-major-bar][data-om-bar-for="${majorIds[0]}"]`) || host.querySelector<HTMLElement>('[data-om-major-bar]')!;
+const shown = () => majorIds.filter((id) => host.querySelector(`[data-om-section="${id}"]`));
+const deleteFromBar = async () => {
+  const more = [...bar().querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') || '').startsWith('More actions'))!;
+  await act(async () => more.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  const del = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((b) => b.textContent!.startsWith('Delete'))!;
+  await act(async () => del.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+};
+
+describe("a template major's \u22ef Delete", () => {
+  it('asks the section confirm; Cancel keeps the major and every section under it', async () => {
+    const before = shown();
+    expect(before.length).toBeGreaterThan(3);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await deleteFromBar();
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(confirm.mock.calls[0][0]).toMatch(/^Remove section 1 "Introduction" from this manual\?/);
+    expect(shown()).toEqual(before);
+    expect(bar()).not.toBeNull();
+  });
+
+  it('OK removes the major and every section under it', async () => {
+    expect(shown().length).toBeGreaterThan(3);
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await deleteFromBar();
+    expect(shown()).toEqual([]);
+  });
+});
+
+describe("a search hit on a template major's title", () => {
+  it('marks the bar and paints the title on it (the title is not inside #om-sec-*)', () => {
+    const id = bar().getAttribute('data-om-bar-for')!;
+    expect(document.getElementById('om-sec-' + id)!.contains(bar())).toBe(false);
+    const painted: Range[] = [];
+    vi.spyOn(window, 'getSelection').mockReturnValue({ removeAllRanges: noop, addRange: (r: Range) => painted.push(r) } as never);
+    Element.prototype.scrollIntoView = noop;
+    applySearchHighlight({ key: id, where: 'title', matchText: 'Introduction', matchStart: 0 } as never);
+    expect(bar().classList.contains('om-search-hit')).toBe(true);
+    expect(painted).toHaveLength(1);
+    expect(bar().contains(painted[0].startContainer)).toBe(true);
+    expect(painted[0].toString()).toBe('Introduction');
+    clearSearchHighlight();
+    expect(bar().classList.contains('om-search-hit')).toBe(false);
+  });
+});

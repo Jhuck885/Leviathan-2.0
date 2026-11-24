@@ -88,7 +88,7 @@ describe('one section row', () => {
     }
   });
 
-  it('fixed section: \u22ef Rename edits the title in the bar; Enter renames, an empty title keeps the old one', async () => {
+  it('fixed section: \u22ef Rename edits the title in the bar; Enter renames', async () => {
     const renamed: string[] = [];
     const host = await mount(fixedField({ onRename: (t: string) => renamed.push(t) }));
     await click(find(rowOf(host, 's5_13'), 'More actions for section 5.13'));
@@ -102,6 +102,23 @@ describe('one section row', () => {
     });
     await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     expect(renamed).toEqual(['Cleaning Log']);
+  });
+
+  it('fixed section: \u22ef Rename with an empty title keeps the old one (nothing renamed)', async () => {
+    const renamed: string[] = [];
+    const host = await mount(fixedField({ onRename: (t: string) => renamed.push(t) }));
+    await click(find(rowOf(host, 's5_13'), 'More actions for section 5.13'));
+    await click(menuItem('Rename'));
+    const input = rowOf(host, 's5_13').querySelector<HTMLInputElement>('input')!;
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      set.call(input, '   ');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(renamed).toEqual([]);
+    expect(rowOf(host, 's5_13').querySelector('input')).toBeNull();
+    expect(rowOf(host, 's5_13').querySelector('h2')!.textContent).toContain('RO Cleaning Log Sheet');
   });
 
   it('fixed section: \u22ef Delete asks first, then deletes', async () => {
@@ -161,7 +178,8 @@ describe('one section row', () => {
     const src = readFileSync('src/components/OmBuilderCanvas.tsx', 'utf8');
     const bar = src.slice(src.indexOf('<OmSectionRow'), src.indexOf('/>', src.indexOf('<OmSectionRow')));
     expect(bar).toContain("'data-om-major-bar': ''");
-    expect(bar).toContain('onDelete={() => hideIds(idsForMajor(tpl.fixed, major))}');
+    expect(bar).toContain('if (confirmRemoveTemplateSection(');
+    expect(bar).toContain('hideIds(idsForMajor(tpl.fixed, major))');
     expect(bar).toContain('onToggle: () => toggleLandscape(majorId)');
     expect(src).toMatch(/isFixed\s+rowInBar\s+sectionTitle=\{majorTitle\}/);
     expect(src).not.toMatch(/data-om-major-bar=""/);

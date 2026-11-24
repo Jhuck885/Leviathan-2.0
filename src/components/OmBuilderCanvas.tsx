@@ -14,7 +14,7 @@ import { SafetyLegendEditor } from './SafetyLegendEditor';
 import { SafetyLegendPreview } from './SafetyLegendPreview';
 import { SetSafetyLegendContext } from './om-safety-legend-context';
 import { CustomSectionsBlock } from './CustomSectionsBlock';
-import { OmFieldBlock, TextBoxEditor } from './OmFieldBlock';
+import { OmFieldBlock, TextBoxEditor, confirmRemoveTemplateSection } from './OmFieldBlock';
 import { FIXED_LEVEL_REASON, FIXED_MOVE_REASON, OmSectionRow } from './OmSectionRow';
 import { LandscapeCanvasContext, OM_CANVAS_MAX_PX, OmPortraitInWide, landscapeCanvasStyle } from './OmLandscapeBadge';
 import { SectionMediaControls } from './SectionMediaControls';
@@ -980,7 +980,7 @@ export function OmBuilderCanvas(props: {
                   className={`bg-mci-charcoal cursor-pointer select-none${
                     unclip ? (openMajors[major] ? ' rounded-t-[5px]' : ' rounded-[5px]') : ''
                   }`}
-                  rootProps={{ 'data-om-major-bar': '', onClick: () => toggleMajor(major) }}
+                  rootProps={{ 'data-om-major-bar': '', 'data-om-bar-for': majorId, onClick: () => toggleMajor(major) }}
                   move={{ reason: FIXED_MOVE_REASON }}
                   levels={{ current: 1, reason: FIXED_LEVEL_REASON }}
                   landscape={{
@@ -989,7 +989,9 @@ export function OmBuilderCanvas(props: {
                     onToggle: () => toggleLandscape(majorId),
                   }}
                   onRename={(t) => t && renameSection(majorId, t)}
-                  onDelete={() => hideIds(idsForMajor(tpl.fixed, major))}
+                  onDelete={() => {
+                    if (confirmRemoveTemplateSection((displayNumbers[majorId] || '').trim() || String(major), majorTitle)) hideIds(idsForMajor(tpl.fixed, major));
+                  }}
                   trailing={<span aria-hidden className={`text-sm opacity-70 ${openMajors[major] ? 'rotate-180' : ''}`}>▾</span>}
                 />
                 {openMajors[major] && (
