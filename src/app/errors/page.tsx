@@ -36,13 +36,13 @@ export default async function ErrorsPage() {
         ) : (
           <div className="bg-white border border-mci-border rounded overflow-x-auto">
             <table className="w-full text-sm" data-testid="errors-table">
-              <thead className="bg-gray-50 text-left text-xs uppercase text-gray-600">
+              <thead className="bg-gray-50 text-xs uppercase text-gray-600">
                 <tr>
-                  <th className="p-2">When</th>
-                  <th className="p-2">Where</th>
-                  <th className="p-2">Page</th>
-                  <th className="p-2">Who</th>
-                  <th className="p-2">Error</th>
+                  <th className="p-2 font-bold text-center">When</th>
+                  <th className="p-2 font-bold text-center">Where</th>
+                  <th className="p-2 font-bold text-center">Page</th>
+                  <th className="p-2 font-bold text-center">Who</th>
+                  <th className="p-2 font-bold text-center">Error</th>
                 </tr>
               </thead>
               <tbody>
