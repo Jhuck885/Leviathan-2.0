@@ -1,75 +1,98 @@
 /**
- * Error visibility without an outside service: a page that crashes reports here, the server writes
- * one structured console.error line (kept by the host's runtime logs) and, when the ClientErrorLog
- * table exists, a capped row the owner reads at /errors. No imports, so client code can use it.
+ * Error visibility without an outside service: a page that crashes reports here and the server
+ * writes one structured console.error line, kept by the host's runtime logs. Nothing is stored.
+ *
+ * Privacy: the line never carries an email, an error message, stack text, or a book number. Only
+ * the error's type, code locations (file:line:col from the stack frames), the digest, and the
+ * route with ids redacted. No imports, so client code can use it.
  */
 export const CLIENT_ERROR_PATH = '/api/client-error';
 export const CLIENT_ERROR_EVENT = 'client_error';
 
 export const CLIENT_ERROR_LIMITS = {
-  where: 60,
-  message: 500,
-  stack: 4000,
-  digest: 120,
-  path: 300,
-  userAgent: 300,
+  where: 40,
+  name: 60,
+  digest: 40,
+  frames: 5,
+  frame: 200,
+  path: 200,
   /** Request body, bytes: anything larger is refused unread. */
-  body: 16_000,
+  body: 8_000,
 } as const;
 
-/** Rows kept in ClientErrorLog: older ones are dropped as new ones land. */
-export const CLIENT_ERROR_KEEP = 1000;
 /** Reports accepted per signed-in person per minute (per server instance). */
 export const CLIENT_ERROR_PER_MINUTE = 20;
 /** Reports one page load sends at most, so a render loop does not flood the log. */
 export const CLIENT_ERROR_PER_PAGE = 5;
 
-/** The owner's /errors page. */
-export const ERRORS_NOT_SET_UP = 'Error history is not set up on this database yet. Crashes still go to the runtime log.';
-export const ERRORS_NONE = 'No errors reported.';
-
 export type ClientErrorReport = {
   where: string;
-  message: string;
-  stack: string;
+  /** The error's type (TypeError, ChunkLoadError …), never its message. */
+  name: string;
+  /** Code locations only: "/_next/static/chunks/123.js:1:2345". */
+  frames: string[];
   digest: string;
+  /** The route with ids and book numbers redacted: "/om-builder", "/api/drafts/:id". */
   path: string;
-  userAgent: string;
 };
 
-function cut(v: unknown, max: number): string {
-  return typeof v === 'string' ? v.slice(0, max) : '';
-}
+/** A route segment the app itself names: lower-case words and hyphens. Anything else is data. */
+const ROUTE_SEGMENT = /^[a-z][a-z-]{0,39}$/;
 
-/**
- * The address without anything that could carry a token: the path, and only the builder's `doc`
- * (the book number, needed to find the book the error was on).
- */
+/** The path only (no query, no hash), with every segment that is not a plain route word as ":id". */
 export function cleanErrorPath(raw: unknown): string {
-  if (typeof raw !== 'string' || !raw.startsWith('/')) return '';
-  try {
-    const url = new URL(raw, 'http://local');
-    const doc = url.searchParams.get('doc');
-    return (url.pathname + (doc ? '?doc=' + encodeURIComponent(doc) : '')).slice(0, CLIENT_ERROR_LIMITS.path);
-  } catch {
-    return '';
-  }
+  if (typeof raw !== 'string' || !raw.startsWith('/') || raw.startsWith('//')) return '';
+  const pathname = raw.split(/[?#]/)[0];
+  const segs = pathname.split('/').map((s, i) => (i === 0 || s === '' || ROUTE_SEGMENT.test(s) ? s : ':id'));
+  return segs.join('/').slice(0, CLIENT_ERROR_LIMITS.path);
 }
 
-/** A report as stored and logged: known fields only, each cut to its limit. null without a message. */
+/** A frame as a code location only: the script's path (origin and query such as ?dpl= dropped), line and column. */
+const LOCATION = /((?:https?:\/\/[^/\s()]+)?\/[A-Za-z0-9_./[\]@~-]*\.(?:m?js|tsx?|jsx?))(?:\?[^:\s()]*)?:(\d+):(\d+)/;
+
+export function cleanFrame(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const m = raw.match(LOCATION);
+  if (!m) return '';
+  const file = m[1].replace(/^https?:\/\/[^/]+/, '');
+  if (!/^\/[A-Za-z0-9_./[\]@~-]+$/.test(file)) return '';
+  return `${file}:${m[2]}:${m[3]}`.slice(0, CLIENT_ERROR_LIMITS.frame);
+}
+
+/** The code locations in a stack, without any of its text (the message line is never read). */
+export function framesFromStack(stack: unknown): string[] {
+  if (typeof stack !== 'string') return [];
+  return stack
+    .split('\n')
+    .map(cleanFrame)
+    .filter(Boolean)
+    .slice(0, CLIENT_ERROR_LIMITS.frames);
+}
+
+function cleanName(v: unknown): string {
+  const s = typeof v === 'string' ? v : '';
+  return /^[A-Za-z_$][\w$]{0,59}$/.test(s) ? s : 'Error';
+}
+
+/** A report as logged: known fields only, each checked against its shape. */
 export function cleanClientError(body: unknown): ClientErrorReport | null {
   if (!body || typeof body !== 'object') return null;
   const b = body as Record<string, unknown>;
-  const message = cut(b.message, CLIENT_ERROR_LIMITS.message).trim();
-  if (!message) return null;
+  const frames = Array.isArray(b.frames) ? b.frames.map(cleanFrame).filter(Boolean).slice(0, CLIENT_ERROR_LIMITS.frames) : [];
+  const digest = typeof b.digest === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(b.digest) ? b.digest : '';
   return {
-    where: cut(b.where, CLIENT_ERROR_LIMITS.where).replace(/[^a-z0-9-]/gi, '') || 'page',
-    message,
-    stack: cut(b.stack, CLIENT_ERROR_LIMITS.stack),
-    digest: cut(b.digest, CLIENT_ERROR_LIMITS.digest),
+    where: (typeof b.where === 'string' ? b.where : '').replace(/[^a-z0-9-]/gi, '').slice(0, CLIENT_ERROR_LIMITS.where) || 'page',
+    name: cleanName(b.name),
+    frames,
+    digest,
     path: cleanErrorPath(b.path),
-    userAgent: cut(b.userAgent, CLIENT_ERROR_LIMITS.userAgent),
   };
+}
+
+/** The report for one thrown value: type, code locations and digest; never its message. */
+export function reportFor(error: unknown, where: string, path: string): ClientErrorReport {
+  const e = (error && typeof error === 'object' ? error : {}) as { name?: unknown; stack?: unknown; digest?: unknown };
+  return cleanClientError({ where, name: e.name, frames: framesFromStack(e.stack), digest: e.digest, path })!;
 }
 
 let sentThisPage = 0;
@@ -80,22 +103,10 @@ export function resetClientErrorCount() {
 }
 
 /** Sends a crash report from the browser. Never throws; a report that cannot be sent is dropped. */
-export function reportClientError(error: { message?: string; stack?: string; digest?: string } | unknown, where: string): void {
+export function reportClientError(error: unknown, where: string): void {
   if (typeof window === 'undefined' || sentThisPage >= CLIENT_ERROR_PER_PAGE) return;
   sentThisPage += 1;
-  const e = (error && typeof error === 'object' ? error : { message: String(error) }) as {
-    message?: string;
-    stack?: string;
-    digest?: string;
-  };
-  const report = {
-    where,
-    message: String(e.message || 'Unknown error'),
-    stack: String(e.stack || ''),
-    digest: String(e.digest || ''),
-    path: window.location.pathname + window.location.search,
-    userAgent: navigator.userAgent,
-  };
+  const report = reportFor(error, where, window.location.pathname);
   try {
     void fetch(CLIENT_ERROR_PATH, {
       method: 'POST',

@@ -110,8 +110,6 @@ describe('app table headers are bold and centered with no controls', () => {
       }
       for (const m of src.matchAll(/<th\b(?![^>]*className)[^>]*>/g)) throw new Error(`${f}: <th> without a class: ${m[0]}`);
     }
-    expect(new Set(found.map((f) => f.split('/').slice(-2).join('/')))).toEqual(
-      new Set(['components/DraftsList.tsx', 'components/DocumentNumberGenerator.tsx', 'components/OmTocPanel.tsx', 'components/SectionMediaControls.tsx', 'errors/page.tsx'])
-    );
+    expect(new Set(found.map((f) => f.split('/').pop()))).toEqual(new Set(['DraftsList.tsx', 'DocumentNumberGenerator.tsx', 'OmTocPanel.tsx', 'SectionMediaControls.tsx']));
   });
 });

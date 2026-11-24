@@ -1,5 +1,6 @@
-// Error visibility with no outside service (audit P1-6, P1-8): what a crash report keeps, the route
-// that logs it as one JSON line, and the capped store that only writes once its table is set up.
+// Error visibility with no outside service and no stored history (audit P1-6, P1-8): a crash is one
+// structured line in the host's runtime log. The line carries the user id, the error's type, code
+// locations, the digest and the route with ids redacted: never an email, message text or a book number.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
@@ -8,48 +9,66 @@ vi.mock('next-auth', () => ({
   getServerSession: async () => (sessionEmail ? { user: { email: sessionEmail } } : null),
 }));
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));
-
-const db = {
-  tableExists: false,
-  rows: [] as Record<string, unknown>[],
-  trims: 0,
-  readyChecks: 0,
-};
+const db = { users: new Map([['someone@motorcontrols.com', 'cuid_user_1']]), lookups: 0, writes: 0 };
 vi.mock('@/lib/prisma', () => ({
   isDatabaseConfigured: () => true,
-  prisma: {
-    $queryRaw: async () => {
-      db.readyChecks += 1;
-      return [{ ok: db.tableExists }];
-    },
-    $executeRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
-      db.trims += 1;
-      const keep = Number(values[0]);
-      if (/DELETE FROM "ClientErrorLog"/.test(strings.join('?'))) db.rows = db.rows.slice(-keep);
-      return 0;
-    },
-    clientErrorLog: {
-      create: async ({ data }: { data: Record<string, unknown> }) => {
-        db.rows.push(data);
-        return data;
+  prisma: new Proxy(
+    {
+      user: {
+        findUnique: async ({ where }: { where: { email: string } }) => {
+          db.lookups += 1;
+          const id = db.users.get(where.email);
+          return id ? { id } : null;
+        },
       },
-      findMany: async () => [...db.rows].reverse(),
     },
-  },
+    {
+      get(target, key) {
+        if (key in target) return target[key as keyof typeof target];
+        // Anything else touching the DB is a write path this feature must not have.
+        db.writes += 1;
+        return new Proxy({}, { get: () => async () => { db.writes += 1; } });
+      },
+    }
+  ),
 }));
 
 import {
-  CLIENT_ERROR_KEEP,
   CLIENT_ERROR_LIMITS,
   CLIENT_ERROR_PER_MINUTE,
   CLIENT_ERROR_PER_PAGE,
   cleanClientError,
   cleanErrorPath,
+  framesFromStack,
   reportClientError,
+  reportFor,
   resetClientErrorCount,
 } from '@/lib/client-error';
-import { allowClientError, listClientErrors, resetClientErrorStore, storeClientError } from '@/lib/client-error-store';
+import { allowClientError, resetClientErrorRate, resetClientErrorUsers } from '@/lib/client-error-user';
 import { POST } from '@/app/api/client-error/route';
+import { onRequestError } from '@/instrumentation';
+
+const EMAIL = 'someone@motorcontrols.com';
+const BOOK = 'MCI\u2013PS-9999997\u2013ACME WATER\u2013PUMP STATION\u2013WSP\u2013REV0.2';
+const SECRET = 'Lift station 4 wet well, 1200 GPM';
+/** A crash whose message and stack quote book content, the way JSON and render errors can. */
+const leakyError = () => {
+  const e = new TypeError(`Cannot read "${SECRET}" of ${BOOK} for ${EMAIL}`);
+  e.stack = [
+    `TypeError: Cannot read "${SECRET}" of ${BOOK} for ${EMAIL}`,
+    '    at renderField (https://www.mcidocs.xyz/_next/static/chunks/app/om-builder/page-3f2a.js:1:20455)',
+    `    at eval (eval at x ("${SECRET}"), <anonymous>:1:1)`,
+    '    at Ox (https://www.mcidocs.xyz/_next/static/chunks/4bd1b696-182b.js?dpl=abc:1:86342)',
+  ].join('\n');
+  return e;
+};
+const encodedBook = encodeURIComponent(BOOK);
+/** Nothing private in a logged line: no email, no quoted content, no book number in any form. */
+const expectClean = (line: string) => {
+  for (const bad of [EMAIL, 'someone', SECRET, 'Lift station', BOOK, encodedBook, '9999997', 'ACME', 'Cannot read', 'dpl=abc']) {
+    expect(line).not.toContain(bad);
+  }
+};
 
 const post = (body: unknown, raw?: string) =>
   POST(
@@ -62,113 +81,134 @@ const post = (body: unknown, raw?: string) =>
 
 let logged: string[] = [];
 beforeEach(() => {
-  sessionEmail = 'someone@motorcontrols.com';
-  db.tableExists = false;
-  db.rows = [];
-  db.trims = 0;
-  db.readyChecks = 0;
-  resetClientErrorStore();
+  sessionEmail = EMAIL;
+  db.lookups = 0;
+  db.writes = 0;
+  resetClientErrorRate();
+  resetClientErrorUsers();
   logged = [];
   vi.spyOn(console, 'error').mockImplementation((...a: unknown[]) => {
     logged.push(a.map(String).join(' '));
   });
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe('what a crash report keeps', () => {
-  it('known fields only, each cut to its limit; no message means no report', () => {
-    const r = cleanClientError({
+  it('the error type, code locations and digest; never the message or stack text', () => {
+    const r = reportFor(Object.assign(leakyError(), { digest: 'd1' }), 'om-builder', '/om-builder');
+    expect(r).toEqual({
       where: 'om-builder',
-      message: 'x'.repeat(5000),
-      stack: 's'.repeat(9000),
+      name: 'TypeError',
+      frames: ['/_next/static/chunks/app/om-builder/page-3f2a.js:1:20455', '/_next/static/chunks/4bd1b696-182b.js:1:86342'],
       digest: 'd1',
-      path: '/om-builder?doc=MCI-PS-1&token=secret',
-      userAgent: 'UA',
-      cookie: 'nope',
-    })!;
-    expect(Object.keys(r).sort()).toEqual(['digest', 'message', 'path', 'stack', 'userAgent', 'where']);
-    expect(r.message).toHaveLength(CLIENT_ERROR_LIMITS.message);
-    expect(r.stack).toHaveLength(CLIENT_ERROR_LIMITS.stack);
-    expect(r.path).toBe('/om-builder?doc=MCI-PS-1');
-    expect(cleanClientError({ message: '  ' })).toBeNull();
-    expect(cleanClientError('boom')).toBeNull();
+      path: '/om-builder',
+    });
+    expectClean(JSON.stringify(r));
   });
 
-  it('the address keeps the path and the book number only (no other query, no outside URL)', () => {
-    expect(cleanErrorPath('/reset-password?token=abc')).toBe('/reset-password');
+  it('the path: no query or hash; any segment that is not a plain route word is ":id"', () => {
+    expect(cleanErrorPath('/om-builder?doc=' + encodedBook)).toBe('/om-builder');
+    expect(cleanErrorPath('/om-builder/' + encodedBook)).toBe('/om-builder/:id');
+    expect(cleanErrorPath('/api/drafts/MCI-PS-9999997-X-OMM-REV0/history')).toBe('/api/drafts/:id/history');
+    expect(cleanErrorPath('/reset-password?token=abc#x')).toBe('/reset-password');
     expect(cleanErrorPath('https://evil.example/x')).toBe('');
-    expect(cleanErrorPath('/om-builder?doc=MCI%E2%80%93PS-1')).toBe('/om-builder?doc=MCI%E2%80%93PS-1');
+    expect(cleanErrorPath('//evil.example/x')).toBe('');
+  });
+
+  it('a body that sends text anyway: unknown fields dropped, a name or frame that is not code is refused', () => {
+    const r = cleanClientError({
+      where: 'om-builder',
+      name: `Error: ${SECRET}`,
+      message: SECRET,
+      stack: SECRET,
+      frames: [`"${SECRET}"`, '/_next/static/chunks/a.js:1:2', `/x/${SECRET}.js:1:2`],
+      digest: SECRET,
+      path: '/om-builder/' + encodedBook,
+      email: EMAIL,
+    })!;
+    expect(r).toEqual({ where: 'om-builder', name: 'Error', frames: ['/_next/static/chunks/a.js:1:2'], digest: '', path: '/om-builder/:id' });
+    expect(framesFromStack(undefined)).toEqual([]);
   });
 });
 
 describe('POST /api/client-error', () => {
   it('signed out: refused, nothing logged', async () => {
     sessionEmail = null;
-    expect((await post({ message: 'boom' })).status).toBe(401);
+    expect((await post({ name: 'TypeError' })).status).toBe(401);
     expect(logged).toEqual([]);
   });
 
-  it('logs one structured JSON line; with no table it is not stored and nothing is queried twice', async () => {
-    const res = await post({ where: 'om-builder', message: 'boom', stack: 'at X', path: '/om-builder?doc=A&x=1' });
+  it('logs one JSON line with the user id (never the email); nothing is written to the database', async () => {
+    const res = await post(reportFor(leakyError(), 'om-builder', '/om-builder/' + encodedBook));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, stored: false });
     expect(logged).toHaveLength(1);
     const line = JSON.parse(logged[0]);
-    expect(line).toMatchObject({ event: 'client_error', email: 'someone@motorcontrols.com', where: 'om-builder', message: 'boom', path: '/om-builder?doc=A' });
-    await post({ message: 'again' });
-    expect(db.readyChecks).toBe(1);
+    expect(line).toMatchObject({ event: 'client_error', side: 'client', userId: 'cuid_user_1', where: 'om-builder', name: 'TypeError', path: '/om-builder/:id' });
+    expect(Object.keys(line).sort()).toEqual(['at', 'digest', 'event', 'frames', 'name', 'path', 'side', 'userId', 'where']);
+    expectClean(logged[0]);
+    expect(db.writes).toBe(0);
+    // The id is looked up once per person.
+    await post({ name: 'Error' });
+    expect(db.lookups).toBe(1);
   });
 
-  it('with the table: stored, and the store stays capped at the newest rows', async () => {
-    db.tableExists = true;
-    db.rows = Array.from({ length: CLIENT_ERROR_KEEP }, (_, i) => ({ message: 'old ' + i }));
-    const res = await post({ message: 'newest' });
-    expect(await res.json()).toEqual({ ok: true, stored: true });
-    expect(db.rows).toHaveLength(CLIENT_ERROR_KEEP);
-    expect(db.rows[db.rows.length - 1]).toMatchObject({ message: 'newest', email: 'someone@motorcontrols.com' });
-    expect(db.rows[0]).toMatchObject({ message: 'old 1' });
-    expect((await listClientErrors())![0]).toMatchObject({ message: 'newest' });
+  it('a signed-in person with no User row logs as "unknown", still no email', async () => {
+    sessionEmail = 'listed-only@motorcontrols.com';
+    await post({ name: 'Error' });
+    expect(JSON.parse(logged[0]).userId).toBe('unknown');
+    expect(logged[0]).not.toContain('listed-only');
   });
 
-  it('too large, not JSON, or no message: refused without logging', async () => {
+  it('too large or not JSON: refused without logging', async () => {
     expect((await post(null, 'x'.repeat(CLIENT_ERROR_LIMITS.body + 1))).status).toBe(413);
     expect((await post(null, 'not json')).status).toBe(400);
-    expect((await post({ stack: 'only' })).status).toBe(400);
     expect(logged).toEqual([]);
   });
 
   it(`at most ${CLIENT_ERROR_PER_MINUTE} a minute per person`, async () => {
-    for (let i = 0; i < CLIENT_ERROR_PER_MINUTE; i++) expect((await post({ message: 'n' + i })).status).toBe(200);
-    expect((await post({ message: 'one too many' })).status).toBe(429);
-    expect(allowClientError('other@motorcontrols.com')).toBe(true);
-    expect(allowClientError('someone@motorcontrols.com', Date.now() + 61_000)).toBe(true);
+    for (let i = 0; i < CLIENT_ERROR_PER_MINUTE; i++) expect((await post({ name: 'Error' })).status).toBe(200);
+    expect((await post({ name: 'Error' })).status).toBe(429);
+    expect(allowClientError('other', CLIENT_ERROR_PER_MINUTE)).toBe(true);
+    expect(allowClientError(EMAIL, CLIENT_ERROR_PER_MINUTE, Date.now() + 61_000)).toBe(true);
   });
+});
 
-  it('a store failure is not the page\u2019s problem: the line is still logged', async () => {
-    db.tableExists = true;
-    const { prisma } = await import('@/lib/prisma');
-    vi.spyOn(prisma.clientErrorLog, 'create').mockRejectedValueOnce(new Error('db down'));
-    const res = await post({ message: 'boom' });
-    expect(await res.json()).toEqual({ ok: true, stored: false });
+describe('server errors (instrumentation onRequestError)', () => {
+  it('one clean JSON line: route pattern with ":id", no query, no message', async () => {
+    await onRequestError(Object.assign(leakyError(), { digest: '123456' }), { path: '/api/drafts/' + encodedBook + '?n=' + encodedBook, method: 'POST' }, {
+      routePath: '/api/drafts/[documentNumber]',
+      routeType: 'route',
+    });
     expect(logged).toHaveLength(1);
-    expect(await storeClientError({ where: 'x', message: 'y', stack: '', digest: '', path: '', userAgent: '' }, '')).toBe(true);
+    expect(JSON.parse(logged[0])).toMatchObject({
+      event: 'client_error',
+      side: 'server',
+      where: 'server-route',
+      route: '/api/drafts/:id',
+      path: '/api/drafts/:id',
+      method: 'POST',
+      name: 'TypeError',
+      digest: '123456',
+    });
+    expectClean(logged[0]);
   });
 });
 
 describe('reportClientError (browser)', () => {
-  it(`sends the report once per crash, at most ${CLIENT_ERROR_PER_PAGE} per page load`, async () => {
-    const sent: { url: string; body: Record<string, unknown> }[] = [];
-    vi.stubGlobal('window', { location: { pathname: '/om-builder', search: '?doc=A' } });
-    vi.stubGlobal('navigator', { userAgent: 'UA' });
-    vi.stubGlobal('fetch', async (url: string, init: { body: string }) => {
-      sent.push({ url, body: JSON.parse(init.body) });
+  it(`sends type and code locations only, at most ${CLIENT_ERROR_PER_PAGE} per page load`, async () => {
+    const sent: string[] = [];
+    vi.stubGlobal('window', { location: { pathname: '/om-builder', search: '?doc=' + encodedBook } });
+    vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
+      sent.push(init.body);
       return new Response('{}');
     });
     resetClientErrorCount();
-    const err = Object.assign(new Error('boom'), { digest: 'abc' });
-    for (let i = 0; i < CLIENT_ERROR_PER_PAGE + 3; i++) reportClientError(err, 'om-builder');
+    for (let i = 0; i < CLIENT_ERROR_PER_PAGE + 3; i++) reportClientError(leakyError(), 'om-builder');
     expect(sent).toHaveLength(CLIENT_ERROR_PER_PAGE);
-    expect(sent[0]).toMatchObject({ url: '/api/client-error', body: { where: 'om-builder', message: 'boom', digest: 'abc', path: '/om-builder?doc=A', userAgent: 'UA' } });
-    vi.unstubAllGlobals();
+    expect(JSON.parse(sent[0])).toMatchObject({ where: 'om-builder', name: 'TypeError', path: '/om-builder' });
+    expectClean(sent[0]);
   });
 });
