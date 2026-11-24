@@ -14,10 +14,13 @@ import {
   owedServerSaveKey,
   OWED_SAVE_WAITING_MESSAGE,
   type SaveResult,
+  announceServerVersion,
+  beginVersionWrite,
 } from '@/lib/om-save-command';
 import { requestSave } from '@/lib/om-open-book-save';
 import { SessionContext } from 'next-auth/react';
-import { NEWER_ELSEWHERE_MESSAGE } from '@/lib/om-held-save';
+import { NEWER_COPY_TITLE, NEWER_ELSEWHERE_MESSAGE, newerNoticeTakesFocus } from '@/lib/om-held-save';
+import { BOOK_STALE_CODE, BOOK_STALE_MESSAGE } from '@/lib/book-access';
 import { OM_AUTOSAVE_EVENT } from '@/lib/om-builder-autosave';
 import { RenameDocumentDialog } from '@/components/RenameDocumentDialog';
 
@@ -501,6 +504,13 @@ describe('PR #79 r5 S1: the hold lifts after the book was saved elsewhere', () =
     expect(document.querySelector('[data-testid="om-newer-elsewhere"]')?.textContent).toContain(NEWER_ELSEWHERE_MESSAGE);
     expect(document.querySelector('[data-testid="om-server-hold"]')).toBeNull();
     expect(nav.count()).toBe(0);
+    // A titled alert with two real buttons (not links). Shown by the hold lifting (no save of the
+    // person's): announced, focus not moved.
+    const box = document.querySelector('[data-testid="om-newer-elsewhere"]') as HTMLElement;
+    expect(box.getAttribute('role')).toBe('alert');
+    expect(document.getElementById(box.getAttribute('aria-labelledby') || '')?.textContent).toBe(NEWER_COPY_TITLE);
+    expect(document.activeElement).not.toBe(box);
+    expect([...box.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Load newer copy', 'Keep my version']);
     // The hold is off, but nothing posts by itself over the newer copy.
     await flush(300);
     expect(posts).toHaveLength(0);
@@ -542,7 +552,7 @@ describe('PR #79 r5 S1: the hold lifts after the book was saved elsewhere', () =
       vi.advanceTimersByTime(15000);
     });
     await until(() => !!document.querySelector('[data-testid="om-newer-elsewhere"]'), 'the warning');
-    const btn = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Load the newer copy')!;
+    const btn = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Load newer copy')!;
     await act(async () => btn.click());
     expect(nav.count()).toBe(1);
     expect(localDraft(X)).toBeNull();
@@ -1073,7 +1083,7 @@ describe('PR #79 r6: owed-save and notice wiring mutants (X5, X6, X9, X10, X11)'
     await showNotice();
     localStorage.setItem('mci_carta_autosave', '1');
     const nav = reloadSpy();
-    const btn = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Load the newer copy')!;
+    const btn = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Load newer copy')!;
     await act(async () => btn.click());
     expect(localDraft(X)).toBeNull();
     await act(async () => {
@@ -1320,5 +1330,123 @@ describe('real OmBuilder: save status colour and the save overlay (spec rev1 + a
     await until(() => posts.length === 2, 'the retried post');
     await until(() => overlay()?.dataset.phase === 'saved' || !overlay(), 'Saved', 3000);
     expect(statusLine()!.className).toContain('text-success');
+  });
+});
+
+
+describe('the newer-copy notice takes focus only after a save the person or the opening page ran', () => {
+  const STALE = { status: 409, body: { error: BOOK_STALE_MESSAGE, code: BOOK_STALE_CODE } };
+  const box = () => document.querySelector('[data-testid="om-newer-elsewhere"]') as HTMLElement | null;
+  const editor = () => {
+    const ed = document.createElement('div');
+    ed.contentEditable = 'true';
+    ed.tabIndex = 0;
+    document.body.appendChild(ed);
+    ed.focus();
+    return ed;
+  };
+
+  it('the rule: Save Draft / Ctrl+S / the save on open take focus; AutoSave and the hold lifting do not', () => {
+    expect(newerNoticeTakesFocus('save-command')).toBe(true);
+    expect(newerNoticeTakesFocus('autosave')).toBe(false);
+    expect(newerNoticeTakesFocus('hold-lift')).toBe(false);
+  });
+
+  it('a refused AutoSave: role=alert, the caret stays in the editor, and typing there is kept here', async () => {
+    await open(X);
+    const ed = editor();
+    localStorage.setItem('mci_carta_autosave', '1');
+    postReplies = [STALE];
+    await act(async () => {
+      window.dispatchEvent(new Event(OM_AUTOSAVE_EVENT));
+    });
+    await until(() => !!box(), 'the notice');
+    await flush(50);
+    expect(box()!.getAttribute('role')).toBe('alert');
+    expect(document.activeElement).toBe(ed);
+    expect(localDraft(X)).not.toBeNull();
+    ed.remove();
+  });
+
+  it('a refused Save Draft (manual) moves focus to the notice', async () => {
+    await open(X);
+    const ed = editor();
+    postReplies = [STALE];
+    await act(async () => {
+      await requestSave({ manual: true });
+    });
+    await until(() => !!box(), 'the notice');
+    await flush(50);
+    expect(document.activeElement).toBe(box());
+    ed.remove();
+  });
+
+  it('a book that opens already stale (its unsent copy refused by the sync on open) focuses the notice', async () => {
+    const serverAt = '2026-11-18T10:00:00.000Z';
+    getDraft = { fields: { r0aField: 'server copy' }, ctx: { documentNumber: X, projectType: 'TRT' }, updatedAt: serverAt, serverVersion: serverAt };
+    localStorage.setItem('mci_om_draft_' + X, JSON.stringify({ documentNumber: X, ctx: { documentNumber: X, projectType: 'TRT' }, fields: { r0aField: 'kept here, never sent' }, status: 'draft', savedAt: new Date().toISOString() }));
+    localStorage.setItem('mci_om_base_' + X, '2026-11-18T09:00:00.000Z');
+    localStorage.setItem('mci_carta_autosave', '1');
+    postReplies = [STALE];
+    await open(X);
+    await until(() => !!box(), 'the notice');
+    await flush(50);
+    expect((posts[0] as { baseVersion?: string }).baseVersion).toBe('2026-11-18T09:00:00.000Z');
+    expect(document.activeElement).toBe(box());
+  });
+});
+
+
+describe('a same-number field change rewrites the row: the page saves on the version it left (not a false newer-copy refusal)', () => {
+  const V1 = '2026-11-18T09:00:00.000Z';
+  const V2 = '2026-11-18T09:05:00.000Z';
+  const openAt = async (version: string) => {
+    getDraft = { fields: { r0aField: 'server copy' }, ctx: { documentNumber: X, projectType: 'TRT' }, updatedAt: version, serverVersion: version };
+    await open(X);
+  };
+  const lastBase = () => (posts[posts.length - 1] as { baseVersion?: string }).baseVersion;
+
+  it('the next save sends the version the field change left', async () => {
+    await openAt(V1);
+    await act(async () => {
+      announceServerVersion({ documentNumber: X, version: V2, updatedAt: V2 });
+    });
+    await act(async () => {
+      await requestSave({ manual: true });
+    });
+    expect(lastBase()).toBe(V2);
+  });
+
+  it("another book's version is ignored", async () => {
+    await openAt(V1);
+    await act(async () => {
+      announceServerVersion({ documentNumber: X + '.9', version: V2, updatedAt: V2 });
+    });
+    await act(async () => {
+      await requestSave({ manual: true });
+    });
+    expect(lastBase()).toBe(V1);
+  });
+
+  it('a save asked for while the field change is being written waits for it, then goes on the new version', async () => {
+    await openAt(V1);
+    const end = beginVersionWrite();
+    let done = false;
+    const saving = requestSave({ manual: true }).then((r) => {
+      done = true;
+      return r;
+    });
+    await flush(700);
+    expect(posts.length).toBe(0);
+    expect(done).toBe(false);
+    await act(async () => {
+      announceServerVersion({ documentNumber: X, version: V2, updatedAt: V2 });
+      end();
+    });
+    await act(async () => {
+      await saving;
+    });
+    expect(posts.length).toBe(1);
+    expect(lastBase()).toBe(V2);
   });
 });

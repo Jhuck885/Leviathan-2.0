@@ -4,7 +4,7 @@ import { authOptions } from '@/lib/auth';
 import { listBooks, saveBook } from '@/lib/draft-cabinet';
 import { SupersededBookError, UnregisteredBookError } from '@/lib/draft-number-guard';
 import { RegisterGateError } from '@/lib/register-new-book';
-import { BookAccessError, MasterStaleError } from '@/lib/book-access';
+import { BookAccessError, BookDeletedError, BookStaleError, MasterStaleError } from '@/lib/book-access';
 import { BodyFontSizeError } from '@/lib/om-body-typo';
 import { errorResponse, readJsonBody } from '@/lib/api-errors';
 
@@ -36,6 +36,12 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     if (err instanceof BodyFontSizeError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    if (err instanceof BookDeletedError) {
+      return NextResponse.json({ error: err.message, code: err.code }, { status: 404 });
+    }
+    if (err instanceof BookStaleError) {
+      return NextResponse.json({ error: err.message, code: err.code }, { status: 409 });
     }
     if (err instanceof MasterStaleError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: 409 });
