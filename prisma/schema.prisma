@@ -125,3 +125,19 @@ model SweepAudit {
 
   @@index([startedAt])
 }
+
+// Crashes reported by the app's pages (POST /api/client-error): capped at the newest 1000 rows,
+// read by the owner at /errors. Created by prisma/sql/client-error-log.sql (not applied by deploys).
+model ClientErrorLog {
+  id        String   @id @default(cuid())
+  where     String
+  message   String
+  stack     String
+  digest    String
+  path      String
+  userAgent String
+  email     String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
