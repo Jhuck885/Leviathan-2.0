@@ -1,5 +1,7 @@
 import { createHash } from 'crypto';
 import { mkdirSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import path from 'path';
 import { describe, expect, it } from 'vitest';
 import {
   brandHeadingColor,
@@ -15,7 +17,7 @@ import { getOmTemplate } from '@/lib/om-template';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
 
-const OUT = '/workspace/lev2-floboy/shots/cortex';
+const OUT = path.join(tmpdir(), 'lev2-evidence', 'fb-cortex');
 const BOOK = {
   documentNumber: 'FLOBOY-CORTEX-OMM-REV0.1',
   projectType: 'FB',
