@@ -29,29 +29,45 @@ async function pdfText(bytes: Uint8Array): Promise<string> {
   return out.normalize('NFKC');
 }
 
-async function bookWith(key: string, chars: string[]) {
-  const book = await ruleBook(key);
-  const id = Object.keys(book.fields).find((k) => /^s\d/.test(k)) || 's1';
-  const html = atRevisionDate(() => buildOmDocumentHtml({ ...book, fields: { ...book.fields, [id]: line(chars) } }));
-  return html;
+const ALL = [...SUPPORTED, ...PENDING];
+const html = new Map<string, Promise<string>>();
+const pdf = new Map<string, Promise<string>>();
+
+/** Each book's print HTML with every symbol typed, built once. */
+function htmlOf(key: string): Promise<string> {
+  if (!html.has(key))
+    html.set(
+      key,
+      ruleBook(key).then((book) => {
+        const id = Object.keys(book.fields).find((k) => /^s\d/.test(k)) || 's1';
+        return atRevisionDate(() => buildOmDocumentHtml({ ...book, fields: { ...book.fields, [id]: line(ALL) } }));
+      })
+    );
+  return html.get(key) as Promise<string>;
+}
+
+/** The same book's text PDF, read back, written once and shared by both PDF checks. */
+function pdfOf(key: string): Promise<string> {
+  if (!pdf.has(key))
+    pdf.set(key, htmlOf(key).then(async (h) => pdfText(await writeOmPdfBytes(h, 'Glyphs', { loadSymbolFont: () => Promise.resolve(FONT) }))));
+  return pdf.get(key) as Promise<string>;
 }
 
 describe('R9 real glyphs in print and in the text PDF', () => {
   for (const key of RULE_KEYS) {
     const name = `${key} (${RULE_CASES[key].builder} / ${RULE_CASES[key].template})`;
     ruleIt('R9-html', key, `${name}: the printed HTML keeps every symbol`, async () => {
-      const html = await bookWith(key, [...SUPPORTED, ...PENDING]);
-      for (const c of [...SUPPORTED, ...PENDING]) expect(html).toContain(`X${c}X`);
+      const h = await htmlOf(key);
+      for (const c of ALL) expect(h).toContain(`X${c}X`);
     });
     ruleIt('R9-pdf', key, `${name}: the text PDF draws ${SUPPORTED.join(' ')}`, async () => {
-      const html = await bookWith(key, SUPPORTED);
-      const t = await pdfText(await writeOmPdfBytes(html, 'Glyphs', { loadSymbolFont: () => Promise.resolve(FONT) }));
+      const t = await pdfOf(key);
       for (const c of SUPPORTED) expect(t).toContain(`X${c}X`.normalize('NFKC'));
     }, 240_000);
-    ruleIt('R9-pdf-pending', key, `${name}: the text PDF draws ${PENDING.join(' ')}`, async () => {
-      const html = await bookWith(key, PENDING);
-      const t = await pdfText(await writeOmPdfBytes(html, 'Glyphs', { loadSymbolFont: () => Promise.resolve(FONT) }));
-      for (const c of PENDING) expect(t).toContain(`X${c}X`.normalize('NFKC'));
+    ruleIt('R9-pdf-pending', key, `${name}: the text PDF draws ${PENDING.join(' ')}`, async ({ verdict }) => {
+      const t = await pdfOf(key);
+      expect(t).toContain(line(SUPPORTED.slice(0, 1)).normalize('NFKC'));
+      verdict(PENDING.filter((c) => !t.includes(`X${c}X`.normalize('NFKC'))), []);
     }, 240_000);
   }
 });

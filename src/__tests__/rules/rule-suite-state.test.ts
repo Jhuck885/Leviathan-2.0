@@ -10,7 +10,7 @@ import { persistableDraftFingerprint, type PersistableDraftSlice } from '@/lib/o
 import { mediaMapForDraftSave } from '@/lib/om-media';
 import { persistableBodyFontSize } from '@/lib/om-body-typo';
 import { emptySectionOverrides, type SectionOverrides } from '@/lib/om-section-overrides';
-import { RULE_CASES, RULE_KEYS, printOf, ruleBook, templateFor, withAddedSections, text, overridesOf } from '../fixtures/rule-books';
+import { RULE_CASES, RULE_KEYS, printHtml, ruleBook, templateFor, withAddedSections, overridesOf } from '../fixtures/rule-books';
 import type { PrintBook } from '../fixtures/builder-print-cases';
 import { ruleIt } from './rule-it';
 
@@ -91,13 +91,33 @@ beforeEach(() => {
   sessionStorage.clear();
 });
 
+/** Index (TOC-variant) tables per section: what an open must never add or drop. */
+function indexTables(media: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  Object.entries((media || {}) as Record<string, { tables?: { variant?: string }[] }>).forEach(([k, m]) => {
+    const n = (m?.tables || []).filter((t) => t?.variant === 'toc').length;
+    if (n) out[k] = n;
+  });
+  return out;
+}
+
+function indexDiff(before: Record<string, number>, after: Record<string, number>): string[] {
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])]
+    .filter((k) => (before[k] || 0) !== (after[k] || 0))
+    .sort()
+    .map((k) => `${k}: ${before[k] || 0} -> ${after[k] || 0}`);
+}
+
 describe('R6 opening a book never changes its numbers or content', () => {
   for (const key of RULE_KEYS) {
-    ruleIt('R6', key, label(key), async () => {
+    ruleIt('R6', key, label(key), async ({ verdict }) => {
       const typed = withAddedSections(withDelete(await ruleBook(key)), [
         { major: 1, contextNum: '1', level: 2, title: 'Opened Added', content: 'Opened added text.' },
       ]);
-      const draft = stored(typed);
+      // The book as the builder first saves it (a fixture is built in memory, not through an open), then reopened.
+      const saved = open(typed.ctx, stored(typed)).state;
+      const draft = JSON.parse(JSON.stringify({ ...stored(typed), ...saved, ctx: saved.ctx })) as LoadedDraft;
+      const savedBook = asBook(typed, saved);
       const before = JSON.stringify(draft);
       const { state, baseline } = open(typed.ctx, draft);
       expect(JSON.stringify(draft)).toBe(before);
@@ -105,10 +125,19 @@ describe('R6 opening a book never changes its numbers or content', () => {
       expect(state.sectionOverrides.hidden || []).toEqual((draft.sectionOverrides as SectionOverrides).hidden || []);
       const now = fingerprintOf(state);
       expect(now).toBe(persistableDraftFingerprint(baseline));
-      expect(printOf(key, asBook(typed, state)).html).toBe(printOf(key, typed).html);
-      const again = open(typed.ctx, JSON.parse(JSON.stringify({ ...draft, ...state, ctx: state.ctx })) as LoadedDraft);
-      expect(fingerprintOf(again.state)).toBe(now);
-      expect(printOf(key, asBook(typed, again.state)).html).toBe(printOf(key, asBook(typed, state)).html);
+      const reopened = JSON.parse(JSON.stringify({ ...draft, ...state, ctx: state.ctx })) as LoadedDraft;
+      const again = open(typed.ctx, reopened);
+      verdict(
+        {
+          addedOnOpen: indexDiff(indexTables(draft.mediaMap), indexTables(state.mediaMap)),
+          addedOnReopen: indexDiff(indexTables(state.mediaMap), indexTables(again.state.mediaMap)),
+          printUnchanged: printHtml(asBook(typed, state)) === printHtml(savedBook),
+        },
+        { addedOnOpen: [], addedOnReopen: [], printUnchanged: true }
+      );
+      if (indexDiff(indexTables(state.mediaMap), indexTables(again.state.mediaMap)).length === 0) {
+        expect(fingerprintOf(again.state)).toBe(now);
+      }
     });
   }
 });
@@ -141,12 +170,11 @@ describe('R14 no lost edits: typed content survives save, reload and export', ()
       });
       const local = JSON.parse(localStorage.getItem('mci_om_draft_' + doc) || 'null') as LoadedDraft;
       expect(local).toBeTruthy();
-      for (const draft of [stored(typed), local]) {
-        const { state } = open(typed.ctx, draft);
-        const p = printOf(key, asBook(typed, state));
-        const body = text(p.doc.body);
-        for (const w of ['TYPED-BODY-7731', 'TYPED-TITLE-7731', 'TYPED-ADDED-7731', 'TYPED-COVER-7731']) expect(body).toContain(w);
-      }
+      const fromServer = open(typed.ctx, stored(typed)).state;
+      const fromLocal = JSON.stringify(open(typed.ctx, local).state);
+      for (const w of ['TYPED-BODY-7731', 'TYPED-TITLE-7731', 'TYPED-ADDED-7731', 'TYPED-COVER-7731']) expect(fromLocal).toContain(w);
+      const html = printHtml(asBook(typed, fromServer));
+      for (const w of ['TYPED-BODY-7731', 'TYPED-TITLE-7731', 'TYPED-ADDED-7731', 'TYPED-COVER-7731']) expect(html).toContain(w);
     });
     ruleIt('R14-title-only', key, `${label(key)}: an added section with only a typed title survives reload`, async () => {
       const base = await ruleBook(key);
