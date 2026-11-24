@@ -103,7 +103,7 @@ export function deleteMajor(book: PrintBook, major = DROP_MAJOR): { book: PrintB
   const hiddenIds = idsForMajor(tplOf(book).fixed, major);
   const so = book.sectionOverrides || ({} as NonNullable<PrintBook['sectionOverrides']>);
   const hidden = [...(so.hidden || []), ...hiddenIds];
-  const ctx = book.ctx as Record<string, unknown> & { sectionOverrides?: Record<string, unknown> };
+  const ctx = book.ctx as unknown as Record<string, unknown> & { sectionOverrides?: Record<string, unknown> };
   return {
     hiddenIds,
     book: {
