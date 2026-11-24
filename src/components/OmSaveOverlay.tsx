@@ -146,7 +146,7 @@ export function OmSaveOverlay({
         </p>
         {error ? (
           <p id={sublineId} className="text-[12px] leading-[17px] text-mci-grey">
-            {SAVE_ERROR_SUBLINE}
+            {view.subline || SAVE_ERROR_SUBLINE}
           </p>
         ) : phase === 'saving' && view.stillSaving ? (
           <p className="text-[12px] leading-[17px] text-mci-grey">{STILL_SAVING_SUBLINE}</p>

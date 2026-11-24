@@ -9,6 +9,7 @@
  * - Error stays until Retry or Close.
  */
 import type { SaveResult } from './om-save-command';
+import { EMPTY_SAVE_MESSAGE } from './book-body-content';
 
 export const SAVE_OVERLAY_SHOW_DELAY_MS = 300;
 export const SAVE_OVERLAY_MIN_SHOWN_MS = 600;
@@ -23,7 +24,8 @@ export const SAVE_ERROR_LABEL = "Couldn't save.";
 export const SAVE_ERROR_SUBLINE = 'Check your connection, then select Retry. Your changes are still here.';
 
 export type SaveOverlayPhase = 'hidden' | 'saving' | 'saved' | 'closing' | 'error';
-export type SaveOverlayView = { phase: SaveOverlayPhase; stillSaving: boolean };
+/** subline: the error card's own words when the general one would be wrong (a refused empty save). */
+export type SaveOverlayView = { phase: SaveOverlayPhase; stillSaving: boolean; subline?: string };
 export const HIDDEN_VIEW: SaveOverlayView = { phase: 'hidden', stillSaving: false };
 
 /** What the overlay does with the save command's result. */
@@ -45,6 +47,11 @@ export function saveOverlayOutcome(r: SaveResult): SaveOverlayOutcome {
     default:
       return 'error';
   }
+}
+
+/** The error card's subline for a save the server or editor refused on purpose; undefined keeps the general one. */
+export function saveOverlaySubline(r: SaveResult): string | undefined {
+  return r.kind === 'failed' && r.reason === 'empty-over-content' ? EMPTY_SAVE_MESSAGE : undefined;
 }
 
 type Timers = {
@@ -111,24 +118,25 @@ export function createSaveOverlayController(opts: {
       return id;
     },
     /** The save started by start() ended. */
-    finish(outcome: SaveOverlayOutcome, id: number = attempt) {
+    finish(outcome: SaveOverlayOutcome, id: number = attempt, subline?: string) {
       if (id !== attempt) return;
       clearTimers();
       if (outcome === 'quiet') {
         emit(HIDDEN_VIEW);
         return;
       }
+      const errorView: SaveOverlayView = subline ? { phase: 'error', stillSaving: false, subline } : { phase: 'error', stillSaving: false };
       const shown = view.phase === 'saving';
       if (!shown) {
         // Under 300 ms: success shows nothing at all; a failure still needs the user.
-        emit(outcome === 'error' ? { phase: 'error', stillSaving: false } : HIDDEN_VIEW);
+        emit(outcome === 'error' ? errorView : HIDDEN_VIEW);
         return;
       }
       const wait = Math.max(0, shownAt + SAVE_OVERLAY_MIN_SHOWN_MS - t.now());
       const settle = () => {
         if (id !== attempt) return;
         if (outcome === 'error') {
-          emit({ phase: 'error', stillSaving: false });
+          emit(errorView);
           return;
         }
         emit({ phase: 'saved', stillSaving: false });
