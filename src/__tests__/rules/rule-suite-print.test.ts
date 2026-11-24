@@ -266,12 +266,14 @@ describe('R8 revision page tables: ALL CAPS, no blank rows, every cell on one li
       const p = await printed(key);
       const all = text(p.doc.querySelector('.om-revision'));
       expect(all).toContain('Revision History');
+      const history = p.doc.querySelector('.om-revision table');
       verdict(
         {
+          headers: [...(history?.querySelectorAll('th') || [])].map(text),
           missing: ['ISSUED FOR REVIEW', 'ISSUED FOR APPROVAL', 'DESCRIPTION OF CHANGE'].filter((w) => !all.includes(w)),
           printsIssueFor: all.includes('ISSUE FOR APPROVAL'),
         },
-        { missing: [], printsIssueFor: false },
+        { headers: ['ISSUE', 'REVISION', 'DATE', 'REVISED SECTIONS', 'DESCRIPTION OF CHANGE'], missing: [], printsIssueFor: false },
       );
     });
   }

@@ -95,11 +95,13 @@ function stripRedundantTocTitles(map: MediaMap): MediaMap {
 function stripWetIndexesFromPs(map: MediaMap): MediaMap {
   const next: MediaMap = { ...map };
   for (const id of PACK_BODY_IDS) {
+    // Only a key that holds a WET index changes; an absent key stays absent (no empty entry on open).
+    if (!next[id]) continue;
     const media = getMedia(next, id);
     const tables = (media.tables || []).filter(
       (t) => !(t.variant === 'toc' && tableLooksLikeWetIndex(t.rows))
     );
-    next[id] = { ...media, tables };
+    if (tables.length !== (media.tables || []).length) next[id] = { ...media, tables };
   }
   return next;
 }
@@ -431,7 +433,7 @@ export function initialOmMedia(
 
   // New books: seed gap-key indexes onto densified owners (WSP s7 → Hardware s8).
   // Existing drafts keep stored keys; print absorbs at render time (zero writes on open).
-  map = remapSeedIndexesOffGaps(map, tpl, {});
+  if (!storedBook) map = remapSeedIndexesOffGaps(map, tpl, {});
 
   return stripRedundantTocTitles(map);
 }

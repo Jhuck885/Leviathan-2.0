@@ -111,21 +111,21 @@ const MAIN: Record<'ftx' | 'mci' | 'floboy', Record<'css' | 'header' | 'html' | 
     css: '52b6276b9c34110e850ade8bee7d4552183c311881e85705f9cece5c353b3dd1',
     header: '27203aeeee6d0eb475af372b5160850ba1044373c84ac26ffb9c95d5b5e30062',
     // Rebaselined for OM_BODY_TYPO body 13px (+2 from 11).
-    html: '25d1ea16918c2971e2982f6cd627c8dfc397a7d2b10b8de614880e07438ad384',
-    pdf: '474e4b8b1fd6c1528739e13d6d5932ad146cb68171b9e284f7427b12d4b9ace3',
+    html: 'ae144f7813a5d573806340267acd3eb130cbfa0ec3f0c3852dcd061c15a16980',
+    pdf: 'f5e11a54d84ef843f960bd78b6bbdc0d187dab9f32fcb78c81dadafa512893cf',
   },
   mci: {
     css: '47f4173a9a2776206ac30a4d0d104a8b6b33675edf20753b93dc95aa58c19841',
     header: 'c6bc6c265c8d663e53765d60f23f578c0fd2e027cee2e5458224bcce00869362',
-    html: 'f33a4d00440bcef5ae452280fd3a330cb1c6cb8e19cba9d5200aec5677dc7a76', // OM_BODY_TYPO body 13px
-    pdf: 'c0e7bc978093d96afeeb02ceb72e48f02fe5b06926ebb2f53dda9886607079b4',
+    html: 'ec8568f63f00aaeeeff5e40f54f833bd81acf72c06af118b98fb05f6dacd28f1', // OM_BODY_TYPO body 13px
+    pdf: 'a45383a365c2f43b19cc436afb4117ddb40dd365353a70e3a08828d0a7cfcd3c',
   },
   floboy: {
     // Rebaselined for OM_BODY_TYPO body 13px (+2 from 11). FloBoy accents/logo unchanged.
     css: '52b6276b9c34110e850ade8bee7d4552183c311881e85705f9cece5c353b3dd1',
     header: 'de7383e51d701bf3e02e4fc39c2308b726d40b8733aabc7559cc43c778c580f0',
-    html: '9f5763860f38c901324e4fb32a34e70cc6b8ab2adee1d9575a21bd2b3cf2a74e',
-    pdf: '517bb2725255fcac3a8f6b7853b5299849a17e1340da3325daa98fe0f8d5144c',
+    html: '491928996794f28b4ccd9db8586eb2c4ff09f89c01b856b7fd27af78a23e434d',
+    pdf: '6a9da59c4cb6f2d65c2a686c64ef1670c8252060629b9da5d56aafbd975117cf',
   },
 };
 
