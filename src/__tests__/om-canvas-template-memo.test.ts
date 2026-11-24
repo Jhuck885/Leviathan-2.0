@@ -12,11 +12,12 @@ vi.mock('@/lib/om-template-select', async (orig) => {
   const m = await orig<typeof import('@/lib/om-template-select')>();
   return {
     ...m,
-    selectOmTemplate: (...a: Parameters<typeof m.selectOmTemplate>) => {
+    // The canvas picks through the shared book builder (the same inputs as the open state and numbering).
+    selectBookTemplate: (...a: Parameters<typeof m.selectBookTemplate>) => {
       // Only the canvas's own pick (helpers it calls may pick a template for their own use).
       const caller = (new Error().stack || '').split('\n')[2] || '';
       if (caller.includes('OmBuilderCanvas')) spy.calls.push(a);
-      return m.selectOmTemplate(...a);
+      return m.selectBookTemplate(...a);
     },
   };
 });
@@ -79,11 +80,14 @@ describe('canvas template', () => {
     ['blankDocument', true],
     ['docType', 'SOP'],
     ['documentNumber', 'MCI-TRT-9999997-OMM-REV1'],
+    ['wspTemplateId', 'wsp-blank'],
   ])('is picked again when %s changes', async (key, value) => {
     await render({ ...baseCtx });
     const first = spy.calls.length;
     await render({ ...baseCtx, [key]: value });
     expect(spy.calls.length).toBe(first + 1);
-    expect(spy.calls.at(-1)![0]).toBe(key === 'projectType' ? value : baseCtx.projectType);
+    const book = spy.calls.at(-1)![0] as Record<string, unknown>;
+    expect(book.projectType).toBe(key === 'projectType' ? value : baseCtx.projectType);
+    expect(book[key]).toBe(value);
   });
 });
