@@ -168,7 +168,7 @@ describe('bare in-cell HTML', () => {
     const box = parse(html).querySelector('.om-safety-alert')!;
     expect(box.classList.contains('om-safety-alert--bare')).toBe(true);
     expect(box.getAttribute('style')).toMatch(/border:\s*none\s*!important/);
-    // Icon beside line 1 (VERT Filter Fans): ~1.2em (one line), top-aligned — not a 26px block spanning 2 lines.
+    // Icon beside line 1: ~1.2em (one line), top-aligned — not a 26px block spanning 2 lines.
     expect(box.getAttribute('style')).toMatch(/align-items:\s*flex-start\s*!important/);
     expect(box.querySelector('.om-safety-icon')!.getAttribute('style')).toMatch(/align-self:\s*flex-start/);
     const img = box.querySelector('.om-safety-icon img')!;
@@ -181,7 +181,7 @@ describe('bare in-cell HTML', () => {
     expect(box.querySelector('.om-safety-icon img')?.getAttribute('alt')).toBe('WARNING');
     expect(box.querySelector('.om-safety-label')!.textContent).toBe('WARNING:');
     expect(box.querySelector('.om-safety-msg')!.textContent).toContain('Remove all power');
-    // Wrap alignment (Designer #158 Must): label + message share ONE text container beside the icon
+    // Wrap alignment: label + message share ONE text container beside the icon
     // so line 2 hangs under WARNING:, not under the body start. Not a 3-col flex of icon|label|msg.
     const label = box.querySelector('.om-safety-label')!;
     const msg = box.querySelector('.om-safety-msg')!;

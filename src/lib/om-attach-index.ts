@@ -35,7 +35,7 @@ export function syncedRowPdfIds(tbl: Pick<SectionTable, 'rows' | 'rowPdfIds'>): 
   return out;
 }
 
-/** Stamp-style label for a new Index row; falls back to the file stem. */
+/** Naming-convention label for a new Index row; falls back to the file stem. */
 export function stampIndexLabel(fileName: string): string {
   const raw = (fileName || '').trim() || 'Attached PDF';
   const stem = raw.replace(/\.pdf$/i, '');

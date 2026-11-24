@@ -45,13 +45,13 @@ function index(rows: string[][], rowPdfIds?: (string | null)[]): SectionTable {
 }
 
 describe('stampIndexLabel', () => {
-  it('parses Stamp Manufacturer-Part-Description.pdf', () => {
+  it('parses Manufacturer-Part-Description.pdf', () => {
     expect(stampIndexLabel('MCI-FLOBOY-Sales-Brochure.pdf')).toBe(
       'MCI – FLOBOY – Sales-Brochure'
     );
   });
 
-  it('falls back to the file stem when not Stamp-shaped', () => {
+  it('falls back to the file stem when not in the naming convention', () => {
     expect(stampIndexLabel('brochure.pdf')).toBe('brochure');
   });
 });

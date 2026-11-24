@@ -99,7 +99,7 @@ describe('the WET master (real ctx shape: PS, ps-go-by, Master, unnumbered)', ()
     expect(count(html, FTX_HEADER)).toBe(0);
   });
 
-  // Brand = logos, colours and rules (VERT 2026-11-12: "ship has the standard color for wet wrong").
+  // Brand = logos, colours and rules.
   // Outline, numbering and content stay the saved PS go-by book's.
   it('differs from the same book under another key only in the brand: logos, colours and rules', () => {
     const other = normalizeContext({ ...wetMasterCtx(), documentNumber: OTHER_UNNUMBERED })!;

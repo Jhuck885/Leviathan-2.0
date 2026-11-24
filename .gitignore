@@ -4,8 +4,12 @@
 .pnp.js
 .yarn/install-state.gz
 
-# testing
+# testing and test output
 /coverage
+/test-results/
+/playwright-report/
+/blob-report/
+.pw
 
 # next.js
 /.next/
@@ -17,15 +21,20 @@
 # misc
 .DS_Store
 *.pem
+*.log
+*.tmp
+*.bak
+*.orig
 
 # debug
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-# env files
+# env files (keep .env.example)
 .env
-.env*.local
+.env.*
+!.env.example
 
 # vercel
 .vercel
@@ -37,8 +46,10 @@ next-env.d.ts
 # prisma
 prisma/*.db
 prisma/*.db-journal
-.pw
 
-# local evidence packs (keep outside PR tree)
+# local screenshots, evidence and scratch output (keep out of the repo)
 /evidence/
+/shots/
+/artifacts/
+/tmp/
 .bin/

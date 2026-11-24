@@ -1,5 +1,5 @@
 /**
- * Designer placement: a section with attachments ends its page; attachment pages
+ * Placement: a section with attachments ends its page; attachment pages
  * follow; the next section starts on a fresh page. Implemented as print-HTML
  * breaks only when the book has attachments (per-section when pdfs[] is non-empty).
  */

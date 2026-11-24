@@ -1,6 +1,0 @@
-ps-go-by freeze field diff (main → HEAD)
-UNCHANGED (body identity): printType, header, footRule, majors
-CHANGED (cover spacing / page breaks / cover number / CSS): html, css, printDom, layoutDom, layoutCss, textPdf
-majors identical: True
-header identical: True
-printType identical: True

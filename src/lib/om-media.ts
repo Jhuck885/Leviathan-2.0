@@ -952,7 +952,7 @@ export function pdfIsAvailable(p: SectionPdfAttachment): boolean {
 }
 
 
-/** Soft Stamp convention: Manufacturer-PartNumber-Description.pdf (≥3 hyphen segments). */
+/** Soft file-naming convention: Manufacturer-PartNumber-Description.pdf (≥3 hyphen segments). */
 export function stampPdfNameLooksOk(fileName: string): boolean {
   const n = (fileName || '').trim();
   if (!/\.pdf$/i.test(n)) return false;

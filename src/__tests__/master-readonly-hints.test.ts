@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-describe('read-only Master UI (Designer follow-up)', () => {
+describe('read-only Master UI', () => {
   it('OmCoverPanel hides edit-only hints when readOnly', async () => {
     const { OmCoverPanel } = await import('@/components/OmCoverPanel');
     const html = renderToStaticMarkup(

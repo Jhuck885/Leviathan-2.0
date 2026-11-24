@@ -296,7 +296,7 @@ export function pageHeaderHtml(
 }
 
 /**
- * Cover page HTML — Designer's spec rev1.1 fixed tokens.
+ * Cover page HTML: fixed tokens from the design spec.
  * Ignores stored gapBefore* (GapSteppers deleted; JSON left). numberLineAbove/Below not printed.
  * Document number is always the last block; no revision table or footer on the cover.
  */

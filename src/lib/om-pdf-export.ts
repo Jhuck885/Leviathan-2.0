@@ -817,7 +817,7 @@ export async function exportOmPdf(
   // Non-blocking: references to hidden or deleted sections are counted, export goes on.
   const xrefNote = missingXrefNotice(countMissingXrefs(htmlBody));
   const xrefLead = xrefNote ? xrefNote + '\n\n' : '';
-  // Designer Should: drop Save as PDF / Microsoft Print to PDF lines on the attach path.
+  // Drop Save as PDF / Microsoft Print to PDF lines on the attach path.
   const hint = useAttachPublish
     ? xrefNote
       ? `<div class="om-acrobat-hint"><strong class="om-xref-notice">Cross-references:</strong> ${xrefNote}</div>`

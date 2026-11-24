@@ -80,7 +80,7 @@ describe('ordered text box on the canvas', () => {
 
   it('puts the move buttons above the box, not in a column beside it', async () => {
     // Mirror TextBoxEditor: MoveButtons arrive as `leading` and sit in the toolbar
-    // row above the box body (Designer Must 2 — inline with Border/Remove), not in a
+    // row above the box body, not in a
     // flex column beside the box. The mock must accept leading or the buttons vanish.
     await act(async () =>
       root.render(

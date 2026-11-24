@@ -6,7 +6,7 @@ const noIds = (m: unknown) => JSON.stringify(m).replace(/"tbl_[^"]+"/g, '"id"');
 const tocCount = (m: Record<string, { tables?: { variant?: string }[] }>) =>
   Object.values(m).reduce((n, s) => n + (s.tables || []).filter((t) => t.variant === 'toc').length, 0);
 
-describe('new books start with no stock Attachment Index (VERT 2026-11-04)', () => {
+describe('new books start with no stock Attachment Index', () => {
   for (const [type, wet] of [['FB', null], ['TRT', null], ['HSG', null], ['CP', null]] as const) {
     it(`${type}: existing books keep stock Index; new-book marker gives none`, () => {
       const existing = initialOmMedia(type, {}, false, null, wet, 'OMM', '9999997');

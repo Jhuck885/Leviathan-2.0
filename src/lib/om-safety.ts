@@ -56,7 +56,7 @@ export const SAFETY_LABEL_COL_PX = 96;
 
 /**
  * Bare (in-cell) alert icon height as a multiple of the alert's font-size.
- * ~one text line (VERT Filter Fans): sits beside line 1 only, not spanning a 2-line body.
+ * ~one text line: sits beside line 1 only, not spanning a 2-line body.
  * Section alerts keep SAFETY_ICON_SIZE_PX.
  */
 export const BARE_ALERT_ICON_EM = 1.2;
@@ -64,7 +64,7 @@ export const BARE_ALERT_ICON_EM = 1.2;
 export type AlertBoxOptions = {
   /**
    * In-cell alerts only: no box or column borders, no page-break-inside:avoid.
-   * Hanging icon + bold signal word + body (VERT reference). Section alerts omit this.
+   * Hanging icon + bold signal word + body. Section alerts omit this.
    */
   bare?: boolean;
 };
@@ -73,9 +73,9 @@ function alertBoxHtml(icon: string, label: string, bodyHtml: string, opts?: Aler
   if (opts?.bare) {
     // Inline !important so print CSS (.om-safety-alert { border… !important }) does not re-box,
     // and so OM_GRID_STYLE / OM_PRINT_TABLE_BORDER_CSS stay byte-identical for freeze.
-    // Hanging layout (VERT ref): icon column | ONE text block with signal word + body inline so
+    // Hanging layout: icon column | ONE text block with signal word + body inline so
     // wrapped lines align under WARNING: (not under the body start). Same class hooks for text-PDF.
-    // Icon beside line 1 (VERT Filter Fans): ~1.2em tall (one line), flex-start so it does not
+    // Icon beside line 1: ~1.2em tall (one line), flex-start so it does not
     // span / look centered on a multi-line body; align-self pins the icon column the same.
     const em = BARE_ALERT_ICON_EM;
     const bareIcon = icon
