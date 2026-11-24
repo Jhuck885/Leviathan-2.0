@@ -1263,7 +1263,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         const master = (serverDraft as { role?: string } | null)?.role === 'master' || bookRole(parsed.documentNumber, parsed) === 'master';
         const pendingHere =
           !!serverDraft && !!localDraft && !!draft && !blankPendingRef.current && !master &&
-          localCopyWins(serverDraft, localDraft, shift) &&
+          localWins &&
           openedFingerprint(parsed, draft as LoadedDraft) !== openedFingerprint(parsed, serverDraft as LoadedDraft);
         if (pendingHere) serverVersionRef.current = { doc: parsed.documentNumber, version: storedVersion || openedVersion };
         else if (openedVersion) keepServerVersion(parsed.documentNumber, openedVersion);
