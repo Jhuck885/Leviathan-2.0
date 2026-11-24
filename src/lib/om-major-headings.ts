@@ -140,8 +140,18 @@ export function majorEmitStepsFromState(input: MajorHeadingInput): MajorEmitStep
     .map((k) => parseInt(k, 10))
     .filter((n) => Number.isFinite(n) && n > 0 && !visibleSet.has(n))
     .forEach((bucket) => {
-      if (steps.some((s) => s.kind === 'custom' && s.bucket === bucket)) return;
       const list = customSections[bucket] || [];
+      if (steps.some((s) => s.kind === 'custom' && s.bucket === bucket)) {
+        // Sections numbered before the bucket's first added L1 (its template major hidden) have no
+        // L1 step of their own: give their shown major the same untitled step a bucket with no L1
+        // gets, so they print and paint under the numbers the TOC lists.
+        customsForCustomOnlyStep(list.filter((s) => !isSoloPage(s))).forEach((s) => {
+          const shown = majorOfSectionNum(s.sectionNum, bucket);
+          if (steps.some((x) => x.kind === 'custom' && x.bucket === bucket && x.shown === shown)) return;
+          steps.push({ sort: shown, tie: bucket * 2 + 1, kind: 'custom', bucket, shown });
+        });
+        return;
+      }
       if (!list.some((s) => !isSoloPage(s))) return;
       const shown =
         majorOfSectionNum(
