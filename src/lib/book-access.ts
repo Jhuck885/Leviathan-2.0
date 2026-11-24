@@ -71,6 +71,32 @@ export const MASTER_STALE_MESSAGE =
   'The Master changed since you opened it. Reload the page, then make your edits again.';
 export const MASTER_STALE_CODE = 'MASTER_STALE';
 
+export const BOOK_STALE_MESSAGE =
+  'A newer version of this book was saved somewhere else (another tab or computer) after this page loaded it, so these changes were not saved over it.';
+export const BOOK_STALE_CODE = 'BOOK_STALE';
+
+/** A save based on an older stored copy than the one the server holds now (another tab or computer saved since). */
+export class BookStaleError extends Error {
+  readonly code = BOOK_STALE_CODE;
+  constructor() {
+    super(BOOK_STALE_MESSAGE);
+    this.name = 'BookStaleError';
+  }
+}
+
+export const BOOK_DELETED_MESSAGE =
+  'This book was deleted after this page opened it, so these changes did not bring it back.';
+export const BOOK_DELETED_CODE = 'BOOK_DELETED';
+
+/** A save based on a stored copy that is gone now (the book was deleted since): never recreated. */
+export class BookDeletedError extends Error {
+  readonly code = BOOK_DELETED_CODE;
+  constructor() {
+    super(BOOK_DELETED_MESSAGE);
+    this.name = 'BookDeletedError';
+  }
+}
+
 /** Owner Save Draft on a Master whose row changed since the tab loaded. */
 export class MasterStaleError extends Error {
   readonly code = MASTER_STALE_CODE;

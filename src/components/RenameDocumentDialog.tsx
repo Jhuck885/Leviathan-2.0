@@ -23,7 +23,13 @@ import {
   toOpenBookSave,
   type OpenBookSave,
 } from '@/lib/om-open-book-save';
-import { hasOwedServerSave, OWED_SAVE_OPEN_HERE_MESSAGE, OWED_SAVE_WAITING_MESSAGE } from '@/lib/om-save-command';
+import {
+  announceServerVersion,
+  beginVersionWrite,
+  hasOwedServerSave,
+  OWED_SAVE_OPEN_HERE_MESSAGE,
+  OWED_SAVE_WAITING_MESSAGE,
+} from '@/lib/om-save-command';
 import { checkNumberTarget, DOCUMENT_NUMBER_EXAMPLE, manualDivision } from '@/lib/om-number-target';
 import { looksLikeMciNumber } from '@/lib/register-near-match';
 import { findCloseRegisterNumber } from '@/lib/register-api';
@@ -222,6 +228,8 @@ export async function saveSameNumberParameters(
       error: result.kind === 'held' ? OPEN_BOOK_SAVE_HELD_MESSAGE : 'Save the draft first, then change these fields.',
     };
   }
+  // Saves asked for meanwhile wait for this write, then go on the version it leaves.
+  const endWrite = beginVersionWrite();
   try {
     const res = await fetch('/api/drafts/rename', {
       method: 'POST',
@@ -230,6 +238,14 @@ export async function saveSameNumberParameters(
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return { ok: false, error: data.error || 'Could not save these fields.' };
+    // The rename wrote the row again: the page's next save is based on this version, not the one before.
+    if (data.serverVersion) {
+      announceServerVersion({
+        documentNumber: from,
+        version: String(data.serverVersion),
+        updatedAt: String(data.updatedAt || data.savedAt || ''),
+      });
+    }
     const ctx = {
       ...((data.ctx as Record<string, unknown>) || {}),
       projectNumber: patch.projectNumber,
@@ -242,6 +258,8 @@ export async function saveSameNumberParameters(
     return { ok: true, ctx };
   } catch {
     return { ok: false, error: 'Could not reach the server.' };
+  } finally {
+    endWrite();
   }
 }
 
