@@ -8,12 +8,6 @@ export const KNOWN_FAILURES: Record<string, Record<string, KnownFailure>> = {
   // Every builder: an uploaded cover logo is not used by the page headers (they keep the brand logo).
   'R1-chosen': { '*': { reason: 'page headers print the brand logo, not the logo chosen for the book', fix: 'the one-logo PR (branch lev2-one-logo)' } },
   // PS books whose outline has no 1.7 row print a "1.7 Warranty and Limitations" heading the TOC and nav never list.
-  R4: Object.fromEntries(
-    ['ps-blank', 'ps-mnt', 'custom-added-sections'].map((k) => [
-      k,
-      { reason: 'the body prints a 1.7 Warranty and Limitations heading the TOC does not list', fix: 'FAILURES.md F2' },
-    ])
-  ),
   // Delete on 1.0 keeps its added sections; they stay numbered 1.x under an unlisted "Section 1".
   R5: Object.fromEntries(
     ['trt-ro-preset', 'wet-master-ro-preset'].map((k) => [

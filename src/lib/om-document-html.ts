@@ -1011,7 +1011,9 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       const warrantyKids = ['s1_7_1', 's1_7_2'];
       const warrantyParentHidden =
         isHidden(parentSlotId('1.7'), overrides) || isHidden('s1_7', overrides);
+      const warrantyInOutline = tpl.fixed.some(([id]) => warrantyKids.includes(id));
       if (
+        warrantyInOutline &&
         !warrantyParentHidden &&
         warrantyKids.some(
           (k) => !isHidden(k, overrides) && (getVal(k) || sectionHasMedia(mediaMap, k))

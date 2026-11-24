@@ -1,3 +1,6 @@
+// Re-baselined for the stray PS 1.7 heading: only ps-blank and ps-mnt changed. Their outline has no
+// 1.7, so the body no longer prints a lone "Section 1.7 Warranty and Limitations" heading the TOC never
+// listed; html/printDom/layoutDom/textPdf change for that heading only. Every other case is as before.
 // Re-baselined for WET brand colours (lev2-wet-brand-colours): only wet-master-stock,
 // wet-master-ro-preset and unnumbered-wet-outline changed. Their brand now follows brandProjectType
 // (WET), so html/header/css/printDom/layoutDom/layoutCss/footRule/textPdf change for colours, rules and
@@ -170,17 +173,17 @@ export const FROZEN: Record<string, Frozen> = {
     printType: "PS",
     mntPrune: false,
     majors: ["Section 1.0 Introduction"],
-    html: "c4e3e4ab332d9b7aa33f655c1d4ccb1c95fc763175981441592cd6407d3e2016",
+    html: "f772a3e6b1c8c1b8da9e3944adcc603af17105a144f51dad713a1d15ea2b04b2",
     header: "27203aeeee6d0eb475af372b5160850ba1044373c84ac26ffb9c95d5b5e30062",
     css: "d289432e4791c4ad79e7b9fedfde979971049729aa735fbaabdf9060bb834fda",
-    printDom: "ba48e5fefa63f2c9614f3fa5aa59e1312b7ff86d47e0982c5279cbf79002653f",
+    printDom: "a88dbf6121f3442f244ff1aded87fa30def04da1cfb697e7dc48aa79a229a5ff",
     printAlerts: [],
     packErrors: [],
-    layoutDom: "ba8b975d0fd03c6da497f756b3b54a3ee406c3f04564c609fb9cd388f18cfeee",
+    layoutDom: "435dc866e3a08c80800f5b0202bca256f8a4ec1f27e50ec5594951d120c34c68",
     layoutCss: "cb4f4b14d71db60cdefc1b0bc44967adbd055e420636e5104276ac329bbc9557",
     footRule: "",
     layoutPages: 0,
-    textPdf: "396901d6cfb7c9f111c2dbdcf6f0ddbf842fdc359cb0185f3e8c1194caf37477",
+    textPdf: "22662b68caa5227a9b142b0fd4023c7d371b44242d5423026785206f3a4c3a69",
   },
   "ps-go-by": {
     printType: "PS",
@@ -250,17 +253,17 @@ export const FROZEN: Record<string, Frozen> = {
     printType: "PS",
     mntPrune: false,
     majors: ["Section 1.0 Introduction", "Section 2.0 Prerequisites", "Section 3.0 Media Unloading", "Section 4.0 MEDIA LOADING", "Section 5.0 CLOSE, SOAK & CLASSIFY"],
-    html: "d5e14100939c7adee63b9d8521e671c847865a156e727dde83851eb7e8db43b3",
+    html: "c891ff28f252c700a9d17d4d7b5ade5e17e1326329cd9e09532e646313d06e9b",
     header: "cf278a1287a268c7d328146c1e9204d004380d7c781f7a13e3c4e692cbc1bdeb",
     css: "d289432e4791c4ad79e7b9fedfde979971049729aa735fbaabdf9060bb834fda",
-    printDom: "4fbc8b593e7955af4d0ebba7bd34913c6b238b9dc7dc2d0a3311cb3f351f5d88",
+    printDom: "457ce62c7f64cf936efcb5434aeb19933ce2982c5363fc722f831f83d7a602a4",
     printAlerts: [],
     packErrors: [],
-    layoutDom: "97beece09ebc58940690fad9b727bcddfce3537785cc213f1fa69f6e0d18bf71",
+    layoutDom: "1a5517415665918a59416fdd6eea993c324821f7396180fe3f46533bf70919fe",
     layoutCss: "cb4f4b14d71db60cdefc1b0bc44967adbd055e420636e5104276ac329bbc9557",
     footRule: "",
     layoutPages: 0,
-    textPdf: "efa728e5ffbdea005487dbdbf1207a0aa45bc6324851d252bde0500f3cadd333",
+    textPdf: "99a2eb61a55492c0f3ad7d57664d0f3791f1c68235b4eb5b17bcf8aaabad3273",
   },
   "ps-wtp": {
     printType: "PS",
