@@ -9,7 +9,7 @@ import { pageHeaderHtml } from '@/lib/om-front-matter';
 import { buildPrintCss } from '@/lib/om-pdf-export';
 import { writeOmPdfBytes } from '@/lib/om-pdf-write';
 
-/** Builders / book types VERT named, plus the other live builders so a per-type branch cannot hide. */
+/** Builders / book types named, plus the other live builders so a per-type branch cannot hide. */
 const TYPES: { name: string; projectType: string; documentNumber: string; wetTemplateId?: string }[] = [
   { name: 'PS', projectType: 'PS', documentNumber: 'MCI-PS-9999997-OMM-REV0' },
   { name: 'FB', projectType: 'FB', documentNumber: 'MCI-FB-9999997-OMM-REV0' },

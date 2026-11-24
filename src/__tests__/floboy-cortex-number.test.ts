@@ -13,7 +13,7 @@ import { isDocumentNumber } from '@/lib/om-number-target';
 import { FLOBOY_PACKAGED_DOCS } from '@/domain/config/floboy-stations';
 import { registerRowForNumber } from '@/lib/register-new-book';
 
-describe('FloBoy Cortex cover + FTX colour routing (designer rev2.2)', () => {
+describe('FloBoy Cortex cover + FTX colour routing', () => {
   it('cover number equals header number (full FLOBOY-CORTEX-OMM-REV0.1, never doubled)', () => {
     const stored = 'FLOBOY-CORTEX-OMM-REV0.1';
     expect(printedDocNumber(stored)).toBe(stored);
@@ -37,7 +37,7 @@ describe('FloBoy Cortex cover + FTX colour routing (designer rev2.2)', () => {
   });
 });
 
-describe('FloBoy Cortex packaged number (VERT 2026-10-28 17:14 CT)', () => {
+describe('FloBoy Cortex packaged number', () => {
   const cortex = FLOBOY_PACKAGED_DOCS.find((d) => d.id === 'cortex')!;
 
   it('builds/parses/revises FLOBOY-CORTEX-OMM-REV…', () => {

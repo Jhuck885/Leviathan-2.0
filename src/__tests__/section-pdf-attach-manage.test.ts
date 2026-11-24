@@ -139,7 +139,7 @@ describe('SectionPdfAttach card manage', () => {
   });
 
   it('hides Remove for a non-owner but keeps Rename and Replace', async () => {
-    const { host } = await renderManage('ship-e2e-local@motorcontrols.com', [
+    const { host } = await renderManage('e2e-local@motorcontrols.com', [
       att('a', 'Acme-PN-Desc.pdf'),
     ]);
     expect(host.querySelector('[data-pdf-remove]')).toBeNull();
@@ -147,8 +147,8 @@ describe('SectionPdfAttach card manage', () => {
     expect(host.querySelector('[data-pdf-replace]')).toBeTruthy();
   });
 
-  it('shows a soft Stamp warn when the name does not match', async () => {
-    const { host } = await renderManage('ship-e2e-local@motorcontrols.com', [
+  it('shows a soft naming warning when the name does not match', async () => {
+    const { host } = await renderManage('e2e-local@motorcontrols.com', [
       att('a', 'not-stamp.pdf'),
       att('b', 'Acme-PN-Good.pdf'),
     ]);

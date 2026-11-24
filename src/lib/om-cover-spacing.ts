@@ -3,7 +3,7 @@
  *
  * ONE shared set for print HTML (om-front-matter) and print CSS / text PDF
  * (om-pdf-export + om-pdf-write via data-pdf-gap). No per-division values.
- * Gap steppers deleted (VERT 2026-10-29: fixed spacing, no gap controls).
+ * Gap steppers deleted.
  * Stored gapBefore* JSON fields are left untouched but ignored on print.
  *
  * Units are print points (pt). New numbers go here as one-line changes.

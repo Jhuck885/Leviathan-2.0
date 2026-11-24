@@ -192,7 +192,7 @@ describe('the cell editor draws bold and underline as they print, and reads them
   });
 });
 
-describe('a step cell: Bold / Underline on the highlighted words only (VERT, Nov 17)', () => {
+describe('a step cell: Bold / Underline on the highlighted words only', () => {
   it('Ctrl+B bolds the highlighted words, not the whole cell; Ctrl+B again toggles them off', async () => {
     const { host, cell } = await mount();
     const field = findTableField(host, STEP);

@@ -1,5 +1,5 @@
 /**
- * Bare in-cell alert: icon ~one line tall beside line 1 (VERT Filter Fans), not a
+ * Bare in-cell alert: icon ~one line tall beside line 1, not a
  * ~2-line-tall block that looks centered on a multi-line body. Shared bare path only.
  *
  * Chrome CDP measures:

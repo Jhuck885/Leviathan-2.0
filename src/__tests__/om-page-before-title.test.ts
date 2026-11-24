@@ -549,7 +549,7 @@ describe('builder: title toolbar', () => {
   });
 });
 
-describe('SuperGrok r1 review', () => {
+describe('review follow-ups', () => {
   it('M2: a title on two lines is drawn on two lines in the text PDF, the body after it moves down one line', async () => {
     const one = html(CTX.trt, [page({ titleRich: 'IMPORTANT NOTICE', title: 'IMPORTANT NOTICE' })]);
     const two = html(CTX.trt, [page({ titleRich: 'IMPORTANT NOTICE\nREAD BEFORE INSTALLING', title: 'IMPORTANT NOTICEREAD BEFORE INSTALLING' })]);

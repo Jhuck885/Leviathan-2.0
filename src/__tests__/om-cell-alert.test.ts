@@ -168,7 +168,7 @@ describe('bare in-cell HTML', () => {
     const box = parse(html).querySelector('.om-safety-alert')!;
     expect(box.classList.contains('om-safety-alert--bare')).toBe(true);
     expect(box.getAttribute('style')).toMatch(/border:\s*none\s*!important/);
-    // Icon beside line 1 (VERT Filter Fans): ~1.2em (one line), top-aligned — not a 26px block spanning 2 lines.
+    // Icon beside line 1: ~1.2em (one line), top-aligned — not a 26px block spanning 2 lines.
     expect(box.getAttribute('style')).toMatch(/align-items:\s*flex-start\s*!important/);
     expect(box.querySelector('.om-safety-icon')!.getAttribute('style')).toMatch(/align-self:\s*flex-start/);
     const img = box.querySelector('.om-safety-icon img')!;

@@ -12,7 +12,7 @@
 export const OM_BODY_TYPO = {
   /**
    * Default body size (px). Print/preview were 11; default is +2 = 13 so print
-   * and PDF match the builder screen (VERT, Nov 2). Body text size control
+   * and PDF match the builder screen. Body text size control
    * changes builder and print together.
    */
   bodyPx: 13,

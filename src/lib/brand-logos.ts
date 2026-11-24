@@ -52,7 +52,7 @@ export const WET_LOGO_PATH = '/branding/WET_Primary_Logo_2026.png';
 /** WET running header: the 2026 mark without the "A brand of Motor Controls Inc." line, which is unreadable at 34px. */
 export const WET_HEADER_LOGO_PATH = '/branding/WET_Primary_Logo_2026_header.png';
 
-/** Official FloBoy Cortex primary mark (VERT 2026-10-28). Own dark green; not recolored. */
+/** Official FloBoy Cortex primary mark. Own dark green; not recolored. */
 export const FLOBOY_LOGO_PATH = '/branding/MCI_FLOBOY_Primary_Logo.png';
 
 export function brandingFromProjectType(projectType: string): BrandingKey {

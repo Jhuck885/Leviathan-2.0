@@ -64,7 +64,7 @@ describe('cover numberLine print path dropped', () => {
     ]);
   });
 
-  it('shared COVER_SPACING drives banner/title/number sizes (Designer one-line change)', () => {
+  it('shared COVER_SPACING drives banner/title/number sizes', () => {
     const html = renderCoverPageHtml(CTX, { ...emptyCover(), projectTitle: 'T', systemSpecs: 'S' });
     expect(html).toContain(`font-size:${COVER_SPACING.bannerPt}pt`);
     expect(html).toContain(`font-size:${COVER_SPACING.titlePt}pt`);
