@@ -1163,6 +1163,13 @@ export function templateLegendCoverage(opts: LegendCoverageInput): Set<string> {
   return legendPlacement(opts).covered;
 }
 
+/** The keys of the sections print would print for this state (print's own record, from one print walk; the HTML is unused). */
+export function printedSectionIds(opts: LegendCoverageInput): Set<string> {
+  const printedIds = new Set<string>();
+  buildOmDocumentHtml({ ...opts, cover: emptyCover(), revisionRows: [], printedIds });
+  return printedIds;
+}
+
 /**
  * Both sets from one print walk: `covered` as templateLegendCoverage, and `dropped`, the sections
  * whose media never prints, so a flag there never prints. The walk records the sections that do

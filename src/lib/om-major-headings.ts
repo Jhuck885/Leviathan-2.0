@@ -242,15 +242,19 @@ export function majorTocHeadingsFromState(input: MajorHeadingInput): { num: stri
  * an added level-1 section that comes first (the TOC lists it, `listed`), or the "Section n" placeholder
  * (the TOC does not list it). When they print under more than one heading (two added level-1 sections,
  * or a level-1 section after other added sections), `heading` is null: no single heading is accurate.
+ * `dropped` counts the kept sections print would not print after the Delete: pass `printedAfter`, print's own
+ * record of what prints in the state after the Delete (printedSectionIds).
  */
 export function majorDeleteKeeps(
   input: MajorHeadingInput,
   major: number,
-  hideIds: string[]
-): { count: number; heading: string | null; listed: boolean } {
+  hideIds: string[],
+  printedAfter?: Set<string>
+): { count: number; heading: string | null; listed: boolean; dropped: number } {
   const kept = (input.customSections[major] || []).filter((c) => !c.box);
   const count = kept.length;
-  if (!count) return { count, heading: null, listed: false };
+  const dropped = printedAfter ? kept.filter((c) => !printedAfter.has(c.id)).length : 0;
+  if (!count) return { count, heading: null, listed: false, dropped };
   const after: MajorHeadingInput = {
     ...input,
     sectionOverrides: { ...input.sectionOverrides, hidden: [...(input.sectionOverrides?.hidden || []), ...hideIds] },
@@ -262,6 +266,6 @@ export function majorDeleteKeeps(
   const l1First =
     l1s.length === 0 ||
     (l1s.length === 1 && bucket.every((c) => c.id === l1s[0].id || compareSectionNums(String(c.sectionNum), String(l1s[0].sectionNum)) > 0));
-  if (heads.length !== 1 || !allHere || !l1First) return { count, heading: null, listed: false };
-  return { count, heading: heads[0].title, listed: l1s.length === 1 };
+  if (heads.length !== 1 || !allHere || !l1First) return { count, heading: null, listed: false, dropped };
+  return { count, heading: heads[0].title, listed: l1s.length === 1, dropped };
 }

@@ -46,7 +46,7 @@ import {
   defaultRevisionRows,
 } from '@/lib/om-front-matter';
 import { majorBodyFieldId, type SectionLevel } from '@/lib/om-template';
-import { legendCoverageInput, legendPlacement } from '@/lib/om-document-html';
+import { legendCoverageInput, legendPlacement, printedSectionIds } from '@/lib/om-document-html';
 import { selectOmTemplate } from '@/lib/om-template-select';
 import { WET_DEEP_BLUE } from '@/lib/brand-logos';
 import { brandProjectType } from '@/lib/om-brand-resolve';
@@ -993,7 +993,12 @@ export function OmBuilderCanvas(props: {
                     const ids = idsForMajor(tpl.fixed, major);
                     const subs = majorSubsectionCount(tpl.fixed, major, sectionOverrides);
                     // Its added sections stay (Delete hides template sections only): the confirm says so.
-                    const kept = majorDeleteKeeps({ tpl, customSections, sectionOverrides }, major, ids);
+                    const afterDelete = { ...sectionOverrides, hidden: [...(sectionOverrides.hidden || []), ...ids] };
+                    // Print's own record of what still prints after the Delete (only walked when there are added sections).
+                    const printedAfter = (customSections[major] || []).some((c) => !c.box)
+                      ? printedSectionIds(legendCoverageInput({ ctx, fields, fixed: tpl.fixed, customSections, mediaMap: viewMediaMap, sectionOverrides: afterDelete }))
+                      : undefined;
+                    const kept = majorDeleteKeeps({ tpl, customSections, sectionOverrides }, major, ids, printedAfter);
                     if (confirmRemoveTemplateSection(displaySectionNum((displayNumbers[majorId] || '').trim() || String(major)), majorTitle, subs, kept)) hideIds(ids);
                   }}
                   trailing={<span aria-hidden className={`text-sm opacity-70 ${openMajors[major] ? 'rotate-180' : ''}`}>▾</span>}

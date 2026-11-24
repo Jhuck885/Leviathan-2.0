@@ -157,8 +157,8 @@ export function confirmRemoveTemplateSection(
   subsections?: number,
   /** A major's added (custom, non-box) sections, which stay in the book; the one heading print then shows over
    * them (null when they print under more than one); whether the Table of Contents lists that heading (an added
-   * level-1 section) or not (the placeholder). */
-  kept?: { count: number; heading: string | null; listed: boolean }
+   * level-1 section) or not (the placeholder); how many of them print would not print after the Delete. */
+  kept?: { count: number; heading: string | null; listed: boolean; dropped?: number }
 ): boolean {
   const tail = 'It will drop from the body and the Table of Contents. You can restore it later from the section list.';
   // A major names how many sections go with it.
@@ -172,6 +172,10 @@ export function confirmRemoveTemplateSection(
   const stay = kept && kept.count > 0 ? (one ? 'Your 1 added section stays' : `Your ${kept.count} added sections stay`) : '';
   const keep = !kept || kept.count <= 0
     ? ''
+    : (kept.dropped || 0) > 0
+      ? `\n\n${one ? 'Your 1 added section stays' : `Your ${kept.count} added sections stay`} on the page and in the Table of Contents, but ${
+          !one && kept.dropped === kept.count ? 'they' : `${kept.dropped} of them`
+        } won't print until you restore this section.`
     : kept.heading === null
       ? `\n\n${stay} in the book under their own headings.`
       : kept.listed
