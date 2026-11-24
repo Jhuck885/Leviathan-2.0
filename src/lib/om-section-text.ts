@@ -310,7 +310,7 @@ export function applySearchHighlight(hit: SectionSearchHit): void {
   if (hit.where === 'title' && bar) bar.classList.add('om-search-hit');
 
   if (hit.where === 'title' && needle) {
-    const heading = bar?.querySelector('h2') || root.querySelector('[data-om-section-row] h2') || root.querySelector('label');
+    const heading = bar?.querySelector('h2') || root.querySelector<HTMLElement>('[data-om-section-row] h2') || root.querySelector('label');
     const range = (heading && findNeedle(heading, needle, hit.matchStart)) || findNeedle(root, needle, hit.matchStart);
     if (range) {
       paintRange(range);
