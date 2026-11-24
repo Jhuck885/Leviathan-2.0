@@ -6,6 +6,7 @@
  * not load is refused, so the stored text stays. The cover and revision rows are not body: a page
  * that failed to load still sends its default cover.
  */
+import { sectionTextBoxes, type SectionTextBox } from './om-media';
 
 export const EMPTY_SAVE_CODE = 'EMPTY_OVER_CONTENT';
 export const EMPTY_SAVE_MESSAGE =
@@ -21,15 +22,14 @@ function listLength(v: unknown): number {
   return Array.isArray(v) ? v.length : 0;
 }
 
-function hasText(box: unknown): boolean {
-  if (!isRecord(box) || typeof box.content !== 'string') return false;
-  return !!box.content.replace(/<[^>]*>/g, '').replace(/&nbsp;|\u00a0/g, ' ').trim();
+/** Text with tags and non-breaking spaces removed: '<p></p>' or '&nbsp;' is no text. */
+function plainText(v: unknown): string {
+  return typeof v === 'string' ? v.replace(/<[^>]*>/g, '').replace(/&nbsp;|\u00a0/g, ' ').trim() : '';
 }
 
 /** Text boxes with text: the textBoxes list, or the legacy single textBox when the list is empty. */
 function textBoxCount(m: Record<string, unknown>): number {
-  const list = Array.isArray(m.textBoxes) && m.textBoxes.length ? m.textBoxes : m.textBox ? [m.textBox] : [];
-  return list.filter(hasText).length;
+  return sectionTextBoxes(m as { textBoxes?: SectionTextBox[]; textBox?: SectionTextBox }).filter((box) => plainText(box.content)).length;
 }
 
 /** How many body items the book holds: filled fields, added sections, media items and text boxes with text. */
@@ -37,7 +37,7 @@ export function bodyContentCount(book: BodyLike): number {
   if (!isRecord(book)) return 0;
   let n = 0;
   if (isRecord(book.fields)) {
-    for (const v of Object.values(book.fields)) if (typeof v === 'string' && v.trim()) n += 1;
+    for (const v of Object.values(book.fields)) if (plainText(v)) n += 1;
   }
   if (isRecord(book.customSections)) {
     for (const list of Object.values(book.customSections)) n += listLength(list);

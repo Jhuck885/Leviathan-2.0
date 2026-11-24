@@ -90,4 +90,12 @@ describe('fillContextFromStored', () => {
     expect(fillContextFromStored(full, stored)).toBe(full);
     expect(fillContextFromStored(full, null)).toBe(full);
   });
+  it('never fills Master link keys or the publish date (masterOf, masterDivision, publishedAt)', () => {
+    const linked = { ...stored, masterOf: 'M-1', masterDivision: 'PS', publishedAt: '2026-11-01T00:00:00.000Z', masterNumber: 'M-2', role: 'working' };
+    const out = fillContextFromStored({ documentNumber: 'N' }, linked);
+    for (const k of ['masterOf', 'masterDivision', 'publishedAt', 'masterNumber', 'role', 'workingOf', 'masterName', 'manualStatus', 'sectionOverrides']) {
+      expect(out).not.toHaveProperty(k);
+    }
+    expect(out).toMatchObject({ client: 'S', description: 'D', wspTemplateId: 'wsp-blank' });
+  });
 });

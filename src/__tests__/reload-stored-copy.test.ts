@@ -25,8 +25,9 @@ describe('Reload book', () => {
     const session = mem();
     const local = mem();
     for (const k of ['mci_om_draft_', 'mci_om_fields_', 'mci_om_customs_']) local.setItem(k + DOC, '{}');
-    // Without Reload book, newer-local-wins shows the empty copy:
-    expect(filled(resolveDraftForLoad(stored(), emptyLocal()) as never)).toBe(0);
+    // The load itself already prefers the stored copy over an empty browser copy (localCopyWins);
+    // Reload book also clears the empty copy and its sidecars.
+    expect(filled(resolveDraftForLoad(stored(), emptyLocal()) as never)).toBe(89);
     requestStoredReload(DOC, session);
     const kept = takeStoredReload(DOC, emptyLocal(), session, local);
     expect(kept).toBeNull();
