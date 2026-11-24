@@ -1,6 +1,7 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
 import type { MediaMap } from '@/lib/om-media';
 import { sectionTextBoxes, textAlignOf } from '@/lib/om-media';
+import { bodyContentCount } from '@/lib/book-body-content';
 import { applyLocalMediaMirror } from '@/lib/om-local-media';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
 import { selectBookTemplate, type BookTemplateInput } from '@/lib/om-template-select';
@@ -66,14 +67,6 @@ export interface OmBuilderContext {
 
 export type FieldMap = Record<string, string>;
 
-function filledFieldCount(fields?: Record<string, string> | null): number {
-  if (!fields || typeof fields !== 'object') return 0;
-  let n = 0;
-  Object.values(fields).forEach((v) => {
-    if (typeof v === 'string' && v.trim().length > 0) n += 1;
-  });
-  return n;
-}
 
 /** Custom section as stored in a draft (JSON, so fields may be missing). */
 type StoredCustomSection = {
@@ -107,28 +100,14 @@ export type LoadedDraft = {
   createdAt?: string;
 };
 
+/**
+ * The book holds work: body content by the one rule (bodyContentCount: text, added sections and
+ * tables with text, pictures, notes, plates, PDFs, text boxes with text), or a filled cover. An empty
+ * grid or an empty added section is not work, so a blank book that carries one still opens blank.
+ */
 export function draftHasPayload(draft: LoadedDraft | null): boolean {
   if (!draft) return false;
-  if (filledFieldCount(draft.fields) > 0) return true;
-  if (draft.customSections && typeof draft.customSections === 'object') {
-    const n = Object.values(draft.customSections as Record<string, unknown[]>).reduce(
-      (sum, list) => sum + (Array.isArray(list) ? list.length : 0),
-      0
-    );
-    if (n > 0) return true;
-  }
-  if (draft.mediaMap && typeof draft.mediaMap === 'object') {
-    const has = Object.values(draft.mediaMap).some((m) => {
-      if (!m) return false;
-      return (
-        !!(m.images && m.images.length) ||
-        !!(m.tables && m.tables.length) ||
-        !!(m.alerts && m.alerts.length) ||
-        !!(m.hmiPlates && m.hmiPlates.length)
-      );
-    });
-    if (has) return true;
-  }
+  if (bodyContentCount(draft) > 0) return true;
   if (draft.cover && typeof draft.cover === 'object') {
     const c = draft.cover;
     if (String(c.projectTitle || '').trim()) return true;

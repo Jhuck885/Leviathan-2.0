@@ -14,6 +14,7 @@ import { createAllWetAttachmentIndexes } from '@/lib/om-presets/wet-attachment-i
 import { createWetPreventiveMaintenanceTable } from '@/lib/om-presets/wet-pm-table';
 import { type MediaMap, emptyMedia, getMedia } from '@/lib/om-media';
 import { isBlankOmSession } from '@/lib/om-blank-flag';
+import { plainText, tableHasContent } from '@/lib/book-body-content';
 import { tableLooksLikeWetIndex } from '@/lib/om-ftx-index-guard';
 import { sanitizePsFields, sanitizeFloboyBrandFields, stripForeignGoByFields } from '@/lib/om-division-sanitize';
 import { isPsHousingUnit, isPsWtp } from '@/lib/om-ps-templates';
@@ -104,9 +105,11 @@ function stripWetIndexesFromPs(map: MediaMap): MediaMap {
   return next;
 }
 
+// Text and tables are read by the same rule as the save guard and the load (book-body-content):
+// empty markup is no text, an empty grid is no table.
 function draftFieldsHaveText(fields?: Record<string, string> | null): boolean {
   if (!fields || typeof fields !== 'object') return false;
-  return Object.values(fields).some((v) => typeof v === 'string' && v.trim().length > 0);
+  return Object.values(fields).some((v) => !!plainText(v));
 }
 
 function draftMediaHasPayload(map?: MediaMap | null): boolean {
@@ -115,7 +118,7 @@ function draftMediaHasPayload(map?: MediaMap | null): boolean {
     if (!m) return false;
     return (
       (m.images && m.images.length > 0) ||
-      (m.tables && m.tables.length > 0) ||
+      (m.tables && m.tables.some(tableHasContent)) ||
       (m.alerts && m.alerts.length > 0) ||
       (m.hmiPlates && m.hmiPlates.length > 0)
     );

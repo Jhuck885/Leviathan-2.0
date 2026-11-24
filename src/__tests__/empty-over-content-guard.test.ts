@@ -102,6 +102,33 @@ describe('hollow tables and added sections', () => {
   });
 });
 
+describe('a table cell picture counts only when it is a picture', () => {
+  it("image data URLs, app image paths and http(s) image URLs count; blanks, stray text and other schemes do not", () => {
+    const withCell = (img: string) => bodyContentCount({ mediaMap: { s1: { tables: [{ headers: [''], rows: [['']], cellImages: [[img]] }] } } });
+    expect(withCell('data:image/png;base64,iVBORw0KGgo=')).toBe(1);
+    expect(withCell('/branding/mci-logo.png')).toBe(1);
+    expect(withCell('https://example.blob.vercel-storage.com/cells/pump.png')).toBe(1);
+    for (const junk of ['', '   ', 'not-an-image', 'about:blank', 'javascript:alert(1)', 'data:text/plain;base64,AAAA', 'https://']) {
+      expect(withCell(junk), junk).toBe(0);
+    }
+  });
+});
+
+describe('draftHasPayload follows the same content rule (one rule for open and save)', () => {
+  it('empty leftovers are not work; text boxes and PDFs are; a filled cover still is', async () => {
+    const { draftHasPayload } = await import('@/lib/om-builder-model');
+    const d = (x: Record<string, unknown>) => draftHasPayload(x as never);
+    expect(d({ fields: { s1: '<p></p>' } })).toBe(false);
+    expect(d({ mediaMap: { s1: { tables: [{ headers: [], rows: [] }] } } })).toBe(false);
+    expect(d({ customSections: { 3: [{ id: 'c1', content: '' }] } })).toBe(false);
+    expect(d({ mediaMap: { s1: { tables: [{ headers: [''], rows: [['']], cellImages: [['about:blank']] }] } } })).toBe(false);
+    expect(d({ fields: { s1: 'Text 9999997' } })).toBe(true);
+    expect(d({ mediaMap: { s1: { textBoxes: [{ id: 'tb0', content: 'Box 9999997' }] } } })).toBe(true);
+    expect(d({ mediaMap: { s1: { pdfs: [{ id: 'p1' }] } } })).toBe(true);
+    expect(d({ cover: { projectTitle: 'Plant 9999997' } })).toBe(true);
+  });
+});
+
 describe("text a user typed with '<' and '>' is text", () => {
   it("'<>' and 'a < b > c' count; real tags, comments and &nbsp; do not", () => {
     const f = (v: string) => bodyContentCount({ fields: { s1: v } });

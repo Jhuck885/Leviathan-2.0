@@ -7,6 +7,7 @@
  * that failed to load still sends its default cover.
  */
 import { sectionTextBoxes, type SectionTextBox } from './om-media';
+import { checkImageSrc } from './om-image-src';
 
 export const EMPTY_SAVE_CODE = 'EMPTY_OVER_CONTENT';
 export const EMPTY_SAVE_MESSAGE =
@@ -44,12 +45,24 @@ function textBoxCount(m: Record<string, unknown>): number {
   return sectionTextBoxes(m as { textBoxes?: SectionTextBox[]; textBox?: SectionTextBox }).filter((box) => hasText(box.content)).length;
 }
 
+/**
+ * A cell picture: an image data URL or app image path the editor can show (checkImageSrc), or an
+ * http(s) image URL. Blanks, stray text and other schemes ('about:blank') are not pictures.
+ */
+export function isCellPicture(v: unknown): boolean {
+  if (typeof v !== 'string') return false;
+  const src = v.trim();
+  if (!src) return false;
+  if (checkImageSrc(src).ok) return true;
+  return /^https?:\/\/[^\s/]+\/\S+$/i.test(src);
+}
+
 /** A table is content only when a header or a cell holds text (or a cell holds a picture); an empty grid is not. */
-function tableHasContent(t: unknown): boolean {
+export function tableHasContent(t: unknown): boolean {
   if (!isRecord(t)) return false;
   if (Array.isArray(t.headers) && t.headers.some(hasText)) return true;
   if (Array.isArray(t.rows) && t.rows.some((row) => Array.isArray(row) && row.some(hasText))) return true;
-  return Array.isArray(t.cellImages) && t.cellImages.some((row) => Array.isArray(row) && row.some((img) => typeof img === 'string' && !!img));
+  return Array.isArray(t.cellImages) && t.cellImages.some((row) => Array.isArray(row) && row.some(isCellPicture));
 }
 
 /** An added section is content only when its text is. */

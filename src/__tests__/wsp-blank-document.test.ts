@@ -32,7 +32,8 @@ import { OWNER_EMAIL } from '@/lib/owner';
 import { wspBlankStoredBook } from './fixtures/wsp-blank-stored-shape';
 
 process.env.__OWNER__ = OWNER_EMAIL;
-const KEY = 'MCI\u2013PS-9999997\u2013E2E 9999997\u2013BLANK DOC\u2013WSP\u2013REV0.1';
+const wspKey = (pt: string) => `MCI\u2013${pt}-9999997\u2013E2E 9999997\u2013BLANK DOC\u2013WSP\u2013REV0.1`;
+const KEY = wspKey('PS');
 const base = { projectNumber: '9999997', client: 'E2E 9999997', description: 'BLANK DOC', revision: '0.1', revisionLabel: 'Initial draft for review' };
 
 type Body = { ctx: Record<string, unknown>; fields: Record<string, string>; mediaMap: Record<string, unknown>; customSections: Record<string, unknown> };
@@ -61,11 +62,12 @@ function fileBlank(ctx0: Record<string, unknown>) {
   return { ctx, draft: blankBookPayload(String(ctx.documentNumber), ctx) };
 }
 
+const wsp = (pt: string, wspTemplateId: string) => ({ ...base, documentNumber: wspKey(pt), projectType: pt, docType: 'WSP', docTypeName: 'Written Specification', wspTemplateId });
 const WSP: Record<string, Record<string, unknown>> = {
-  'WSP Endurance (PS)': { ...base, documentNumber: KEY, projectType: 'PS', docType: 'WSP', docTypeName: 'Written Specification', wspTemplateId: 'wsp-endurance' },
-  'WSP Blank (PS)': { ...base, documentNumber: KEY, projectType: 'PS', docType: 'WSP', docTypeName: 'Written Specification', wspTemplateId: 'wsp-blank' },
-  'WSP TRT': { ...base, documentNumber: KEY, projectType: 'TRT', docType: 'WSP', docTypeName: 'Written Specification', wspTemplateId: 'wsp-trt-blank' },
-  'WSP CP': { ...base, documentNumber: KEY, projectType: 'CP', docType: 'WSP', docTypeName: 'Written Specification', wspTemplateId: 'wsp-endurance' },
+  'WSP Endurance (PS)': wsp('PS', 'wsp-endurance'),
+  'WSP Blank (PS)': wsp('PS', 'wsp-blank'),
+  'WSP TRT': wsp('TRT', 'wsp-trt-blank'),
+  'WSP CP': wsp('CP', 'wsp-endurance'),
 };
 
 beforeEach(() => {
@@ -74,7 +76,20 @@ beforeEach(() => {
   store.last = null;
 });
 
+const storedWithText = (launch: Record<string, unknown>) => {
+  const key = String(launch.documentNumber);
+  store.rows.set(key, { id: 'r1', createdAt: '2026-09-14T00:00:00.000Z', updatedAt: '2026-11-24T13:00:00.000Z', status: 'draft', ...wspBlankStoredBook(), documentNumber: key, ctx: { ...launch } });
+};
+const saveDraft = (key: string, page: Body, replaceWithEmpty: boolean) =>
+  saveBook(OWNER_EMAIL, { documentNumber: key, ctx: page.ctx, fields: page.fields, customSections: page.customSections, mediaMap: page.mediaMap, cover: {}, revisionRows: [], ...(replaceWithEmpty ? { replaceWithEmpty: true } : {}) });
+const reopen = (launch: Record<string, unknown>) => {
+  const key = String(launch.documentNumber);
+  return open({ documentNumber: key, num: key, docType: 'WSP', projectType: launch.projectType }, store.rows.get(key));
+};
+
 describe.each(Object.entries(WSP))('File > Blank document on %s', (_n, launch) => {
+  const key = String(launch.documentNumber);
+
   it('opens with no stock text, and opens blank again after its Save Draft', async () => {
     const { ctx, draft } = fileBlank(launch);
     const page = open(ctx, draft);
@@ -82,13 +97,32 @@ describe.each(Object.entries(WSP))('File > Blank document on %s', (_n, launch) =
     expect(bodyContentCount(page)).toBe(0);
     expect(page.ctx.docType).toBe('WSP');
     // Save Draft (replaceWithEmpty) over the stored book with the user's text: the blank is stored, no stock text.
-    store.rows.set(KEY, { id: 'r1', createdAt: '2026-09-14T00:00:00.000Z', updatedAt: '2026-11-24T13:00:00.000Z', status: 'draft', ...wspBlankStoredBook(), documentNumber: KEY, ctx: { ...launch } });
-    await saveBook(OWNER_EMAIL, { documentNumber: KEY, ctx: page.ctx, fields: page.fields, customSections: page.customSections, mediaMap: page.mediaMap, cover: {}, revisionRows: [], replaceWithEmpty: true });
+    storedWithText(launch);
+    await saveDraft(key, page, true);
     expect(store.writes).toBe(1);
     expect(filled(store.last!.fields as Record<string, string>)).toBe(0);
     // Reopen the saved blank (number-only launcher, as after a reload): still blank.
-    const again = open({ documentNumber: KEY, num: KEY, docType: 'WSP', projectType: launch.projectType }, store.rows.get(KEY));
+    expect(filled(reopen(launch).fields)).toBe(0);
+  });
+
+  // SG's probes: the blank page also carries an empty leftover when it is saved.
+  it.each([
+    ['an empty table', (p: Body) => ({ ...p, mediaMap: { ...p.mediaMap, s1: { images: [], tables: [{ id: 't0', headers: [], rows: [] }], alerts: [], hmiPlates: [], pdfs: [] } } })],
+    ['an empty added section', (p: Body) => ({ ...p, customSections: { 3: [{ id: 'c1', sectionNum: '3.9', title: 'New', content: '', level: 2 }] } })],
+  ])('with %s: reopens blank, and the next Save Draft stores no stock text', async (_k, addLeftover) => {
+    const { ctx, draft } = fileBlank(launch);
+    const page = addLeftover(open(ctx, draft));
+    storedWithText(launch);
+    await saveDraft(key, page, true);
+    const again = reopen(launch);
     expect(filled(again.fields)).toBe(0);
+    expect(again.ctx.blankDocument).toBe(true);
+    expect(bodyContentCount(again)).toBe(0);
+    // A normal Save Draft of the reopened page: still no stock text stored.
+    await saveDraft(key, again, false);
+    expect(store.writes).toBe(2);
+    expect(filled(store.last!.fields as Record<string, string>)).toBe(0);
+    expect(filled(reopen(launch).fields)).toBe(0);
   });
 });
 
