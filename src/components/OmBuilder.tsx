@@ -83,6 +83,7 @@ import {
   setMasterAutosaveLocked,
   OM_AUTOSAVE_EVENT,
   applyLocalDraftSidecars,
+  setOmReadOnlyRevision,
 } from '@/lib/om-builder-autosave';
 import { OM_SNAPSHOT_EVENT, type LiveCartaDraft } from '@/lib/om-official-snapshot';
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
@@ -135,7 +136,6 @@ import {
 import { persistableBodyFontSize } from '@/lib/om-body-typo';
 import {
   createDraftSaveRequestHandler,
-  HELD_SAVE_MESSAGE,
   holdLiftAction,
   holdPollOutcome,
   NEWER_COPY_TITLE,
@@ -215,12 +215,35 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   // Opened with changes kept in this browser that the server does not have yet: sent once on open.
   const [syncOnOpen, setSyncOnOpen] = useState(false);
   // The server refused the save because this revision is superseded: its message, shown in full.
-  const [supersededMsg, setSupersededMsg] = useState('');
   // The book opened as a superseded revision (the register said so on open): read-only from the
   // first paint. Nothing on this page saves, AutoSaves or keeps a copy in this browser.
   const [readOnlySuperseded, setReadOnlySuperseded] = useState<SupersededInfo | null>(null);
+  const [lastSaveManual, setLastSaveManual] = useState(false);
+  const [saveGaveUp, setSaveGaveUp] = useState(false);
+  /** The last landed save kept some pictures in this browser (too large to send): "Saved · text only". */
+  const [picturesStayedHere, setPicturesStayedHere] = useState(false);
   const readOnlyRef = useRef(false);
   readOnlyRef.current = !!readOnlySuperseded;
+  // The app header's AutoSave toggle shows off and disabled while nothing on this page saves (S2).
+  useEffect(() => {
+    setOmReadOnlyRevision(!!readOnlySuperseded);
+    return () => setOmReadOnlyRevision(false);
+  }, [readOnlySuperseded]);
+  /**
+   * A save refused because the revision was superseded while open: read-only from here on, with the
+   * register's Current revision in the bar (asked once; the bar names no revision if that fails).
+   */
+  const becomeSuperseded = useCallback((documentNumber: string) => {
+    readOnlyRef.current = true;
+    setReadOnlySuperseded((prev) => prev || { currentRevision: '', currentNumber: '' });
+    void fetch('/api/drafts/' + encodeURIComponent(documentNumber), { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const info = readSupersededInfo(d?.superseded);
+        if (info) setReadOnlySuperseded(info);
+      })
+      .catch(() => undefined);
+  }, []);
   // The save-state chip: a server save running now, the changes kept here being sent on open, and the
   // last server save's result on this page.
   const [serverSaving, setServerSaving] = useState(false);
@@ -584,12 +607,9 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
               blankPendingRef.current = false;
               clearBlankUnsaved(localStorage, ctx.documentNumber);
             }
-            setDraftStatus(
-              silent
-                ? 'AutoSaved text. Pictures stayed in this browser.'
-                : 'Book text saved. Pictures were too large for one upload and stayed in this browser.'
-            );
-            clearDraftStatusLater(8000);
+            // The chip says "Saved · text only" (its tooltip: the pictures stayed in this browser).
+            setDraftStatus('');
+            setPicturesStayedHere(true);
             return resultFromServerReply({ ok: res.ok, status: res.status, data, textOnly: true });
           }
         }
@@ -600,7 +620,6 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           if (data.serverVersion) keepServerVersion(ctx.documentNumber, String(data.serverVersion));
           markServerKnown(ctx.documentNumber);
           paid();
-          setSupersededMsg('');
           try {
             if (allPicturesSent) markCopyConfirmed(localStorage, ctx.documentNumber, sentCopy);
             if (!silent) {
@@ -617,16 +636,11 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
             bookRole(ctx.documentNumber, ctx) === 'master';
           // The save-state chip says Saved with the time; the status line keeps only what the chip can't say.
           void onDrive;
-          setDraftStatus(
-            !allPicturesSent
-              ? silent
-                ? 'AutoSaved text. Pictures stayed in this browser.'
-                : 'Book text saved. Pictures were too large for one upload and stayed in this browser.'
-              : masterLive
-                ? 'Saved: live for everyone.'
-                : ''
-          );
-          if (!allPicturesSent || masterLive) clearDraftStatusLater(8000);
+          // Pictures that stayed here: the chip says "Saved · text only". The status line keeps only
+          // what the chip can't say (a Master going live).
+          setDraftStatus(masterLive ? 'Saved: live for everyone.' : '');
+          if (masterLive) clearDraftStatusLater(8000);
+          setPicturesStayedHere(!allPicturesSent);
           return resultFromServerReply({ ok: res.ok, status: res.status, data });
         }
         // An HTTP-OK reply with data.ok false is not a server save either: browser-only.
@@ -657,7 +671,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           return resultFromServerReply({ ok: res.ok, status: res.status, data });
         }
                 const superseded = data.code === SUPERSEDED_CODE && !!data.error;
-        if (superseded) setSupersededMsg(data.error || '');
+        // Superseded while open: the same read-only state and bar as a superseded book opened (S6).
+        if (superseded) becomeSuperseded(ctx.documentNumber);
         // A failed save: the chip turns red ("Not saved: kept in this browser") until the next save lands.
         setDraftStatus('');
         return result;
@@ -691,7 +706,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         setRestoreAllUndo((undo) => restoreUndoAfterSave(undo, { silent, kept, sent: { customs: customSections, overrides: sectionOverrides } }));
       }
     },
-    [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides, persistLocalNow, keepCarried, setDraftStatus, clearDraftStatusLater, markMissing, keepServerVersion]
+    [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides, persistLocalNow, keepCarried, setDraftStatus, clearDraftStatusLater, markMissing, keepServerVersion, becomeSuperseded]
   );
 
   // Every server save (Save Draft, Ctrl/Cmd+S, AutoSave, the other saves) colours the status line:
@@ -723,7 +738,11 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       const result = await postDraftToServer(silent);
       saveToneCtl.report(result);
       setLastSaveResult(result);
-      if (result.kind === 'saved' || result.kind === 'saved-text-only') setLandedAt(new Date().toISOString());
+      setLastSaveManual(!silent);
+      if (result.kind === 'saved' || result.kind === 'saved-text-only') {
+        setLandedAt(new Date().toISOString());
+        setSaveGaveUp(false);
+      }
       return result;
     },
     [postDraftToServer, saveToneCtl]
@@ -768,7 +787,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     if (next === 'none') return;
     // Paused for the server: the owed save waits (it stays owed for the reload after a 200).
     if (next === 'hold') {
-      setDraftStatus(HELD_SAVE_MESSAGE);
+      // The chip says it: not saved, kept in this browser (its tooltip gives the hold).
+      setLastSaveResult({ kind: 'held' });
       return;
     }
     if (owedRunForRef.current === doc) return;
@@ -835,10 +855,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           }
         },
       });
-      if (result.kind === 'held') {
-        setDraftStatus(HELD_SAVE_MESSAGE);
-        clearDraftStatusLater(8000);
-      }
+      if (result.kind === 'held') setLastSaveResult(result);
       if (result.kind === 'saved' || result.kind === 'saved-text-only') {
         setNewerElsewhere(false);
         setStaleSave(false);
@@ -876,13 +893,10 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       save: () => void postDraftRef.current(false),
       onHeld: () => {
         persistLocalRef.current(true);
-        setDraftStatus(HELD_SAVE_MESSAGE);
-        clearDraftStatusLater(8000);
+        setLastSaveResult({ kind: 'held' });
       },
-      onGaveUp: () => {
-        setDraftStatus('Saved in this browser only. Another save was still running; click Save Draft.');
-        clearDraftStatusLater(8000);
-      },
+      // The chip: "Not saved: another save was running" with Retry.
+      onGaveUp: () => setSaveGaveUp(true),
       later,
     });
     const saveNow = createSaveNowResponder(
@@ -1720,6 +1734,9 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     readOnly: !!readOnlySuperseded,
     last: lastSaveResult,
     savedAt: serverSavedAtRef.current || landedAt,
+    gaveUp: saveGaveUp,
+    lastManual: lastSaveManual,
+    picturesHere: picturesStayedHere,
   });
 
   // The newer-copy notice: in the content column above Check (normal flow, never over the nav pane).
@@ -1803,6 +1820,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       checkPanel={
         <>
         {newerCopyNotice}
+        {readOnlySuperseded ? null : (
         <OmCheckPanel
           key={ctx.documentNumber}
           documentNumber={ctx.documentNumber}
@@ -1821,6 +1839,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
             xrefValue.jump?.(target);
           }}
         />
+        )}
         </>
       }
       ctx={ctx}
@@ -1867,7 +1886,6 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       pdfBusy={pdfBusy}
       draftStatus={draftStatus}
       draftTone={saveTone}
-      draftAlert={supersededMsg}
       saveChip={saveChip}
       onRetrySave={() => void requestSave({ manual: true })}
       readOnly={!!readOnlySuperseded}

@@ -134,7 +134,7 @@ export function OmSaveOverlay({
         {...(error
           ? { role: 'alertdialog', 'aria-modal': true, 'aria-labelledby': labelId, 'aria-describedby': sublineId, onKeyDown: onErrorKey }
           : { role: 'status', 'aria-live': 'polite' as const })}
-        className={`w-[280px] ${error ? '' : 'min-h-[140px]'} bg-white border border-[#D0D7DE] rounded-[6px] p-6 shadow-[0_8px_24px_rgba(0,0,0,0.12)] flex flex-col items-center gap-3 text-center`}
+        className={`${error ? 'w-[340px] max-w-[calc(100vw-32px)]' : 'w-[280px] min-h-[140px]'} bg-white border border-[#D0D7DE] rounded-[6px] p-6 shadow-[0_8px_24px_rgba(0,0,0,0.12)] flex flex-col items-center gap-3 text-center`}
       >
         {error ? (
           <ErrorIcon />
@@ -163,7 +163,7 @@ export function OmSaveOverlay({
           <p className="text-[12px] leading-[17px] text-mci-grey">{STILL_SAVING_SUBLINE}</p>
         ) : null}
         {error ? (
-          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2" data-cause={cause?.cause || 'network'}>
+          <div className="flex flex-nowrap items-center justify-center gap-x-4" data-cause={cause?.cause || 'network'}>
             {showRetry ? (
               <button
                 ref={retryRef}

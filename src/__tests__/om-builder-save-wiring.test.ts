@@ -1125,25 +1125,26 @@ describe('real OmBuilder: a save refused because the revision is superseded (F8)
   const statusLine = () => document.querySelector<HTMLElement>('#om-doc-strip span[aria-live="polite"]');
   const chip = () => document.querySelector<HTMLElement>('[data-testid="om-save-chip"]');
 
-  it('shows the whole message in a wrapping alert; the chip says the changes are kept here', async () => {
+  it('superseded while open: the book turns read-only with the bar (no amber alert); nothing saves after', async () => {
     await open(X);
     postReplies = [{ status: 409, body: { error: MSG, code: 'SUPERSEDED' } }];
+    // The re-read after the refusal names the Current revision for the bar.
+    getExtra = { superseded: { currentRevision: 'B', currentNumber: 'MCI-OM-REV-B' } };
     expect(await save()).toEqual({ kind: 'browser-only', reason: MSG, status: 409, code: 'SUPERSEDED' });
-    await flush(20);
-    const el = banner();
-    expect(el).not.toBeNull();
-    expect(el!.getAttribute('role')).toBe('alert');
-    expect(el!.textContent).toBe(MSG);
-    // Visible and allowed to wrap: no truncate / clamp / nowrap / hidden on it or its wrapper.
-    for (const node of [el!, el!.parentElement!]) {
-      expect(node.className).not.toMatch(/\b(truncate|line-clamp-\d|whitespace-nowrap|hidden|sr-only|overflow-hidden)\b/);
-      expect(node.hidden).toBe(false);
-    }
-    // The chip says where the work is; a retry can't help, so it offers none. The status line stays quiet.
-    expect(chip()!.dataset.state).toBe('not-saved');
-    expect(chip()!.textContent).toContain('Not saved: kept in this browser');
-    expect(chip()!.querySelector('[data-testid="om-save-chip-retry"]')).toBeNull();
+    await flush(40);
+    expect(banner()).toBeNull();
+    const bar = document.querySelector<HTMLElement>('[data-testid="om-superseded-readonly"]');
+    expect(bar).not.toBeNull();
+    expect(bar!.textContent).toContain('Open REV B');
+    expect(document.querySelector('[data-om-readonly]')).not.toBeNull();
+    // The chip says the revision is read-only; the Check row is gone; the status line stays quiet.
+    expect(chip()!.dataset.state).toBe('read-only');
+    expect(document.querySelector('[data-testid="om-check-panel"]')).toBeNull();
     expect(statusLine()!.textContent).toBe('');
+    const before = posts.length;
+    await save();
+    await flush(20);
+    expect(posts.length).toBe(before);
   });
 
   it('normal saves: the chip says Saved with the time, then Not saved with Retry after a 500; no alert shows', async () => {

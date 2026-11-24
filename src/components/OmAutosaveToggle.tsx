@@ -5,26 +5,31 @@ import {
   isOmAutosaveOn,
   setOmAutosaveOn,
   isMasterAutosaveLocked,
+  isOmReadOnlyRevision,
+  AUTOSAVE_READ_ONLY_TITLE,
   OM_AUTOSAVE_EVENT,
 } from '@/lib/om-builder-autosave';
 
 export function OmAutosaveToggle() {
   const [on, setOn] = useState(true);
   const [masterLocked, setMasterLocked] = useState(false);
+  const [readOnly, setReadOnly] = useState(false);
 
   useEffect(() => {
     setOn(isOmAutosaveOn());
     setMasterLocked(isMasterAutosaveLocked());
+    setReadOnly(isOmReadOnlyRevision());
     const sync = (e: Event) => {
       const detail = (e as CustomEvent).detail;
       setMasterLocked(isMasterAutosaveLocked());
+      setReadOnly(isOmReadOnlyRevision());
       setOn(detail === true || detail === false ? detail : isOmAutosaveOn());
     };
     window.addEventListener(OM_AUTOSAVE_EVENT, sync as EventListener);
     return () => window.removeEventListener(OM_AUTOSAVE_EVENT, sync as EventListener);
   }, []);
 
-  const locked = masterLocked;
+  const locked = masterLocked || readOnly;
   const shownOn = locked ? false : on;
 
   return (
@@ -36,7 +41,9 @@ export function OmAutosaveToggle() {
       disabled={locked}
       aria-label={shownOn ? 'AutoSave on' : 'AutoSave off'}
       title={
-        locked
+        readOnly
+          ? AUTOSAVE_READ_ONLY_TITLE
+          : masterLocked
           ? 'Autosave is off on Masters — only Save Draft writes (goes live for everyone)'
           : shownOn
             ? 'AutoSave on — this browser as you type, Google Drive ~10 seconds after you pause'
@@ -48,7 +55,7 @@ export function OmAutosaveToggle() {
       }}
       className={
         'flex items-center gap-1.5 shrink-0 px-1 py-0.5 rounded ' +
-        (locked ? 'opacity-60 cursor-not-allowed' : 'hover:bg-white/10')
+        (readOnly ? 'opacity-50 cursor-not-allowed' : locked ? 'opacity-60 cursor-not-allowed' : 'hover:bg-white/10')
       }
     >
       <span className="text-[10px] sm:text-[11px] font-semibold tracking-wide text-white/85 whitespace-nowrap">

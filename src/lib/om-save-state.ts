@@ -45,6 +45,8 @@ export const SAVE_ERROR_SERVER_BODY = 'The server had a problem. Your changes ar
 export const SAVE_ERROR_SUPERSEDED_TITLE = 'This revision was superseded.';
 export const SAVE_ERROR_STALE_TITLE = 'This book changed elsewhere.';
 export const SAVE_ERROR_KEPT_BODY = "Your changes weren't saved. They're still on this screen and in this browser.";
+/** A refusal whose reason already says it was not stored: no second "weren't saved" (N3). */
+export const SAVE_ERROR_REFUSED_KEPT_BODY = 'Your changes are still on this screen and in this browser. Export a copy to keep them.';
 
 /** Why a save that did not reach the server failed, and what the error card offers for it. */
 export function saveErrorCopy(r: SaveResult): SaveErrorCopy | null {
@@ -81,7 +83,13 @@ export function saveErrorCopy(r: SaveResult): SaveErrorCopy | null {
       if (code === BOOK_DELETED_CODE)
         return { cause: 'deleted', title: 'This book was deleted.', body: SAVE_ERROR_KEPT_BODY, retry: false, exportCopy: true };
       if (code === MASTER_READ_ONLY_CODE || code === NOT_REGISTERED_CODE || r.status === 403 || r.status === 409 || r.status === 400 || r.status === 404)
-        return { cause: 'refused', title: "The server didn't accept this save.", body: (r.reason ? r.reason + ' ' : '') + SAVE_ERROR_KEPT_BODY, retry: false, exportCopy: true };
+        return {
+          cause: 'refused',
+          title: "The server didn't accept this save.",
+          body: r.reason ? r.reason + ' ' + SAVE_ERROR_REFUSED_KEPT_BODY : SAVE_ERROR_KEPT_BODY,
+          retry: false,
+          exportCopy: true,
+        };
       if (!r.status) return { cause: 'network', title: "Couldn't save.", body: SAVE_ERROR_NETWORK_BODY, retry: true, exportCopy: false };
       return { cause: 'server', title: "Couldn't save.", body: SAVE_ERROR_SERVER_BODY, retry: true, exportCopy: false };
     }
@@ -91,7 +99,7 @@ export function saveErrorCopy(r: SaveResult): SaveErrorCopy | null {
 // ---------------------------------------------------------------------------------------------
 // Save-state chip
 
-export type SaveChipState = 'saved' | 'unsaved' | 'saving' | 'syncing' | 'not-saved' | 'read-only' | 'new';
+export type SaveChipState = 'saved' | 'saved-text-only' | 'unsaved' | 'saving' | 'syncing' | 'not-saved' | 'read-only' | 'new';
 
 export type SaveChipInput = {
   /** The page has changes the server copy does not (the page's unsaved flag). */
@@ -106,6 +114,12 @@ export type SaveChipInput = {
   last: SaveResult | null;
   /** The stored copy's time (ISO), from open or the last save; '' when the server has none. */
   savedAt: string;
+  /** A save request waited for another save and gave up (nothing was sent). */
+  gaveUp?: boolean;
+  /** The last save was one the person asked for (Save draft, Ctrl+S, Check), not AutoSave. */
+  lastManual?: boolean;
+  /** The last landed save left some pictures in this browser (too large to send). */
+  picturesHere?: boolean;
 };
 
 export type SaveChipView = {
@@ -115,8 +129,15 @@ export type SaveChipView = {
   danger: boolean;
   /** Show the Retry link (the last save failed for a reason a retry can fix). */
   retry: boolean;
+  /** Offer Export in Retry's place: a retry cannot work and the changes cannot reach the server. */
+  exportCopy?: boolean;
   /** Longer words for the tooltip / screen readers. */
   title: string;
+  /**
+   * Worth announcing to a screen reader (N5): entering Not saved or Read-only, and Saved after a
+   * save the person asked for. Saving… and AutoSave's Saved stay quiet.
+   */
+  announce: boolean;
 };
 
 export const CHIP_UNSAVED = 'Unsaved changes';
@@ -124,6 +145,12 @@ export const CHIP_SAVING = 'Saving\u2026';
 export const CHIP_SYNCING = 'Syncing changes kept in this browser\u2026';
 export const CHIP_NOT_SAVED = 'Not saved: kept in this browser';
 export const CHIP_NEWER_ELSEWHERE = 'Not saved: newer copy elsewhere';
+export const CHIP_REFUSED = 'Not saved: server refused';
+export const CHIP_SUPERSEDED = 'Not saved: revision superseded';
+export const CHIP_DELETED = 'Not saved: book deleted';
+export const CHIP_MISSING = 'Not saved: not on the server';
+export const CHIP_GAVE_UP = 'Not saved: another save was running';
+export const CHIP_TEXT_ONLY = 'Saved \u00b7 text only';
 export const CHIP_READ_ONLY = 'Read-only';
 export const CHIP_NOT_SAVED_YET = 'Not saved yet';
 
@@ -138,38 +165,79 @@ export function formatSavedTime(iso: string, locale?: string, timeZone?: string)
   }
 }
 
+const clearsDirtyKind = (r: SaveResult) => r.kind === 'saved' || r.kind === 'saved-text-only';
+
 const failedLast = (r: SaveResult | null) =>
   !!r && r.kind !== 'saved' && r.kind !== 'saved-text-only' && r.kind !== 'needs-sign-in' && r.kind !== 'none' && !(r.kind === 'failed' && (r.reason === 'busy' || r.reason === 'no-context'));
+
+/** The chip's words for a save that did not land, by cause: Retry's slot names what can be done. */
+function notSavedLabel(cause: SaveErrorCause | undefined, retry: boolean): string {
+  if (cause === 'stale') return CHIP_NEWER_ELSEWHERE;
+  if (retry) return CHIP_NOT_SAVED;
+  switch (cause) {
+    case 'superseded':
+      return CHIP_SUPERSEDED;
+    case 'deleted':
+      return CHIP_DELETED;
+    case 'missing':
+      return CHIP_MISSING;
+    case 'refused':
+      return CHIP_REFUSED;
+    default:
+      return CHIP_NOT_SAVED;
+  }
+}
 
 /** The chip for this moment. Truthful first: a failed save stays red until a save lands. */
 export function saveChipView(input: SaveChipInput, fmt: (iso: string) => string = (iso) => formatSavedTime(iso)): SaveChipView {
   const time = fmt(input.savedAt);
   const savedLabel = time ? `Saved \u00b7 ${time}` : 'Saved';
+  const quiet = { announce: false } as const;
   if (input.readOnly) {
-    return { state: 'read-only', label: CHIP_READ_ONLY, danger: false, retry: false, title: 'This revision is read-only. Nothing on this page saves.' };
+    return { state: 'read-only', label: CHIP_READ_ONLY, danger: false, retry: false, title: 'This revision is read-only. Nothing on this page saves.', announce: true };
   }
-  if (input.syncing) return { state: 'syncing', label: CHIP_SYNCING, danger: false, retry: false, title: CHIP_SYNCING };
-  if (input.saving) return { state: 'saving', label: CHIP_SAVING, danger: false, retry: false, title: CHIP_SAVING };
+  if (input.syncing) return { state: 'syncing', label: CHIP_SYNCING, danger: false, retry: false, title: CHIP_SYNCING, ...quiet };
+  if (input.saving) return { state: 'saving', label: CHIP_SAVING, danger: false, retry: false, title: CHIP_SAVING, ...quiet };
+  if (input.gaveUp) {
+    return {
+      state: 'not-saved',
+      label: CHIP_GAVE_UP,
+      danger: true,
+      retry: true,
+      title: 'Saved in this browser only. Another save was still running, so this one was not sent. Select Retry.',
+      announce: true,
+    };
+  }
   const last = input.last;
   // A failed save stays red until a save lands, whatever the page's unsaved flag says (the server
   // doesn't have what this page last tried to send).
   if (failedLast(last)) {
     const copy = saveErrorCopy(last as SaveResult);
-    const stale = copy?.cause === 'stale';
+    const retry = !!copy?.retry;
     return {
       state: 'not-saved',
-      label: stale ? CHIP_NEWER_ELSEWHERE : CHIP_NOT_SAVED,
+      label: notSavedLabel(copy?.cause, retry),
       danger: true,
-      retry: !!copy?.retry,
+      retry,
+      exportCopy: !retry && !!copy?.exportCopy,
       title: copy ? `${copy.title} ${copy.body}` : CHIP_NOT_SAVED,
+      announce: true,
     };
   }
-  if (input.dirty) return { state: 'unsaved', label: CHIP_UNSAVED, danger: false, retry: false, title: 'Changes not saved to the server yet. Ctrl+S or Save draft saves them.' };
-  if (last?.kind === 'saved-text-only') {
-    return { state: 'saved', label: savedLabel, danger: false, retry: false, title: 'Text saved. Pictures were too large for one upload and stayed in this browser.' };
+  if (input.dirty) return { state: 'unsaved', label: CHIP_UNSAVED, danger: false, retry: false, title: 'Changes not saved to the server yet. Ctrl+S or Save draft saves them.', ...quiet };
+  const announceSaved = !!last && !!input.lastManual;
+  if (last?.kind === 'saved-text-only' || (input.picturesHere && last && clearsDirtyKind(last))) {
+    return {
+      state: 'saved-text-only',
+      label: CHIP_TEXT_ONLY,
+      danger: false,
+      retry: false,
+      title: `Text saved${time ? ' at ' + time : ''}. Pictures were too large for one upload and stayed in this browser.`,
+      announce: announceSaved,
+    };
   }
-  if (!input.savedAt && !last) return { state: 'new', label: CHIP_NOT_SAVED_YET, danger: false, retry: false, title: 'This book has no saved copy on the server yet.' };
-  return { state: 'saved', label: savedLabel, danger: false, retry: false, title: time ? `Saved to the server at ${time}.` : 'Saved to the server.' };
+  if (!input.savedAt && !last) return { state: 'new', label: CHIP_NOT_SAVED_YET, danger: false, retry: false, title: 'This book has no saved copy on the server yet.', ...quiet };
+  return { state: 'saved', label: savedLabel, danger: false, retry: false, title: time ? `Saved to the server at ${time}.` : 'Saved to the server.', announce: announceSaved };
 }
 
 // ---------------------------------------------------------------------------------------------
