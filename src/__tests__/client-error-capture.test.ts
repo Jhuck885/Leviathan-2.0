@@ -3,6 +3,8 @@
 // locations, the digest and the route with ids redacted: never an email, message text or a book number.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 
 let sessionEmail: string | null = 'someone@motorcontrols.com';
 vi.mock('next-auth', () => ({
@@ -34,6 +36,7 @@ vi.mock('@/lib/prisma', () => ({
 }));
 
 import {
+  APP_ROUTE_SEGMENTS,
   CLIENT_ERROR_LIMITS,
   CLIENT_ERROR_PER_MINUTE,
   CLIENT_ERROR_PER_PAGE,
@@ -112,7 +115,10 @@ describe('what a crash report keeps', () => {
   it('the path: no query or hash; any segment that is not a plain route word is ":id"', () => {
     expect(cleanErrorPath('/om-builder?doc=' + encodedBook)).toBe('/om-builder');
     expect(cleanErrorPath('/om-builder/' + encodedBook)).toBe('/om-builder/:id');
-    expect(cleanErrorPath('/api/drafts/MCI-PS-9999997-X-OMM-REV0/history')).toBe('/api/drafts/:id/history');
+    expect(cleanErrorPath('/api/drafts/MCI-PS-9999997-X-OMM-REV0/check')).toBe('/api/drafts/:id/check');
+    // A lower-case name or number that is not one of the app's route folders is data too.
+    expect(cleanErrorPath('/om-builder/unnumbered-wwwwwwwwwwwwwwwwwwww')).toBe('/om-builder/:id');
+    expect(cleanErrorPath('/om-builder/mci-ps-000001')).toBe('/om-builder/:id');
     expect(cleanErrorPath('/reset-password?token=abc#x')).toBe('/reset-password');
     expect(cleanErrorPath('https://evil.example/x')).toBe('');
     expect(cleanErrorPath('//evil.example/x')).toBe('');
@@ -352,5 +358,58 @@ describe('frames are allowlisted: only Next bundle files are kept', () => {
       '.next/server/chunks/5348.js:3:40',
     ]);
     expect(cleanClientError({ frames: ['/_next/static/chunks/a.js:1:2'] })!.frames).toEqual(['/_next/static/chunks/a.js:1:2']);
+  });
+
+  it('a lower-case book number or name in a folder or file name is dropped (the review\'s three posted frames)', async () => {
+    const frames = [
+      '/_next/static/chunks/app/om-builder/mci-ps-000001/page-3f2a9c.js:10:20',
+      '/_next/static/chunks/app/om-builder/[id]/mci-ps-000001.js:10:20',
+      '/_next/static/chunks/app/om-builder/unnumbered-wwwwwwwwwwwwwwwwwwww/page.js:1:1',
+    ];
+    expect((await post({ name: 'Error', frames })).status).toBe(200);
+    expect(JSON.parse(logged[0]).frames).toEqual([]);
+    for (const bad of ['mci-ps', 'unnumbered', '000001']) expect(logged[0]).not.toContain(bad);
+    for (const f of frames) expect(framesFromStack(`Error: x\n    at fn (https://www.mcidocs.xyz${f})`)).toEqual([]);
+    // Other names that are not Next's: a word chunk, a hash that is not hex, a route group.
+    for (const f of [
+      '/_next/static/chunks/acme-lift-station.js:1:2',
+      '/_next/static/chunks/app/om-builder/page-zz9.js:1:2',
+      '/_next/static/chunks/app/(main)/page.js:1:2',
+      '/var/task/.next/server/vendor-chunks/someone.js:1:2',
+    ]) {
+      expect(cleanClientError({ frames: [f] })!.frames).toEqual([]);
+    }
+  });
+
+  it('Next route files, runtime chunks, [params] and _not-found / _error / _app are kept', () => {
+    const keep = [
+      '/_next/static/chunks/app/om-builder/layout-0a1b2c3d4e5f6789.js:1:2',
+      '/_next/static/chunks/app/api/drafts/[documentNumber]/route.js:1:2',
+      '/_next/static/chunks/app/api/register/%5Bid%5D/route-ab12.js:1:2',
+      '/_next/static/chunks/app/_not-found/page-ab12.js:1:2',
+      '/_next/static/chunks/pages/_app-ab12.js:1:2',
+      '/_next/static/chunks/pages/_error-ab12.js:1:2',
+      '/_next/static/chunks/main-app-ab12.js:1:2',
+      '/_next/static/chunks/framework-ab12.js:1:2',
+      '/_next/static/chunks/webpack-ab12.js:1:2',
+    ];
+    for (const f of keep) expect(cleanClientError({ frames: [f] })!.frames).toEqual([f]);
+    for (const f of ['app/_not-found/page.js', 'webpack-runtime.js', 'chunks/ssr/4bd1b696.js']) {
+      expect(cleanClientError({ frames: [`/var/task/.next/server/${f}:1:2`] })!.frames).toEqual([`.next/server/${f}:1:2`]);
+    }
+  });
+
+  it('the route folder list is every folder under src/app (a new route folder must be added to it)', () => {
+    const found = new Set<string>();
+    const walk = (dir: string) => {
+      for (const d of readdirSync(dir, { withFileTypes: true })) {
+        if (!d.isDirectory()) continue;
+        // [params] are matched by shape; (groups) are not in URLs or kept frames.
+        if (!/^[[(]/.test(d.name)) found.add(d.name);
+        walk(join(dir, d.name));
+      }
+    };
+    walk(join(process.cwd(), 'src/app'));
+    expect([...found].sort()).toEqual([...APP_ROUTE_SEGMENTS].sort());
   });
 });

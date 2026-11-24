@@ -36,28 +36,47 @@ export type ClientErrorReport = {
   path: string;
 };
 
-/** A route segment the app itself names: lower-case words and hyphens. Anything else is data. */
-const ROUTE_SEGMENT = /^[a-z][a-z-]{0,39}$/;
+/**
+ * Every folder name under src/app (route groups and [params] excepted). A path or bundle folder is kept
+ * only if it is one of these, so a lower-case book number or name ("unnumbered-…") is never kept.
+ * client-error-capture.test.ts fails if a folder is added under src/app and not here.
+ */
+export const APP_ROUTE_SEGMENTS: readonly string[] = [
+  'api', 'auth', 'change-password', 'check', 'client-error', 'copy', 'dashboard', 'drafts', 'drive',
+  'file', 'forgot-password', 'generator', 'health', 'link', 'login', 'masters', 'near', 'number-edit',
+  'om', 'om-builder', 'open-new', 'pdf-blobs', 'publish', 'publish-attach', 'published-pdf', 'register',
+  'rename', 'resend', 'reset-password', 'revise', 'save-copy', 'sweep', 'templates', 'upload', 'verify',
+  'verify-email', 'working-copy',
+];
+const ROUTE_SEGMENTS = new Set(APP_ROUTE_SEGMENTS);
 
-/** The path only (no query, no hash), with every segment that is not a plain route word as ":id". */
+/** The path only (no query, no hash), with every segment that is not one of the app's route folders as ":id". */
 export function cleanErrorPath(raw: unknown): string {
   if (typeof raw !== 'string' || !raw.startsWith('/') || raw.startsWith('//')) return '';
   const pathname = raw.split(/[?#]/)[0];
-  const segs = pathname.split('/').map((s, i) => (i === 0 || s === '' || ROUTE_SEGMENT.test(s) ? s : ':id'));
+  const segs = pathname.split('/').map((s, i) => (i === 0 || s === '' || ROUTE_SEGMENTS.has(s) ? s : ':id'));
   return segs.join('/').slice(0, CLIENT_ERROR_LIMITS.path);
 }
 
 /**
  * A code location, allowlisted: only a Next bundle file is kept, either a browser chunk under
  * /_next/static/ or a server bundle under .next/server/. Its origin, any folders before .next and any
- * query such as ?dpl= are dropped, and the line and column are kept. Every folder must be a lower-case
- * route word, a [param] or a (group), and the file must be a lower-case chunk name. Anything else is
- * dropped entirely: app routes, a book number, an email, source paths. The whole string must be the
- * location.
+ * query such as ?dpl= are dropped, and the line and column are kept. The whole string must be the
+ * location. Every folder after the bundle root must be a Next bundle folder (chunks, app, pages …),
+ * one of the app's route folders, a [param] (plain or %5B…%5D) or _not-found / _error / _app. The file
+ * must be a Next route file (page, layout, route, not-found, error, loading …) or a Next runtime chunk
+ * (main-app, webpack, framework …), each with an optional -hex hash, or a hex / number chunk id.
+ * Anything else is dropped entirely: a book number or name, an email, source paths.
  */
 const LOCATION = /^(?:https?:\/\/[A-Za-z0-9.-]+(?::\d+)?)?(\/[^\s()?:@]+)(?:\?[^\s()@]*)?:(\d+):(\d+)$/;
-const BUNDLE_DIR = /^(?:[a-z0-9][a-z0-9_-]*|\[{1,2}(?:\.\.\.)?[a-zA-Z]+\]{1,2}|\([a-z0-9-]+\))$/;
-const BUNDLE_FILE = /^[a-z0-9][a-z0-9_-]*(?:\.[a-z0-9_-]+)*\.m?js$/;
+const BUNDLE_FOLDERS = new Set(['chunks', 'app', 'pages', 'css', 'media', 'ssr', 'edge', '_not-found', '_error', '_app']);
+const PARAM_DIR = /^(?:\[|%5B){1,2}(?:\.\.\.)?[a-zA-Z]+(?:\]|%5D){1,2}$/i;
+const BUNDLE_FILE = new RegExp(
+  '^(?:(?:page|layout|route|not-found|error|global-error|loading|default|template|' +
+    'main|main-app|webpack|webpack-runtime|framework|polyfills|_not-found|_error|_app)(?:-[0-9a-f]{1,40})?' +
+    '|[0-9a-f]{1,40}(?:-[0-9a-f]{1,40})?)\\.m?js$'
+);
+const bundleDir = (d: string) => BUNDLE_FOLDERS.has(d) || ROUTE_SEGMENTS.has(d) || PARAM_DIR.test(d);
 
 function bundlePath(path: string): string {
   let rest: string;
@@ -70,7 +89,7 @@ function bundlePath(path: string): string {
   const segs = rest.split('/').filter((s, i) => !(i === 0 && s === ''));
   const file = segs.pop() || '';
   // segs now starts with "_next","static" or ".next","server"; check the folders after those two.
-  if (!BUNDLE_FILE.test(file) || segs.length < 2 || !segs.slice(2).every((d) => BUNDLE_DIR.test(d))) return '';
+  if (!BUNDLE_FILE.test(file) || segs.length < 2 || !segs.slice(2).every(bundleDir)) return '';
   return (rest.startsWith('/') ? '/' : '') + [...segs, file].join('/');
 }
 
