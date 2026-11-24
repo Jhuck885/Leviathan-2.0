@@ -189,8 +189,14 @@ export async function twoMajorBook(caseKey: string, deleted: 'both' | 'two', raw
     const all = [...fixedNums, ...own.map((c) => c.sectionNum)].sort((a, b) => compareSectionNums(a, b));
     return all[all.length - 1] || String(m);
   };
-  const add = (major: number, contextNum: string, title: string) =>
+  const add = (major: number, contextNum: string, title: string) => {
+    // New section ids are 'c' + Date.now() + a 0-999 random: let the clock tick so two adds can't share one.
+    const t = Date.now();
+    while (Date.now() === t) {
+      /* wait for the next millisecond */
+    }
     apply(addCustomEdit(tpl.fixed, state(), { major, contextNum, level: 2, title, content: 'Text of ' + title }));
+  };
   add(1, lastOf(1), 'Two M1 A');
   add(1, byTitle('Two M1 A').sectionNum, 'Two M1 B');
   add(2, lastOf(2), 'Two M2 A');
