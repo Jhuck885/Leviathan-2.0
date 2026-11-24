@@ -94,7 +94,7 @@ describe('publish caps fail loud', () => {
 });
 
 describe('SERVER_PUBLISH_FONT Adventor switch', () => {
-  it('is Adventor by default (VERT approved 2026-11-04)', () => {
+  it('is Adventor by default', () => {
     expect(SERVER_PUBLISH_FONT).toBe('adventor');
     expect(serverPublishUsesAdventor()).toBe(true);
     const faces = serverAdventorFontFaceCss();

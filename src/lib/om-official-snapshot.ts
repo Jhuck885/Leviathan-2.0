@@ -15,7 +15,7 @@ export type LiveCartaDraft = {
 
 export const OM_SNAPSHOT_EVENT = 'mci-om-snapshot';
 
-/** The button's label (VERT 2026-10-21; renamed from the old "official snapshot" label). File name and contents are unchanged. */
+/** The button's label. File name and contents are unchanged. */
 export const EXPORT_WORKING_COPY_LABEL = 'Export working copy (.json)';
 export const EXPORT_WORKING_COPY_TITLE =
   'Saves the manual as it is now, including unsaved changes, to your computer. Not an official copy.';

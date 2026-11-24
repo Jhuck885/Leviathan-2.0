@@ -1,13 +1,13 @@
 // @vitest-environment node
-// PR #84 round 5 (SuperGrok r4): MUST a page before a custom first child (saved by id) under a
+// PR #84 round 5: MUST a page before a custom first child (saved by id) under a
 // parent-only heading with nothing of its own (3.6, 5.10) hoists above the heading like the numeric
 // case; S1 a page at the id of a custom heading that print takes as a template major's heading
 // (emitTemplateMajor, stored level-1 custom numbered as that major) prints at it.
-// PR #84 round 4 (SuperGrok r3): S1 a page stored at a custom id follows when that custom is deleted;
+// PR #84 round 4: S1 a page stored at a custom id follows when that custom is deleted;
 // S2 an unknown id in insertBefore is kept on reopen (end, like '5.99'); N1 a page at the id of a custom
 // heading on a template major prints at that major. Helpers as in om-page-anchor-r3.test.ts.
 // (r3 header kept below for the helpers' context)
-// PR #84 round 3 (SuperGrok r2 M1-M3):
+// PR #84 round 3:
 //  M1 a page at a custom section stores the custom's id once the custom's number changes, so a
 //     custom major renumbered onto a template major's number (delete Section 1: CMAJ 13 -> 12)
 //     keeps its pages; print puts them at CMAJ, not at template major 12 (shown 11.0).

@@ -1,6 +1,6 @@
 // @vitest-environment node
-// VERT: cover numberLineAbove/Below stay in stored JSON but must not print.
-// Designer rev1.1: fixed COVER_SPACING; blank title omits the line; number is last.
+// Cover numberLineAbove/Below stay in stored JSON but must not print.
+// Design spec rev1.1: fixed COVER_SPACING; blank title omits the line; number is last.
 import { describe, expect, it } from 'vitest';
 import { emptyCover, renderCoverPageHtml } from '@/lib/om-front-matter';
 import { COVER_SPACING } from '@/lib/om-cover-spacing';
@@ -64,7 +64,7 @@ describe('cover numberLine print path dropped', () => {
     ]);
   });
 
-  it('shared COVER_SPACING drives banner/title/number sizes (Designer one-line change)', () => {
+  it('shared COVER_SPACING drives banner/title/number sizes', () => {
     const html = renderCoverPageHtml(CTX, { ...emptyCover(), projectTitle: 'T', systemSpecs: 'S' });
     expect(html).toContain(`font-size:${COVER_SPACING.bannerPt}pt`);
     expect(html).toContain(`font-size:${COVER_SPACING.titlePt}pt`);

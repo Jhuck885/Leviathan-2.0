@@ -100,7 +100,7 @@ const CATEGORIES = ['eng', 'proc', 'om'];
 const REVISION_TYPES = ['review', 'approval'];
 
 export interface RowCheck {
-  /** Blocking: the row is not inserted unless VERT rules it in. */
+  /** Blocking: the row is not inserted unless a ruling lets it in. */
   invalid: string[];
   /** Informational: reported, never blocking. */
   warnings: string[];

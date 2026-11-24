@@ -25,7 +25,7 @@ type Props = {
   documentNumber: string;
   /** The manual still loaded in the builder (missing mid-session); null when it went missing at boot. */
   live: LiveCartaDraft | null;
-  /** Non-owner open of someone else's Working (Designer #131 follow-up 3). */
+  /** Non-owner open of someone else's Working. */
   workingUnavailable?: WorkingUnavailable | null;
 };
 

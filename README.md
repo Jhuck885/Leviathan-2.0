@@ -1,160 +1,93 @@
-# Leviathan – MCI Document Control & O&M SaaS
+# Leviathan: MCI Document Control and O&M Manual Builder
 
-Internal Document Number Generator and O&M Manual Builder for Motor Controls Inc.
+Leviathan is Motor Controls Inc.'s web app for issuing document numbers, keeping the document
+register, and building O&M manuals, written specifications and product change notices for each
+division (Flowtronex pump stations, WET treatment, FloBoy, control panels and engineering). It
+prints manuals to PDF, including attached cut-sheet PDFs.
 
-**Prototype (dev):** https://leviathan-smoky.vercel.app  
-**Production target:** private on-site SaaS on a **Windows server** (intranet only — not public internet).
+## Stack
 
----
+- Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS
+- PostgreSQL through Prisma (`prisma/schema.prisma`)
+- NextAuth (email and password sign-in)
+- Vercel hosting, with Vercel Blob for stored PDFs
+- PDF output: headless Chrome (`puppeteer-core`, `@sparticuz/chromium` on Vercel) and `pdf-lib`
+- Tests: Vitest (some tests use jsdom, some print in a local Google Chrome)
 
-## Platform (locked)
+## Requirements
 
-| Environment | Role |
-|-------------|------|
-| **Vercel** | Development / prototype only |
-| **Windows server (on-site)** | Production — Node.js (`next start`), network-local access only |
+- Node.js 20 or newer and npm
+- A PostgreSQL database
+- Google Chrome installed locally, for the print tests and local server-side PDF printing
 
-SharePoint Online / SPFx is **not** on the roadmap.
-
----
-
-## Division branding (locked)
-
-| Doc # prefix | Division | Branding |
-|--------------|----------|----------|
-| `MCI–PS–…` | Pump Station | **Flowtronex** |
-| `MCI–FB–…` | FloBoy | **FloBoy** |
-| `MCI–CP–…` | Control Panel | **MCI** |
-| `MCI–TRT–…` | Treatment | **WET** |
-
-Document number format (non-negotiable):
-
-```
-MCI–[TYPE]-[PROJ NO.]–[CLIENT]–[DESCRIPTION]–[DOC TYPE]–[REVISION]
-```
-
-Revision segment: `REV` + value with **no spaces** (e.g. `REV0.1`, `REVA`).
-
----
-
-## Current status
-
-| Area | Status |
-|------|--------|
-| Next.js 15 App Router (`feat/nextjs-scaffold`) | Active build |
-| Document Number Generator | Working |
-| O&M Builder (Flowtronex TOC 1–11) | Active — settle FTX first |
-| PDF export + section PDF packs (6–11) | Working |
-| Multi-user auth + shared SQL | **Deferred** (not required for Thursday Vercel ship) |
-
-Near-term focus: finish **Flowtronex (PS)** O&M quality on Vercel. Other divisions are copy/paste rebrands after FTX is locked.
-
----
-
-## Local development
+## Setup
 
 ```bash
-npm install
-npm run dev
+npm ci                       # installs packages and generates the Prisma client
+cp .env.example .env.local   # then fill in the values; see the comments in .env.example
+npx prisma db push           # creates the tables in the database DATABASE_URL points at
 ```
 
-Open http://localhost:3000
+Never commit real environment values. `.env` and `.env.*` files are git-ignored (except `.env.example`).
+
+## Run
 
 ```bash
-npm run build
-npm start
+npm run dev      # development server on http://localhost:3000
+npm run build    # production build (prisma generate + next build)
+npm start        # serve the production build
 ```
 
----
-
-## Windows server deployment (production)
-
-IT target: internal host only. High-level steps for the Windows box:
-
-1. Install **Node.js 20 LTS** (or newer).
-2. Clone this repo (or copy a release build artifact).
-3. On the server:
+## Check and test
 
 ```bash
-npm ci
-npm run build
-npm start
+npx tsc --noEmit # type check
+npm run lint     # ESLint
+npm test         # all Vitest tests
 ```
 
-4. Bind to an internal port (default `3000`). Put **IIS** (or another reverse proxy) in front if you need a stable hostname / HTTPS on the LAN.
-5. Restrict firewall to **site network only** — do not expose to the public internet.
+- Tests whose file names end in `-chrome.test.ts` print in a real Chrome. They look for
+  `CHROME_BIN`, then `/usr/bin/google-chrome`, `google-chrome-stable`, `chromium` or `chromium-browser`.
+- `src/__tests__/builder-print-freeze.test.ts` pins the printed output of every builder and template.
+  If it fails, the printed book changed. Set `PRINT_FREEZE_RAW=<dir>` to write the printed HTML, CSS and
+  text PDF for each case to `<dir>` for a diff.
+- Tests that need a database are skipped unless their environment variable points at a local,
+  disposable Postgres (see the comment at the top of each `*-db.test.ts` file).
 
-Optional later: run `node` as a Windows Service (e.g. node-windows / NSSM) so the app starts on boot.
+## Deploy
 
-Database and login for multi-user use are **not** required for the single-workstation / browser `localStorage` prototype. Add SQL + auth only when IT is ready for shared concurrent users.
+The app is deployed on Vercel (see `vercel.json`).
 
----
+- Every push to `main` builds and deploys production.
+- Other branches build a preview only when the newest commit message contains `[preview]`
+  (`scripts/vercel-ignore.sh`).
+- A daily scheduled job runs the stored-PDF sweep in dry-run mode (`/api/pdf-blobs/sweep?dry=1`).
+- CI (`.github/workflows/ci.yml`) runs the type check, lint, tests and build on every pull request.
 
-## Multi-user auth + SQL (later — not this week)
+## Project layout
 
-When multiple people need shared registers and drafts on the Windows host:
+| Path | What it holds |
+|------|---------------|
+| `src/app` | Pages and API routes |
+| `src/components` | React components (the O&M builder, register, dashboard) |
+| `src/lib` | Document numbering, templates, print and PDF code, storage and auth helpers |
+| `src/domain` | Document number rules and division configuration |
+| `src/repositories` | Database access for the register and O&M manuals |
+| `src/__tests__` | Vitest tests and fixtures |
+| `prisma` | Database schema and one-off SQL |
+| `public` | Logos, fonts, HMI page images and the pdf.js worker used in print |
+| `scripts` | Command-line tools (below) and the Vercel build filter |
 
-- **SQL:** SQL Server on the same network (natural fit) or Postgres  
-- **Auth:** simple credentials first, or domain/Entra if IT provides it  
-- **Storage:** register + O&M drafts move from browser `localStorage` into the database  
+## One-time import tools
 
-None of that blocks finishing Flowtronex O&M on Vercel by Thursday.
-
----
-
-## Scripts
-
-| Command | Purpose |
-|---------|---------|
-| `npm run dev` | Local development |
-| `npm run build` | Production build |
-| `npm start` | Run production build |
-| `npm run lint` | Lint |
-
----
+`scripts/import-lev1-register.ts` (`npm run register:import`) and `scripts/import-lev1-drafts.ts`
+(`npm run drafts:import`) copied the document register and saved O&M books from the previous version
+of the app. They are command-line only, insert-only and refuse to run without a reviewed plan and a
+fresh backup. Usage, environment variables and exit codes are in the comment at the top of each script.
 
 ## Third-party
 
-- DejaVu Sans 2.37 (`public/fonts/dejavu/DejaVuSans.ttf`), unmodified, under the DejaVu fonts license in `public/fonts/dejavu/LICENSE`. The backup text PDF embeds a subset of it for Symbol-menu arrows and the check mark.
-
-## One-time Lev1 register import (CLI)
-
-`scripts/import-lev1-register.ts` copies Lev1's `DocumentRegisterEntry` rows into Lev2. It is a CLI only (no app route), insert-only, and keeps ids, timestamps, status and `supersededBy` chains.
-
-- Dry run (default): `LEV1_DATABASE_URL=… LEV2_RO_DATABASE_URL=… npm run register:import -- --dry-run --out=/abs/dir/outside/repo`. Writes `plan.json`, `plan.sha256`, `report.md` and `report.json`. Both reads run in READ ONLY transactions.
-- Rulings for CONFLICT/INVALID rows: `--rulings=file.json` with `{"<lev1 id>": "skip" | "insert"}`. Clashes and twins can only be skipped.
-- Apply needs a quiet Lev2 window: nobody saving, numbering or issuing revisions in Leviathan 2.0 from the pg_dump until `--verify` passes.
-  - Back up the register table first (Supabase free has no backups): `pg_dump "$LEV2_ADMIN_DATABASE_URL" -Fc -t '"DocumentRegisterEntry"' --file=<dump>`.
-  - Then run `LEV1_DATABASE_URL=… LEV2_ADMIN_DATABASE_URL=… npm run register:import -- --apply --plan=<dir>/plan.json --plan-sha=<sha256 from the approved report.md> --backup=<dump>`.
-  - The backup must pass `pg_restore --list` with a `TABLE DATA public DocumentRegisterEntry` entry from the same database name. Its register rows must also match the Lev2 rows the reviewed plan read, by count and sha256, because every Supabase database is named `postgres`.
-  - A read-only re-plan runs first; a stale plan is refused before anything is written. Then the write transaction runs at READ COMMITTED with `LOCK TABLE "DocumentRegisterEntry" IN SHARE ROW EXCLUSIVE MODE` as its first statement, so the app's writes wait and every later statement sees all rows committed before the lock. It refuses unless the fresh plan is byte-equal to the reviewed plan, then inserts. After commit it re-checks the touched documents read-only and exits 5 on a twin or a second Current.
-  - A write already queued behind the lock still lands after commit. Only the post-commit check catches that, hence the quiet window. `npm run register:import -- --verify --plan=<dir>/plan.json` (read-only, `LEV2_RO_DATABASE_URL`) re-runs those checks on demand.
-  - The apply role needs SELECT and INSERT on "DocumentRegisterEntry", SELECT ("documentNumber") on "OmManualDraft", and MAINTAIN (PG17) or UPDATE (PG15/16) on "DocumentRegisterEntry" to take the lock. It has no DELETE.
-  - Rollback after commit: run as the table owner (`postgres`, for example in the Supabase SQL editor) with the ids from the apply manifest: `DELETE FROM "DocumentRegisterEntry" WHERE id = ANY(ARRAY[<manifest ids>]::text[])`.
-  - The structural fix for twins and double Currents is a unique index on `lower(translate("documentNumber", <dashes>, '-'))` plus a partial unique index allowing one Current per baseKey. That is a later, separate schema PR and is not in scope here.
-- Protected ids and numbers are hard-coded in `src/lib/register-import/plan.ts` and are never written.
-
-## One-time Lev1 O&M book import (CLI)
-
-`scripts/import-lev1-drafts.ts` copies Lev1's saved O&M books (`OmManualDraft`) into Lev2's `OmManualDraft`. Same shape as the register import: CLI only, insert-only, one locked transaction, plan-sha gated. Ids, numbers, owners and timestamps are kept as they are in Lev1.
-
-- Columns: both schemas carry the same 14 columns (`id`, `documentNumber`, `templateId`, `ctx`, `fields`, `customSections`, `mediaMap`, `cover`, `revisionRows`, `status`, `createdBy`, `updatedBy`, `createdAt`, `updatedAt`). The tool reads both live catalogs and lists every missing column, type or nullability difference, or extra unmapped column in the report's "Column mapping" section; any mismatch blocks. Nothing is defaulted. The only transforms are JSON text → `jsonb` and `timestamp(3)` → the same UTC instant.
-- Dry run (default): `LEV1_DATABASE_URL=… LEV2_RO_DATABASE_URL=… npm run drafts:import -- --dry-run --out=/abs/dir/outside/repo [--rulings=file.json]`. Writes `plan.json`, `plan.sha256`, `report.md` and `report.json`. Both reads run in READ ONLY transactions. Lev2 book content is never read, only id, number, status, updatedAt and an md5 fingerprint.
-- Report columns: number, title (client – description), size (bytes of the six JSON columns), owner / updatedAt, ruling.
-- Never written, hard-coded in `src/lib/drafts-import/plan.ts`: draft `cmvgz1fib0000l608bz18teh5`, the Lev2 WET master `UNNUMBERED-cnztfb3wvftg6ete7ccg`, `UNNUMBERED-2vdxj3qspqwlnh8dmgpe`, and any 0562 book (by number or ctx). `9999997` test books are skipped. Rulings cannot override these.
-- `TEMPLATE::` rows (or status `template`): default SKIP_TEMPLATE, listed with proposed ruling `skip`. Ruling one `insert` only works when no Lev2 row has its key; it can never replace or change an existing Lev2 template. Lev2 templates and the protected rows are fingerprinted in the plan and re-checked after commit.
-- Clashes: a Lev1 book (not ruled skip, protected or a test book) whose number matches a Lev2 book exactly, or after folding dashes/case/spaces (the drafts-list key), is CONFLICT and blocks. It can only be ruled `skip`. Lev2 rows are never updated.
-- Apply needs a quiet Lev2 window: nobody saving books in Leviathan 2.0 from the pg_dump until `--verify` and `--open-check` pass.
-  - Back up the table first: `pg_dump "$LEV2_ADMIN_DATABASE_URL" -Fc -t '"OmManualDraft"' --file=<dump>`.
-  - Then `LEV1_DATABASE_URL=… LEV2_ADMIN_DATABASE_URL=… npm run drafts:import -- --apply --plan=<dir>/plan.json --plan-sha=<sha256 from the approved report.md> --backup=<dump>`.
-  - The backup must pass `pg_restore --list` with a `TABLE DATA public OmManualDraft` entry, and its books must match the Lev2 books the reviewed plan read, by count and identity sha256.
-  - A read-only re-plan runs first. The write transaction then takes `LOCK TABLE "OmManualDraft" IN SHARE ROW EXCLUSIVE MODE` as its first statement, re-plans from live data, refuses unless byte-equal to the reviewed plan, inserts from the fresh Lev1 read, and verifies each inserted fingerprint before commit. Any error rolls everything back.
-  - `npm run drafts:import -- --verify --plan=<dir>/plan.json` (read-only) checks inserted fingerprints, guarded rows unchanged, and no drafts-list twins.
-  - `npm run drafts:import -- --open-check --plan=<dir>/plan.json` (read-only, `LEV2_RO_DATABASE_URL`) opens every imported book through the builder's server load path (`loadBook`), applies it with the builder's own load model (`applyDraftToState`: cover defaults, `initialOmMedia`, custom-section refile, default revision rows) and renders `buildOmDocumentHtml` as Preview does. It refuses guarded numbers before loading and never saves. It reads the database copy only; Drive is not configured for the check, so the newer-Drive-copy-first rule in `loadBook` is not exercised.
-  - Rollback after commit, as the table owner, with the ids from the apply manifest: `DELETE FROM "OmManualDraft" WHERE id = ANY(ARRAY[<manifest ids>]::text[])`.
-- Out of scope: PDF cutsheets. They are merged into the PDF at generation time and were never stored with a book, so there is nothing to move. The report notes, per book, how many section PDF entries have no stored file (neither bytes nor a Blob reference); those entries are copied as they are.
-- Book numbers that contain TEMPLATE but are not `TEMPLATE::` records import as ordinary books by default and show ruling "pending (VERT)" until ruled.
-
----
-
-Built for MCI Document Control workflows.
+- DejaVu Sans 2.37 (`public/fonts/dejavu/DejaVuSans.ttf`), unmodified, under the DejaVu fonts license in
+  `public/fonts/dejavu/LICENSE`. The backup text PDF embeds a subset of it for symbols.
+- TeX Gyre Adventor (`public/fonts/adventor/`), under the GUST Font License in that folder.
+- pdf.js worker (`public/pdfjs/`), Apache License 2.0, version in `public/pdfjs/PDFJS_VERSION`.

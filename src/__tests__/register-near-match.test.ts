@@ -3,7 +3,7 @@ import type { NextRequest } from 'next/server';
 import { checkNumberTarget } from '@/lib/om-number-target';
 import { closeRegisterMatch, editDistance, looksLikeMciNumber, normalizeNumberText } from '@/lib/register-near-match';
 
-// The register row VERT meant (mixed en dashes, as stored).
+// The register row the user meant (mixed en dashes, as stored).
 const SANDALS_ROW = {
   documentNumber: 'MCI\u2013TRT-1672330\u2013SANDALS\u2013ST LUCIA RO\u2013OMM\u2013REV0.1',
   client: 'SANDALS',
@@ -13,7 +13,7 @@ const SANDALS_ROW = {
 const SANDALS_HYPHEN = 'MCI-TRT-1672330-SANDALS-ST LUCIA RO-OMM-REV0.1';
 
 describe('closeRegisterMatch', () => {
-  it('finds the Sandals register number from what VERT typed, with or without OMM', () => {
+  it('finds the Sandals register number from what the user typed, with or without OMM', () => {
     expect(closeRegisterMatch('MCI-TRT-167230-SANDALS-ST LUCIA RO-OMM-REV0.1', [SANDALS_ROW])).toBe(SANDALS_HYPHEN);
     expect(closeRegisterMatch('MCI-TRT-167230-SANDALS-ST LUCIA RO-REV0.1', [SANDALS_ROW])).toBe(SANDALS_HYPHEN);
   });

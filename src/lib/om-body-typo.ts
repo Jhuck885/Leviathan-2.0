@@ -2,7 +2,7 @@
  * Body typography — one source of truth for section body text (print, preview,
  * PDF HTML, builder canvas, and the backup PDF writer).
  *
- * Mirrors COVER_SPACING: Designer drops new defaults here as one-line changes.
+ * Mirrors COVER_SPACING: new defaults go here as one-line changes.
  * Headings, cover and TOC chrome keep their own sizes; only body content tracks
  * OM_BODY_TYPO / the per-book Body text size control.
  *
@@ -12,7 +12,7 @@
 export const OM_BODY_TYPO = {
   /**
    * Default body size (px). Print/preview were 11; default is +2 = 13 so print
-   * and PDF match the builder screen (VERT, Nov 2). Body text size control
+   * and PDF match the builder screen. Body text size control
    * changes builder and print together.
    */
   bodyPx: 13,

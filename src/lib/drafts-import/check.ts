@@ -192,7 +192,7 @@ export function isTemplateRow(row: Pick<DraftRow, 'documentNumber' | 'status'>):
 }
 
 export interface DraftRowCheck {
-  /** Blocking; VERT may rule these in (RULABLE_REASONS) or skip them. */
+  /** Blocking; a reviewer may rule these in (RULABLE_REASONS) or skip them. */
   invalid: string[];
   warnings: string[];
 }

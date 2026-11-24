@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Masters never autosave (PLAN §2b / spec §7.1 / Designer #131 Must 1 / SG Should).
+ * Masters never autosave (PLAN §2b / spec §7.1 / #131).
  * Assert behavior — no POST /api/drafts for a Master silent save — not source-string pins.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

@@ -43,7 +43,7 @@ function dragEvent(type: string, target: EventTarget, related?: EventTarget | nu
 
 async function renderZone() {
   const host = document.createElement('div');
-  // Designer contrast target: muted hint on action-soft panel.
+  // Contrast target: muted hint on action-soft panel.
   host.style.background = '#EEF4FA';
   document.body.appendChild(host);
   const media: SectionMedia = { images: [], tables: [], alerts: [], pdfs: [] };

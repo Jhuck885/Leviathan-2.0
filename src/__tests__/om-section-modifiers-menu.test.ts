@@ -50,7 +50,7 @@ function controls(extra: Record<string, unknown> = {}, onChange: (m: SectionMedi
 }
 
 describe('Section / Data modifiers button and menu', () => {
-  it('one blue outline button replaces the row; the menu has the two groups in VERT order, headers are not items', async () => {
+  it('one blue outline button replaces the row; the menu has the two groups in the agreed order, headers are not items', async () => {
     const { el } = controls();
     const host = await mount(el);
     const btn = sectionMenuButton(host)!;
