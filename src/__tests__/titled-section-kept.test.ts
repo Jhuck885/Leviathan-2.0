@@ -159,6 +159,11 @@ const FRONT = [
     (p: Page): Page => ({ ...p, revisionRows: [{ ...p.revisionRows[0], revision: '0.2', date: '11.20.2026', description: 'Pump room 9999997 review' }] }),
     (p: Page) => expect(p.revisionRows[0]).toMatchObject({ revision: '0.2', date: '11.20.2026', description: 'Pump room 9999997 review' }),
   ],
+  [
+    'an edited Revision History table (cover.revisionTable, what the editor stores)',
+    coverEdit({ revisionTable: { id: 'revision-history', title: '', headers: ['Issue', 'Revision', 'Date', 'Revised Sections', 'Amendment / Description Of Change'], rows: [['{b}IFR{/b}', '0.1', '11.24.2026', 'ALL', 'Rev edit 9999997']] } }),
+    (p: Page) => expect((p.cover.revisionTable as { rows: string[][] }).rows[0][4]).toBe('Rev edit 9999997'),
+  ],
   ['a second revision row', (p: Page): Page => ({ ...p, revisionRows: [...p.revisionRows, { issue: 'IFA', revision: '1.0', date: '11.24.2026', revisedSections: 'ALL', description: 'For approval 9999997' }] }), (p: Page) => expect(p.revisionRows.map((r) => r.description)).toContain('For approval 9999997')],
   ['cover numberLineAbove', coverEdit({ numberLineAbove: 'LINE 9999997' }), coverHas({ numberLineAbove: 'LINE 9999997' })],
   ['a cover gap', coverEdit({ gapBeforeTitle: 4 }), coverHas({ gapBeforeTitle: 4 })],
