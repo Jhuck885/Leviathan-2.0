@@ -257,6 +257,13 @@ export function buildPrintCss(brandBlue: string, projectType = '', bodyFontSize?
     max-width: 100% !important;
     margin: 0 !important;
   }
+  .om-revision ${dataTable} { table-layout: auto !important; }
+  .om-revision ${dataTable} td, .om-revision ${dataTable} th, .om-revision ${dataTable} td *, .om-revision ${dataTable} th * {
+    white-space: nowrap !important;
+    overflow-wrap: normal !important;
+    word-wrap: normal !important;
+    word-break: keep-all !important;
+  }
   ${dataTable} td { color: #111 !important; padding: 5px 8px !important; border: 1px solid #111 !important; background: #fff !important; }
   .om-table-block { page-break-inside: auto !important; break-inside: auto !important; page-break-before: auto !important; }
   tr.om-shell-flow .om-table-block { page-break-inside: auto !important; break-inside: auto !important; }

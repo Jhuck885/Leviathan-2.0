@@ -204,6 +204,7 @@ describe('R8 revision page tables: ALL CAPS, no blank rows, every cell on one li
     ruleIt('R8-one-line', key, `${label(key)}: cells never wrap`, async () => {
       const p = await printed(key);
       revCells(p).forEach((td) => expect(styleOf(td)).toContain('white-space:nowrap'));
+      expect(p.css).toMatch(/\.om-revision table:not\(\.om-print-shell\):not\(\.om-cover-frame\) td[^{]*\{\s*white-space: nowrap !important;/);
     });
     ruleIt('R8-wording', key, `${label(key)}: the exact status and column words`, async () => {
       const p = await printed(key);
