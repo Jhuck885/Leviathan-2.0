@@ -14,6 +14,7 @@ import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
 
 const FONT = new Uint8Array(readFileSync('public' + SYMBOL_FONT_URL));
 const loadFont = () => Promise.resolve(FONT);
+const TYPED = ['\u2265', '\u2264', '\u03A9'];
 const DRAWN = ['\u2190', '\u2193', '\u2191', '\u2192', '\u2197', '\u2198', '\u2713', '\u0394'];
 const WINANSI = ['\u00B0', '\u00B5', '\u00A9', '\u2122', '\u00D8'];
 
@@ -47,7 +48,7 @@ const MAIN: Record<string, string> = {
   trt: 'fcfa4bb14a958e8da3c0187b0de7eab661dadf8b31ed23b3b714478077a26c5c', // TOC + 1 –
   trtMmf: '23f25d17aff2963efa366116acccfa3927e5d907df99e3d2b296b5556459d387', // TOC only
   ascii: 'e7e3826b8674c11ad41de1b0d6311ff1414c8597481c194a78f85606c6a04fa2', // unchanged
-  punct: 'dcae5b2787eec5b6d140f373e760cd091f2cb876ef941d53f7ce188ef95f7fdc', // – — ‘ ’ “ ” … é ½ now printed
+  punct: '8fc8e32a6f831a164cce331c3ec1d6b37e0ee0a529a002fdba32819c2980b865', // – — ‘ ’ “ ” … é ½ now printed; ≤ Ω drawn with the symbol font
 };
 
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
@@ -122,15 +123,15 @@ describe('backup PDF writer: output unchanged without Symbol-font characters', (
   it.each(Object.keys(PLAIN))('%s text', async (k) => {
     const loader = vi.fn(loadFont);
     expect(sha(await write(PLAIN[k], loader))).toBe(MAIN[k]);
-    expect(loader).not.toHaveBeenCalled();
+    expect(loader).toHaveBeenCalledTimes(k === 'punct' ? 1 : 0);
   });
 });
 
 describe('backup PDF writer: Symbol-menu characters print as themselves', () => {
-  it('covers exactly the non-WinAnsi characters of the Symbol menu', () => {
+  it('covers exactly the non-WinAnsi characters of the Symbol menu, plus typed ≥ ≤ Ω', () => {
     const menu = new Set(OM_SYMBOLS.flatMap((s) => Array.from(s.value)).filter((c) => c > '\u007e'));
-    expect(new Set([...SYMBOL_FONT_CHARS, ...WINANSI])).toEqual(menu);
-    expect([...SYMBOL_FONT_CHARS].sort()).toEqual([...DRAWN].sort());
+    expect(new Set([...SYMBOL_FONT_CHARS, ...WINANSI])).toEqual(new Set([...menu, ...TYPED]));
+    expect([...SYMBOL_FONT_CHARS].sort()).toEqual([...DRAWN, ...TYPED].sort());
   });
 
   it('keeps degree, micro, copyright and trademark in Helvetica (WinAnsi codes)', async () => {
@@ -158,6 +159,14 @@ describe('backup PDF writer: Symbol-menu characters print as themselves', () => 
     const symKeys = fonts.filter((f) => f.composite).map((f) => f.key);
     const symRuns = symKeys.reduce((n, key) => n + text.split(`${key} `).length - 1, 0);
     expect(symRuns).toBe(11); // 8 in the paragraph, 2 in the table row, 1 in the heading
+  });
+
+  it('draws typed ≥ ≤ Ω with the symbol font instead of a blank', async () => {
+    const loader = vi.fn(loadFont);
+    const { fonts, text } = await inspect(await write('<p>Head \u2265 5 ft, \u2264 10 \u03A9</p>', loader));
+    expect(loader).toHaveBeenCalledTimes(1);
+    const symKeys = fonts.filter((f) => f.composite).map((f) => f.key);
+    expect(symKeys.reduce((n, key) => n + text.split(`${key} `).length - 1, 0)).toBe(3);
   });
 
   it('embeds the font file only once per PDF and keeps link annotations', async () => {

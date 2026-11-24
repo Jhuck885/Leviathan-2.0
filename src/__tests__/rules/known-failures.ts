@@ -31,7 +31,6 @@ export const KNOWN_FAILURES: Record<string, Record<string, KnownFailure>> = {
   'R8-caps': { '*': { reason: 'revision page headers and cells print as typed (Issue, Revision, Initial draft for review)', fix: 'FAILURES.md F5' } },
   'R8-one-line': { '*': { reason: 'revision page cells wrap (white-space:normal)', fix: 'FAILURES.md F5' } },
   'R8-wording': { '*': { reason: 'the legend prints ISSUE FOR APPROVAL and the change column is Amendment / Description Of Change', fix: 'FAILURES.md F5' } },
-  'R9-pdf-pending': { '*': { reason: 'the text PDF draws a blank for ≥ ≤ Ω', fix: 'FAILURES.md F6' } },
   'R15-late-l1': {
     'trt-ro-preset': { reason: 'after Delete on 1.0, a level-1 added section at 1.6 drops the 9 added sections before it from the body', fix: 'the print-drop PR (branch lev2-print-drop-fix)' },
   },
