@@ -1460,7 +1460,14 @@ describe('the page with edits it could not save (superseded mid-session): Export
     );
     getDraft = { fields: { r0aField: 'Stored text' }, ctx: { documentNumber: X, projectType: 'TRT' }, updatedAt: '2026-11-20T12:00:00.000Z' };
     getExtra = { superseded: { currentRevision: 'B', currentNumber: 'MCI-OM-REV-B' } };
-    await open(X);
+    // The real page (OmBuilderClient + OmBuilder), as after a reload.
+    window.history.replaceState({}, '', '/om-builder?doc=' + X);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    await act(async () => {
+      root = createRoot(host);
+      root.render(createElement(OmBuilderClient));
+    });
     await until(() => !!document.querySelector('[data-testid="om-superseded-unsent"]'), 'the unsent line');
     await flush(700);
     expect(document.getElementById('om-canvas-root')!.hasAttribute('inert')).toBe(true);
