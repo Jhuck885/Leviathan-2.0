@@ -1,4 +1,4 @@
-import { brandLogoDataUrl } from './brand-logos';
+import { brandHeaderLogoDataUrl, brandLogoDataUrl } from './brand-logos';
 import { checkImageSrc } from './om-image-src';
 
 /** The cover fields the logo reads: an optional per-book upload and the size %. */
@@ -22,6 +22,16 @@ export function coverLogoSrc(cover: LogoCover | null | undefined, brandType: str
   if (!raw) return { src: brandLogoDataUrl(brandType), uploaded: false, broken: false };
   const check = checkImageSrc(raw);
   return check.ok ? { src: check.src, uploaded: true, broken: false } : { src: '', uploaded: true, broken: true };
+}
+
+/**
+ * The running header's logo: the same choice as the cover. A book with its own logo shows it in every
+ * header; a broken one shows no header logo rather than a different one. With no upload the brand
+ * default prints, as before (WET uses its header cut of the same mark).
+ */
+export function headerLogoSrc(cover: LogoCover | null | undefined, brandType: string): CoverLogo {
+  const logo = coverLogoSrc(cover, brandType);
+  return logo.uploaded ? logo : { ...logo, src: brandHeaderLogoDataUrl(brandType) };
 }
 
 /** Replace: the book's own cover logo. The size % stays as it is. */

@@ -3,7 +3,6 @@
 import { headerDocNumberInnerHtml, printedDocNumber } from './om-unnumbered';
 import { equalColWidths, OM_FONT_STACK, syncedRowKinds, tableHeaderBlue, type SectionTable } from './om-media';
 import {
-  brandHeaderLogoDataUrl,
   brandPageRule,
   HEADER_DOC_NUMBER_PT,
   HEADER_LOGO_HEIGHT,
@@ -17,7 +16,7 @@ import { renderPageTableHtml, renderStandaloneTableHtml } from './om-preview-med
 import { resolvedTableWidth } from './om-table-col-widths';
 import { isWrappedBold, unwrapBold, wrapBoldIf } from './om-rich-text';
 import { checkImageSrc, imageSrcAttr, imageUnavailableHtml } from './om-image-src';
-import { coverLogoSrc } from './om-cover-logo';
+import { coverLogoSrc, headerLogoSrc } from './om-cover-logo';
 
 export interface OmCoverData {
   /** null = cleared (print nothing). '' / omit = unset (template default). */
@@ -263,26 +262,37 @@ export function pageFooterHtml(): string {
   return '';
 }
 
+/** The cover field the running header shares: the book's chosen logo. */
+export type HeaderLogoCover = Pick<OmCoverData, 'logoDataUrl'>;
+
 export function pageHeaderHtml(
   projectType: string,
   documentNumber: string,
   wetTemplateId?: string | null,
-  workingOf?: string | null
+  workingOf?: string | null,
+  cover?: HeaderLogoCover | null
 ): string {
   const brand = brandProjectType({ projectType, documentNumber, wetTemplateId, workingOf });
-  const logo = brandHeaderLogoDataUrl(brand);
+  // One logo per book: the header reads the cover's choice, never a second brand pick.
+  const logo = headerLogoSrc(cover, brand);
   const h = HEADER_LOGO_HEIGHT;
+  // An upload can be any shape, so it is contained in the same box; the brand marks print as before.
+  const img = logo.broken
+    ? ''
+    : '<img src="' +
+      (logo.uploaded ? imageSrcAttr(logo.src) : logo.src) +
+      '" alt="Logo" crossorigin="anonymous" style="height:' +
+      h +
+      'px;width:auto;max-width:40%;' +
+      (logo.uploaded ? 'object-fit:contain;object-position:left center;' : '') +
+      'float:left;display:block;border:0;" />';
   return (
     '<div class="om-page-header" style="' +
     'margin-bottom:14px;padding-bottom:8px;border-bottom:' +
     brandPageRule(brand) +
     ';' +
     'overflow:visible;">' +
-    '<img src="' +
-    logo +
-    '" alt="Logo" crossorigin="anonymous" style="height:' +
-    h +
-    'px;width:auto;max-width:40%;float:left;display:block;border:0;" />' +
+    img +
     '<span class="om-doc-number" style="' +
     'display:block;margin-left:42%;text-align:right;' +
     'font-size:' + HEADER_DOC_NUMBER_PT + 'pt;color:#1C1C1C;font-weight:700;' +
@@ -430,6 +440,7 @@ function revisionColumnWidths(standardWidths: number[], extraCount: number): num
 }
 
 type RevisionCover = {
+  logoDataUrl?: string;
   revisionExtraColumns?: RevisionExtraColumn[];
   revisionHeaderSize?: number;
   revisionHiddenColumns?: string[];
@@ -689,7 +700,7 @@ export function renderRevisionPageHtml(
     `--om-table-blue:${blue};` +
     `">`;
   html += `<style>${OM_GRID_STYLE}</style>`;
-  html += pageHeaderHtml(ctx.projectType, ctx.documentNumber, ctx.wetTemplateId, ctx.workingOf);
+  html += pageHeaderHtml(ctx.projectType, ctx.documentNumber, ctx.wetTemplateId, ctx.workingOf, cover);
 
   html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:0 0 10px;color:#111;">Revision History</h2>`;
   // Both tables print as every other table does (the same renderer as a full-page table).
@@ -713,7 +724,8 @@ export function renderTocPageStart(
   _description: string,
   documentNumber: string,
   wetTemplateId?: string | null,
-  workingOf?: string | null
+  workingOf?: string | null,
+  cover?: HeaderLogoCover | null
 ): string {
   let html =
     `<div class="om-page om-toc" style="` +
@@ -722,7 +734,7 @@ export function renderTocPageStart(
     `font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;` +
     `padding:8px 0 16px;color:#111;background:#fff;` +
     `">`;
-  html += pageHeaderHtml(projectType, documentNumber, wetTemplateId, workingOf);
+  html += pageHeaderHtml(projectType, documentNumber, wetTemplateId, workingOf, cover);
   html += `<h2 style="text-align:center;font-size:14px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;margin:0 0 16px;color:#111;">Table of Contents</h2>`;
   return html;
 }
