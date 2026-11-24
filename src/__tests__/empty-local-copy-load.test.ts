@@ -127,4 +127,7 @@ describe('OmBuilder makes every load decision through the same rule', () => {
     expect(src.match(/localCopyWins\(/g)?.length).toBe(1);
     expect(src.match(/resolveDraftForLoad\(/g)?.length).toBe(1);
   });
+  it('sync-on-open (unsent browser changes) uses the same result: an empty browser copy is never sent', () => {
+    expect(src).toMatch(/!master &&\s*localWins &&/);
+  });
 });
