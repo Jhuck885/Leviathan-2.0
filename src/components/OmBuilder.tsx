@@ -65,6 +65,7 @@ import {
 import { bootDocumentNumberFromWindow } from '@/lib/om-draft-boot';
 import {
   contextAfterLoad,
+  fillContextFromStored,
   isMissingManual,
   isOpenedFromManual,
   isServerKnown,
@@ -1080,6 +1081,15 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         let adopted = false;
         if (draft && isOpenedFromManual(openedCtx) && draft.ctx) {
           const next = normalizeContext(contextAfterLoad(openedCtx, draft.ctx));
+          if (next) {
+            parsed = next;
+            adopted = true;
+          }
+        } else if (draft && draft.ctx) {
+          // A launcher that named only the number (Rename, Open Working copy, a link): the book's own
+          // saved details fill what it left out, so the header and template are the stored ones.
+          const filled = fillContextFromStored(openedCtx, draft.ctx);
+          const next = filled !== openedCtx ? normalizeContext(filled) : null;
           if (next) {
             parsed = next;
             adopted = true;
