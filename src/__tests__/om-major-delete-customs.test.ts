@@ -4,7 +4,8 @@
 // filed under that major stay in the book: on the canvas (om-major-bar-delete.test.ts), in the TOC and
 // in print, renumbered under the major's number. So the confirm counts the template subsections still
 // in the book, never custom ones.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { confirmRemoveTemplateSection } from '@/components/OmFieldBlock';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { getOmTemplate } from '@/lib/om-template';
 import { idsForMajor, majorSubsectionCount } from '@/lib/om-hide-sections';
@@ -12,6 +13,7 @@ import { majorDeleteKeeps } from '@/lib/om-major-headings';
 import { PRINT_CASES, printBook } from './fixtures/builder-print-cases';
 
 const MAJOR = 1;
+type CS = { id: string; title: string; box?: boolean; level?: number; sectionNum?: string };
 const doc = (html: string) => new DOMParser().parseFromString(html, 'text/html');
 const clean = (e: Element) => (e.textContent || '').replace(/\s+/g, ' ').trim();
 const toc = (html: string) => [...doc(html).querySelectorAll('.om-toc .toc-line')].map((e) => ({ num: clean(e.querySelector('.toc-num')!), line: clean(e) }));
@@ -81,5 +83,61 @@ describe('deleting a template major (RO Template book: 3 template subsections an
     expect(keeps).toEqual({ count: 10, heading: 'Site Notes', listed: true });
     expect(headings(after)).toContain(`Section ${MAJOR}.0 Site Notes`);
     expect(toc(after).find((t) => t.num === `${MAJOR}.0`)?.line).toBe('1.0Site Notes');
+  }, 60_000);
+
+  /** The RO book with its 1.0 added sections changed by `mut`, after 1.0's Delete: print/TOC headings and the confirm data. */
+  const afterDelete = async (mut: (l: CS[]) => CS[]) => {
+    const book = (await printBook(PRINT_CASES['trt-ro-preset'])) as unknown as {
+      ctx: Record<string, unknown> & { sectionOverrides?: { hidden?: string[] } };
+      sectionOverrides?: { hidden?: string[] };
+      customSections: Record<number, CS[]>;
+    };
+    book.customSections = { ...book.customSections, [MAJOR]: mut(book.customSections[MAJOR]) };
+    const tpl = getOmTemplate('TRT', book.ctx as never);
+    const ids = idsForMajor(tpl.fixed, MAJOR);
+    const hidden = [...(book.sectionOverrides?.hidden || []), ...ids];
+    const html = buildOmDocumentHtml({
+      ...book,
+      sectionOverrides: { ...book.sectionOverrides, hidden },
+      ctx: { ...book.ctx, sectionOverrides: { ...book.ctx.sectionOverrides, hidden } },
+    } as never);
+    const keeps = majorDeleteKeeps({ tpl, customSections: book.customSections, sectionOverrides: book.sectionOverrides || {} } as never, MAJOR, ids);
+    return { html, keeps, tocLines: toc(html).map((t) => t.line), heads: headings(html) };
+  };
+
+  it('two added level-1 sections under the major: they print and list as 1.0 and 2.0, so no single heading is named', async () => {
+    const { keeps, tocLines, heads } = await afterDelete((l) => [
+      { ...l[0], id: 'first-l1', title: 'First L1', level: 1, sectionNum: '1' },
+      l[0],
+      l[1],
+      { ...l[0], id: 'second-l1', title: 'Second L1', level: 1, sectionNum: '1.5' },
+      ...l.slice(2),
+    ]);
+    expect(tocLines.slice(0, 4)).toEqual(['1.0First L1', '1.1Purpose', '1.2Disclaimer and Limitations', '2.0Second L1']);
+    expect(tocLines[11]).toBe('3.0System Description');
+    expect(heads).toContain('Section 1.0 First L1');
+    expect(heads).toContain('Section 2.0 Second L1');
+    expect(heads).toContain('Section 3.0 System Description');
+    expect(keeps).toEqual({ count: 11, heading: null, listed: false });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    confirmRemoveTemplateSection('1.0', 'Introduction', 3, keeps);
+    expect(confirm.mock.calls[0][0]).toBe('Delete Section 1.0 and its 3 subsections?\n\nIt will drop from the body and the Table of Contents. You can restore it later from the section list.\n\nYour 11 added sections stay in the book under their own headings.');
+    console.log('CONFIRM 11', JSON.stringify(confirm.mock.calls[0][0]));
+    confirm.mockRestore();
+  }, 60_000);
+
+  it('an added level-1 section numbered after the other added sections: it heads 2.0, the others list before it, so no single heading is named', async () => {
+    const { keeps, tocLines, heads } = await afterDelete((l) => [...l, { ...l[0], id: 'late-l1', title: 'Late L1', level: 1, sectionNum: '1.6' }]);
+    expect(tocLines.slice(0, 2)).toEqual(['1.1Purpose', '1.2Disclaimer and Limitations']);
+    expect(tocLines[9]).toBe('2.0Late L1');
+    expect(tocLines.some((t) => t.startsWith('1.0'))).toBe(false);
+    expect(heads).toContain('Section 2.0 Late L1');
+    expect(heads.some((h) => h.startsWith('Section 1.0'))).toBe(false);
+    expect(keeps).toEqual({ count: 10, heading: null, listed: false });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    confirmRemoveTemplateSection('1.0', 'Introduction', 3, keeps);
+    expect(confirm.mock.calls[0][0]).toBe('Delete Section 1.0 and its 3 subsections?\n\nIt will drop from the body and the Table of Contents. You can restore it later from the section list.\n\nYour 10 added sections stay in the book under their own headings.');
+    console.log('CONFIRM 10', JSON.stringify(confirm.mock.calls[0][0]));
+    confirm.mockRestore();
   }, 60_000);
 });

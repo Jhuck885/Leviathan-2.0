@@ -159,6 +159,7 @@ describe("a search hit on a template major's title", () => {
     confirmRemoveTemplateSection('3.0', 'Operation', 4, { count: 9, heading: 'Section 3', listed: false });
     confirmRemoveTemplateSection('3.0', 'Operation', 4, { count: 1, heading: 'Site Notes', listed: true });
     confirmRemoveTemplateSection('3.0', 'Operation', 4, { count: 10, heading: 'Site Notes', listed: true });
+    confirmRemoveTemplateSection('3.0', 'Operation', 4, { count: 11, heading: null, listed: false });
     const texts = confirm.mock.calls.map((c) => String(c[0]));
     const ask = 'Delete Section 3.0 and its 4 subsections?\n\n' + tail;
     expect(texts[0]).toBe(ask);
@@ -166,6 +167,8 @@ describe("a search hit on a template major's title", () => {
     expect(texts[2]).toBe(ask + '\n\nYour 9 added sections stay in the book. They print under a heading named "Section 3", which the Table of Contents does not list.');
     expect(texts[3]).toBe(ask + '\n\nYour 1 added section stays in the book under a heading named "Site Notes".');
     expect(texts[4]).toBe(ask + '\n\nYour 10 added sections stay in the book under a heading named "Site Notes".');
+    // More than one heading over them: no single heading is named.
+    expect(texts[5]).toBe(ask + '\n\nYour 11 added sections stay in the book under their own headings.');
     console.log('CONFIRM TEXTS', JSON.stringify(texts, null, 1));
   });
 
@@ -182,6 +185,11 @@ describe("a search hit on a template major's title", () => {
     // An added level-1 section becomes the heading (and the TOC lists it) instead of the placeholder.
     const withL1 = [{ ...plain, id: 'l1', title: 'Site Notes', level: 1 as const, sectionNum: '1' }, ...draft.customSections[MAJOR]];
     expect(majorDeleteKeeps({ ...input, customSections: { ...draft.customSections, [MAJOR]: withL1 } }, MAJOR, ids)).toEqual({ count: 10, heading: 'Site Notes', listed: true });
+    // Two added level-1 sections, or one after the others: more than one heading, so none is named.
+    const twoL1 = [withL1[0], plain, { ...plain, id: 'l1b', title: 'Second L1', level: 1 as const, sectionNum: '1.5' }, ...draft.customSections[MAJOR].filter((c) => c.id !== plain.id)];
+    expect(majorDeleteKeeps({ ...input, customSections: { ...draft.customSections, [MAJOR]: twoL1 } }, MAJOR, ids).heading).toBeNull();
+    const lateL1 = [...draft.customSections[MAJOR], { ...plain, id: 'late', title: 'Late L1', level: 1 as const, sectionNum: '1.6' }];
+    expect(majorDeleteKeeps({ ...input, customSections: { ...draft.customSections, [MAJOR]: lateL1 } }, MAJOR, ids).heading).toBeNull();
   });
 
   it('the major confirm names the count: none, one, many', () => {

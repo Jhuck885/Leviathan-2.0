@@ -238,22 +238,30 @@ export function majorTocHeadingsFromState(input: MajorHeadingInput): { num: stri
 
 /**
  * What a template major's Delete leaves behind (Delete hides template ids only): its added sections
- * (custom, non-box) stay in the book, under the heading print then shows for that major. That heading is
- * its first added level-1 section, which the TOC lists too, or else the "Section n" placeholder, which
- * print shows but the TOC does not list (`listed` false).
+ * (custom, non-box) stay in the book. `heading` names the one heading print then shows over all of them:
+ * an added level-1 section that comes first (the TOC lists it, `listed`), or the "Section n" placeholder
+ * (the TOC does not list it). When they print under more than one heading (two added level-1 sections,
+ * or a level-1 section after other added sections), `heading` is null: no single heading is accurate.
  */
 export function majorDeleteKeeps(
   input: MajorHeadingInput,
   major: number,
   hideIds: string[]
-): { count: number; heading: string; listed: boolean } {
-  const count = (input.customSections[major] || []).filter((c) => !c.box).length;
-  if (!count) return { count, heading: '', listed: false };
+): { count: number; heading: string | null; listed: boolean } {
+  const kept = (input.customSections[major] || []).filter((c) => !c.box);
+  const count = kept.length;
+  if (!count) return { count, heading: null, listed: false };
   const after: MajorHeadingInput = {
     ...input,
     sectionOverrides: { ...input.sectionOverrides, hidden: [...(input.sectionOverrides?.hidden || []), ...hideIds] },
   };
-  const step = majorHeadingsFromState(after).find((h) => h.customOnly && h.major === major);
-  const listed = (displayDensifiedFromState(after).customSections[major] || []).some((c) => c.level === 1 && !c.box && !c.page);
-  return { count, heading: step?.title || `Section ${major}`, listed };
+  const heads = majorHeadingsFromState(after).filter((h) => h.customOnly && h.major === major);
+  const bucket = (displayDensifiedFromState(after).customSections[major] || []).filter((c) => !c.box);
+  const l1s = bucket.filter((c) => c.level === 1 && !c.page);
+  const allHere = kept.every((c) => bucket.some((b) => b.id === c.id));
+  const l1First =
+    l1s.length === 0 ||
+    (l1s.length === 1 && bucket.every((c) => c.id === l1s[0].id || compareSectionNums(String(c.sectionNum), String(l1s[0].sectionNum)) > 0));
+  if (heads.length !== 1 || !allHere || !l1First) return { count, heading: null, listed: false };
+  return { count, heading: heads[0].title, listed: l1s.length === 1 };
 }
