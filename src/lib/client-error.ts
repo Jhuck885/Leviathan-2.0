@@ -106,8 +106,8 @@ export function resetClientErrorCount() {
 export function reportClientError(error: unknown, where: string): void {
   if (typeof window === 'undefined' || sentThisPage >= CLIENT_ERROR_PER_PAGE) return;
   sentThisPage += 1;
-  const report = reportFor(error, where, window.location.pathname);
   try {
+    const report = reportFor(error, where, window.location.pathname);
     void fetch(CLIENT_ERROR_PATH, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
