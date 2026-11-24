@@ -83,7 +83,8 @@ window.__mount = (d) => {
 const PROBE = `(() => {
   const box = (id) => document.getElementById('om-sec-' + id).getBoundingClientRect().width;
   const textWidth = (id) => { const el = document.getElementById('om-sec-' + id); const cs = getComputedStyle(el); return el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); };
-  const cells = [...document.querySelectorAll('textarea[rows="1"]')].filter((t) => !t.closest('#om-sec-revision'));
+  // A table cell is a rich-text box (data-om-rich-cell), or its plain textarea fallback.
+  const cells = [...document.querySelectorAll('[data-om-rich-cell], textarea[rows="1"]')].filter((t) => !t.closest('#om-sec-revision'));
   return {
     cells: cells.length,
     clipped: cells.filter((t) => t.scrollHeight > t.clientHeight + 1).length,
