@@ -29,7 +29,11 @@ vi.mock('@/components/AppNav', async () => {
 const builder = vi.hoisted(() => ({ clicks: 0 }));
 vi.mock('@/components/OmBuilder', async () => {
   const { createElement: h } = await import('react');
-  return { OmBuilder: () => h('button', { type: 'button', onClick: () => (builder.clicks += 1) }, 'Save Draft') };
+  // The page hands its unsaved flag to the builder, whose save-state chip shows it ("Unsaved changes").
+  return {
+    OmBuilder: ({ unsaved }: { unsaved?: boolean }) =>
+      h('div', null, h('button', { type: 'button', onClick: () => (builder.clicks += 1) }, 'Save Draft'), unsaved ? h('span', null, 'Unsaved changes') : null),
+  };
 });
 
 import { OmSaveCloseButton } from '@/components/OmSaveCloseButton';

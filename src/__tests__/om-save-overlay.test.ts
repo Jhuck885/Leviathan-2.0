@@ -436,7 +436,9 @@ describe('wiring in the app', () => {
     expect(b).toMatch(/const baseline = loadedBaselineRef\.current;/);
     expect(b).toMatch(/persistableDraftFingerprint\(/);
     expect(b).toMatch(/if \(now === baseline\) return;/);
-    expect(b).toMatch(/void postDraft\(true\);/);
+    // AutoSave posts silently through autoSave (postDraft(true)), which only announces start and result.
+    expect(b).toMatch(/const result = await postDraft\(true\);/);
+    expect(b).toMatch(/void autoSave\(\);/);
     const client = src('src/app/om-builder/OmBuilderClient.tsx');
     expect(client).toMatch(/e\.key === 's' \|\| e\.key === 'S'\)\) \{\s*e\.preventDefault\(\);\s*void requestSave\(\{ manual: true \}\);/);
     // The Leave dialog's Save keeps its own flow (no overlay).

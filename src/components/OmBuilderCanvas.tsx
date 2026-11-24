@@ -1,5 +1,6 @@
 'use client';
 
+import type { SaveChipView } from '@/lib/om-save-state';
 import { bookRole } from '@/lib/om-book-role';
 import { isOwner } from '@/lib/owner';
 import { SessionEmailContext } from '@/lib/session-email-context';
@@ -334,6 +335,11 @@ export function OmBuilderCanvas(props: {
   /** Save status colour: green after a confirmed save, red after a failed one. */
   draftTone?: SaveTone;
   draftAlert?: string;
+  /** The save-state chip for the document strip. */
+  saveChip?: SaveChipView;
+  onRetrySave?: () => void;
+  /** The book opened read-only (a superseded revision): the canvas can be read, not edited. */
+  readOnly?: boolean;
   /** Check panel (builder-only; not in print). */
   checkPanel?: ReactNode;
   dirty?: boolean;
@@ -349,7 +355,7 @@ export function OmBuilderCanvas(props: {
     toggleMajor, toggleSub, hideIds, renameSection, deleteSection, removedItems, restoreSections, restoredAll,
     showPreview, previewRef, buildPreviewHTML, generatePreview, generatePdf, saveDraft,
     saveBusy, pdfBusy, draftStatus, draftTone, draftAlert, checkPanel,
-    dirty, savedAt, onOpenedWorking, onPublished,
+    dirty, savedAt, onOpenedWorking, onPublished, saveChip, onRetrySave, readOnly = false,
   } = props;
   const owner = isOwner(useContext(SessionEmailContext));
   const masterReadOnly = bookRole(ctx.documentNumber, ctx) === 'master' && !owner;
@@ -630,6 +636,9 @@ export function OmBuilderCanvas(props: {
         draftStatus={draftStatus}
         draftTone={draftTone}
         draftAlert={draftAlert}
+        saveChip={saveChip}
+        onRetrySave={onRetrySave}
+        readOnly={readOnly}
         docCtx={ctx}
         dirty={!!dirty}
         savedAt={savedAt}
@@ -647,8 +656,12 @@ export function OmBuilderCanvas(props: {
         }
       />
       {/* A docked navigation pane sets --om-nav-ml so the column centres beside it; unset, the margin stays auto. */}
+      {/* Read-only (a superseded revision): the canvas is inert (no typing, clicks or focus) and its edit
+          controls are hidden (globals.css [data-om-readonly]); it still scrolls and the nav pane still jumps. */}
       <div
         id={CANVAS_ROOT_ID}
+        inert={readOnly || undefined}
+        data-om-readonly={readOnly ? '' : undefined}
         className="mx-auto px-3.5 py-4"
         style={
           {

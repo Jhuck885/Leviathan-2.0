@@ -20,6 +20,8 @@ import { PublishMasterControls } from './PublishMasterControls';
 import { SaveCopyAsMasterDialog } from './SaveCopyAsMasterDialog';
 import { MASTER_DIVISIONS, type MasterDivision } from '@/lib/om-master-link';
 import type { SaveTone } from '@/lib/om-save-status-tone';
+import type { SaveChipView } from '@/lib/om-save-state';
+import { OmSaveStateChip } from './OmSaveStateChip';
 import type { CustomSection } from './OmSectionInsert';
 import type { FixedSection } from '@/lib/om-template';
 import type { SectionOverrides } from '@/lib/om-section-overrides';
@@ -54,6 +56,11 @@ type Props = {
   draftTone?: SaveTone;
   /** A save refusal that must be read in full (superseded revision); shown under the strip, wrapping. */
   draftAlert?: string;
+  /** The save-state chip (Saved · time / Unsaved changes / Saving… / Not saved), right of the number. */
+  saveChip?: SaveChipView;
+  onRetrySave?: () => void;
+  /** A read-only revision: the menu's saving and blanking actions are off. */
+  readOnly?: boolean;
   /** Ctx for Working/Master badge and Publish controls. */
   docCtx?: { manualStatus?: unknown; masterName?: unknown; projectType?: unknown; workingOf?: unknown; documentNumber?: string };
   /** True when the builder has unsaved edits (disables Publish). */
@@ -137,6 +144,9 @@ export function OmBuilderToolsSlot({
   draftStatus = '',
   draftTone = null,
   draftAlert = '',
+  saveChip,
+  onRetrySave,
+  readOnly = false,
   docCtx,
   dirty = false,
   savedAt = () => '',
@@ -256,8 +266,8 @@ export function OmBuilderToolsSlot({
             below: stripBottom,
           }}
           items={[
-            { label: 'Save draft', hint: isMac() ? '\u2318S' : 'Ctrl+S', onSelect: () => onSaveDraft?.(), disabled: saveBusy },
-            { label: 'Save & close', onSelect: () => void saveClose.run(), disabled: saveClose.busy },
+            { label: 'Save draft', hint: isMac() ? '\u2318S' : 'Ctrl+S', onSelect: () => onSaveDraft?.(), disabled: saveBusy || readOnly },
+            { label: 'Save & close', onSelect: () => void saveClose.run(), disabled: saveClose.busy || readOnly },
             { kind: 'separator' },
             { label: 'Preview document', onSelect: () => onPreview?.() },
             { label: 'Generate PDF', onSelect: () => onGeneratePdf?.(), disabled: pdfBusy },
@@ -270,7 +280,7 @@ export function OmBuilderToolsSlot({
               ? ([{ label: 'Save copy as Master\u2026', onSelect: () => setSaveCopyOpen(true) }] satisfies TableMenuItem[])
               : []),
             { kind: 'separator' },
-            { label: 'Blank document\u2026', danger: true, onSelect: () => void startBlankOmSession() },
+            { label: 'Blank document\u2026', danger: true, onSelect: () => void startBlankOmSession(), disabled: readOnly },
           ]}
         />
         <span className="min-w-0 md:overflow-hidden flex items-baseline gap-2 text-[13px] text-[#4A4A4A]">
@@ -296,6 +306,7 @@ export function OmBuilderToolsSlot({
             />
           ) : null}
         </span>
+        {saveChip ? <OmSaveStateChip view={saveChip} onRetry={onRetrySave} /> : null}
         <span className="flex-1" />
         {onBodyFontSizeChange ? (
           <label
@@ -307,6 +318,7 @@ export function OmBuilderToolsSlot({
               data-testid="om-body-font-size"
               className="h-8 md:h-7 rounded border border-gray-300 bg-white px-1.5 text-[12px] text-[#1C1C1C] focus:outline-none focus:ring-2 focus:ring-[#1565A3]"
               value={bodyFontSize}
+              disabled={readOnly}
               onChange={(e) => onBodyFontSizeChange(Number(e.target.value) as OmBodySizePx)}
             >
               {OM_BODY_TYPO.choicesPx.map((px) => (

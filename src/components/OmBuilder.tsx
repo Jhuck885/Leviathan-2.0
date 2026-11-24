@@ -89,8 +89,11 @@ import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
 import { answerOpenBookProbes, createSaveNowResponder, markBookOpenedHere, requestSave } from '@/lib/om-open-book-save';
 import { createSaveOverlayStore, saveOverlayOutcome } from '@/lib/om-save-overlay';
-import { createSaveToneController, SAVE_FAILED_STATUS, type SaveTone } from '@/lib/om-save-status-tone';
+import { createSaveToneController, type SaveTone } from '@/lib/om-save-status-tone';
 import { OmSaveOverlayHost } from './OmSaveOverlay';
+import { OmSupersededBar } from './OmSupersededBar';
+import { readSupersededInfo, saveChipView, saveErrorCopy, type SupersededInfo } from '@/lib/om-save-state';
+import { downloadOfficialSnapshot, readOpenBuilderDraft } from '@/lib/om-official-snapshot';
 import {
   OM_DISCARD_LOCAL_EVENT,
   OM_NEWER_COPY_EVENT,
@@ -135,7 +138,6 @@ import {
   NEWER_COPY_TITLE,
   NEWER_ELSEWHERE_MESSAGE,
   STALE_SAVE_MESSAGE,
-  STALE_SAVE_STATUS,
   newerNoticeTakesFocus,
   type NewerNoticeTrigger,
   pendingSignInSave,
@@ -211,6 +213,18 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   const [syncOnOpen, setSyncOnOpen] = useState(false);
   // The server refused the save because this revision is superseded: its message, shown in full.
   const [supersededMsg, setSupersededMsg] = useState('');
+  // The book opened as a superseded revision (the register said so on open): read-only from the
+  // first paint. Nothing on this page saves, AutoSaves or keeps a copy in this browser.
+  const [readOnlySuperseded, setReadOnlySuperseded] = useState<SupersededInfo | null>(null);
+  const readOnlyRef = useRef(false);
+  readOnlyRef.current = !!readOnlySuperseded;
+  // The save-state chip: a server save running now, the changes kept here being sent on open, and the
+  // last server save's result on this page.
+  const [serverSaving, setServerSaving] = useState(false);
+  const [syncingOnOpen, setSyncingOnOpen] = useState(false);
+  const [lastSaveResult, setLastSaveResult] = useState<SaveResult | null>(null);
+  // When the last server save landed here (the chip's time when the reply carries no stamp).
+  const [landedAt, setLandedAt] = useState('');
   // When this tab first kept a save in this browser during the hold (0: none).
   const heldSinceRef = useRef(0);
   const skipLocalOnLeaveRef = useRef(false);
@@ -315,7 +329,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   }, [sectionOverrides.hidden]);
 
   const persistLocalNow = useCallback((force = false) => {
-    if (!ctx || discardedRef.current) return;
+    if (!ctx || discardedRef.current || readOnlyRef.current) return;
     if (!force && !isOmAutosaveOn()) return;
     try {
       // File > Blank document just replaced this book's copy here; the page leaving still shows the old book.
@@ -515,6 +529,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       });
       if (silent && stamp === lastServerStampRef.current) return { kind: 'saved', drive: false };
       serverBusyRef.current = true;
+      setServerSaving(true);
       // Set once the server keeps the book; a Save Draft the server kept with the restored book ends Restore all's Undo.
       let kept = false;
       try {
@@ -583,6 +598,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
             !silent &&
             isOwner(emailRef.current) &&
             bookRole(ctx.documentNumber, ctx) === 'master';
+          // The save-state chip says Saved with the time; the status line keeps only what the chip can't say.
+          void onDrive;
           setDraftStatus(
             !allPicturesSent
               ? silent
@@ -590,15 +607,9 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
                 : 'Book text saved. Pictures were too large for one upload and stayed in this browser.'
               : masterLive
                 ? 'Saved: live for everyone.'
-                : onDrive
-                  ? silent
-                    ? 'AutoSaved to Google Drive'
-                    : 'Draft saved to Google Drive.'
-                  : silent
-                    ? 'AutoSaved'
-                    : 'Draft saved. Open this number again any time.'
+                : ''
           );
-          clearDraftStatusLater(!allPicturesSent || !silent ? 8000 : 4000);
+          if (!allPicturesSent || masterLive) clearDraftStatusLater(8000);
           return resultFromServerReply({ ok: res.ok, status: res.status, data });
         }
         // An HTTP-OK reply with data.ok false is not a server save either: browser-only.
@@ -618,7 +629,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           if (!newerElsewhereRef.current) newerTriggerRef.current = silent ? 'autosave' : 'save-command';
           setStaleSave(true);
           setNewerElsewhere(true);
-          setDraftStatus(STALE_SAVE_STATUS);
+          // The chip reads "Not saved: newer copy elsewhere"; the notice says the rest.
+          setDraftStatus('');
           return resultFromServerReply({ ok: res.ok, status: res.status, data });
         }
         // Superseded: the full message goes in the banner; the status line keeps it short.
@@ -629,19 +641,15 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         }
                 const superseded = data.code === SUPERSEDED_CODE && !!data.error;
         if (superseded) setSupersededMsg(data.error || '');
-        // A failed save says so and stays (red) until the next save lands.
-        setDraftStatus(
-          result.kind !== 'browser-only'
-            ? ''
-            : SAVE_FAILED_STATUS + ' ' + (superseded ? 'Saved in this browser only.' : 'Saved in this browser only. ' + result.reason)
-        );
-        if (result.kind !== 'browser-only') clearDraftStatusLater(8000);
+        // A failed save: the chip turns red ("Not saved: kept in this browser") until the next save lands.
+        setDraftStatus('');
         return result;
       } catch {
-        setDraftStatus(SAVE_FAILED_STATUS + ' Saved in this browser only (server unreachable).');
+        setDraftStatus('');
         return { kind: 'browser-only', reason: 'The server could not be reached.' };
       } finally {
         serverBusyRef.current = false;
+        setServerSaving(false);
         // `customSections` / `sectionOverrides` here are the ones this save sent (this call's render).
         loadedBaselineRef.current = persistableDraftFingerprint({
           fields,
@@ -689,10 +697,6 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     setMasterAutosaveLocked(isMaster);
     return () => setMasterAutosaveLocked(false);
   }, [ctx]);
-  useEffect(() => {
-    if (!ctx || bookRole(ctx.documentNumber, ctx) !== 'master') return;
-    if (unsaved) setDraftStatus('Unsaved changes');
-  }, [unsaved, ctx, setDraftStatus]);
 
   const [saveTone, setSaveTone] = useState<SaveTone>(null);
   const [saveToneCtl] = useState(() => createSaveToneController({ onChange: setSaveTone }));
@@ -701,10 +705,20 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     async (silent: boolean): Promise<SaveResult> => {
       const result = await postDraftToServer(silent);
       saveToneCtl.report(result);
+      setLastSaveResult(result);
+      if (result.kind === 'saved' || result.kind === 'saved-text-only') setLandedAt(new Date().toISOString());
       return result;
     },
     [postDraftToServer, saveToneCtl]
   );
+  // AutoSave announces its start and result like the save command does, so the page's unsaved flag
+  // (and the save-state chip) clears once the server has the book and no edit came after its copy.
+  const autoSave = useCallback(async (): Promise<SaveResult> => {
+    window.dispatchEvent(new CustomEvent(OM_SAVE_START_EVENT));
+    const result = await postDraft(true);
+    window.dispatchEvent(new CustomEvent(OM_SAVE_RESULT_EVENT, { detail: result }));
+    return result;
+  }, [postDraft]);
 
   useEffect(() => {
     if (!ctx || !checked) return;
@@ -716,7 +730,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   // there is no hold. Its key stays until a server save of this book lands (see postDraft).
   const owedRunForRef = useRef('');
   useEffect(() => {
-    if (!ctx || !checked || newerElsewhere) return;
+    if (!ctx || !checked || newerElsewhere || readOnlySuperseded) return;
     const doc = ctx.documentNumber;
     let owed = false;
     try {
@@ -743,7 +757,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     owedRunForRef.current = doc;
     // Through the save command, so the page hears the result (unsaved flag) and a new hold holds it again.
     void runSaveCommandRef.current();
-  }, [ctx, checked, serverHold, signedInEmail, newerElsewhere, setDraftStatus]);
+  }, [ctx, checked, serverHold, signedInEmail, newerElsewhere, readOnlySuperseded, setDraftStatus]);
 
   // Read by window listeners; set during render so it is current before any effect of this commit runs.
   serverHoldRef.current = !!serverHold;
@@ -786,6 +800,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         isHeld: () => serverHoldRef.current,
         persistLocal: (force) => persistLocalRef.current(force),
         post: () => postDraftRef.current(false),
+        isReadOnly: () => readOnlyRef.current,
         markPending: () => {
           try {
             if (doc) {
@@ -817,8 +832,9 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       saveRunningRef.current = false;
       setSaveBusy(false);
       // A save refused as stale is not a connection problem: the newer-version notice says what happened.
+      // The error card names the cause (superseded, refused, network…) and offers Retry only when it can work.
       if (overlayId !== undefined)
-        saveOverlay.controller.finish(staleRefusedRef.current ? 'quiet' : saveOverlayOutcome(result), overlayId);
+        saveOverlay.controller.finish(staleRefusedRef.current ? 'quiet' : saveOverlayOutcome(result), overlayId, saveErrorCopy(result));
       window.dispatchEvent(new CustomEvent(OM_SAVE_RESULT_EVENT, { detail: result }));
     }
   };
@@ -900,12 +916,13 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     setSyncOnOpen(false);
     markBuilderEdited();
     if (!isOmAutosaveOn() || serverHoldRef.current || newerElsewhereRef.current || blankPendingRef.current) return;
-    if (serverSaveBlocked(missingDocRef.current)) return;
-    void runSaveCommandRef.current();
+    if (serverSaveBlocked(missingDocRef.current) || readOnlyRef.current) return;
+    setSyncingOnOpen(true);
+    void runSaveCommandRef.current().finally(() => setSyncingOnOpen(false));
   }, [syncOnOpen, ctx, checked]);
 
   useEffect(() => {
-    if (!ctx || !checked || serverHold || newerElsewhere) return;
+    if (!ctx || !checked || serverHold || newerElsewhere || readOnlySuperseded) return;
     if (!isOmAutosaveOn()) return;
     const t = window.setTimeout(() => {
       if (blankPendingRef.current || discardedRef.current) return;
@@ -935,10 +952,10 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         });
         if (now === baseline) return;
       }
-      void postDraft(true);
+      void autoSave();
     }, 10000);
     return () => window.clearTimeout(t);
-  }, [ctx, checked, serverHold, newerElsewhere, fields, customSections, cover, revisionRows, sectionOverrides, mediaMap, postDraft]);
+  }, [ctx, checked, serverHold, newerElsewhere, readOnlySuperseded, fields, customSections, cover, revisionRows, sectionOverrides, mediaMap, autoSave]);
 
   // Ask the server again while on hold: a 200 turns AutoSave on, a 404 for a known book shows it as missing.
   useEffect(() => {
@@ -1000,7 +1017,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     };
     document.addEventListener('visibilitychange', onVis);
     const onToggle = () => {
-      if (isOmAutosaveOn() && !serverHoldRef.current && !newerElsewhereRef.current && !blankPendingRef.current) void postDraft(true);
+      if (isOmAutosaveOn() && !serverHoldRef.current && !newerElsewhereRef.current && !blankPendingRef.current && !readOnlyRef.current) void autoSave();
     };
     window.addEventListener(OM_AUTOSAVE_EVENT, onToggle);
     return () => {
@@ -1009,7 +1026,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener(OM_AUTOSAVE_EVENT, onToggle);
     };
-  }, [persistLocalNow, postDraft]);
+  }, [persistLocalNow, autoSave]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1096,6 +1113,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         const ctrl = new AbortController();
         const timer = window.setTimeout(() => ctrl.abort(), 12000);
         let openWorkingUnavailable: WorkingUnavailable | null = null;
+        let openSuperseded: SupersededInfo | null = null;
         try {
           const sentAt = Date.now();
           const res = await fetch('/api/drafts/' + encodeURIComponent(parsed.documentNumber), {
@@ -1105,6 +1123,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           serverStatus = res.status;
           const data = await res.json().catch(() => null);
           if (res.ok && data?.draft) {
+            openSuperseded = readSupersededInfo(data.superseded);
             serverSavedAtRef.current = String(data.draft.updatedAt || data.draft.savedAt || '');
             openedVersion = String(data.draft.serverVersion || '');
             const pub = String(data.draft.publishedOn || '').trim() || publishedOnYmd(data.draft.updatedAt || data.draft.savedAt);
@@ -1168,7 +1187,11 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         const shift = loadClockShift(openClock);
         // A Blank document not saved yet is shown as it is: nothing of the old server copy is filled back in.
         const blankWins = blankPendingRef.current && localCopyWins(serverDraft, localDraft, shift);
-        const draft = (blankWins ? localDraft : resolveDraftForLoad(serverDraft, localDraft, shift)) as LoadedDraft | null;
+        // A superseded revision shows the stored copy: nothing on this page can save a newer one.
+        if (openSuperseded && !cancelled) setReadOnlySuperseded(openSuperseded);
+        const draft = (
+          openSuperseded && serverDraft ? serverDraft : blankWins ? localDraft : resolveDraftForLoad(serverDraft, localDraft, shift)
+        ) as LoadedDraft | null;
         if (blankPendingRef.current && serverDraft && !localCopyWins(serverDraft, localDraft, shift)) {
           // The server copy is newer than the blank: it is the one shown, so nothing is left unsaved.
           blankPendingRef.current = false;
@@ -1207,7 +1230,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         // they are based on the version this browser last had, and are sent once the page is up.
         const master = (serverDraft as { role?: string } | null)?.role === 'master' || bookRole(parsed.documentNumber, parsed) === 'master';
         const pendingHere =
-          !!serverDraft && !!localDraft && !!draft && !blankPendingRef.current && !master &&
+          !!serverDraft && !!localDraft && !!draft && !blankPendingRef.current && !master && !openSuperseded &&
           localCopyWins(serverDraft, localDraft, shift) &&
           openedFingerprint(parsed, draft as LoadedDraft) !== openedFingerprint(parsed, serverDraft as LoadedDraft);
         if (pendingHere) serverVersionRef.current = { doc: parsed.documentNumber, version: storedVersion || openedVersion };
@@ -1537,6 +1560,24 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     [customSections, tpl, sectionOverrides.hidden]
   );
 
+  // Read-only: every section opens, since the section bars can't be clicked open on a read-only page.
+  useEffect(() => {
+    if (!readOnlySuperseded) return;
+    const majors: Record<number, boolean> = {};
+    const subs: Record<string, boolean> = {};
+    tpl.sectionGroups.forEach((g) => {
+      majors[g.major] = true;
+      g.subs.forEach((sub) => {
+        subs[sub.key] = true;
+      });
+    });
+    extraMajors.forEach((m) => {
+      majors[m] = true;
+    });
+    setOpenMajors((prev) => ({ ...prev, ...majors }));
+    setOpenSubs((prev) => ({ ...prev, ...subs }));
+  }, [readOnlySuperseded, tpl, extraMajors]);
+
   const xrefValue = useMemo<XrefContextValue>(() => {
     const model: XrefModel = {
       fixed: tpl.fixed,
@@ -1651,6 +1692,16 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     );
   }
 
+  // The save-state chip in the document strip (one fixed spot, every builder and book type).
+  const saveChip = saveChipView({
+    dirty: unsaved,
+    saving: serverSaving || saveBusy,
+    syncing: syncingOnOpen,
+    readOnly: !!readOnlySuperseded,
+    last: lastSaveResult,
+    savedAt: serverSavedAtRef.current || landedAt,
+  });
+
   // The newer-copy notice: in the content column above Check (normal flow, never over the nav pane).
   const newerCopyNotice = newerElsewhere ? (
     <div
@@ -1724,6 +1775,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         {serverHoldMessage(serverHold.status)}
       </div>
     ) : null}
+    {readOnlySuperseded ? <OmSupersededBar documentNumber={ctx.documentNumber} info={readOnlySuperseded} /> : null}
     {ctx && bookRole(ctx.documentNumber, ctx) === 'master' && !isOwner(emailRef.current) ? (
       <MasterReadOnlyBar masterNumber={ctx.documentNumber} publishedOn={publishedOn} projectType={ctx.projectType} />
     ) : null}
@@ -1738,6 +1790,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           ctx={ctx}
           savedAt={() => serverSavedAtRef.current}
           unsaved={unsaved}
+          saveFirst={() => requestSave({ manual: true })}
           onJump={(target) => {
             const pages: Record<string, string> = { context: CANVAS_ROOT_ID, cover: 'om-sec-cover', revision: 'om-sec-revision', toc: 'om-sec-toc' };
             const page = pages[target];
@@ -1795,6 +1848,9 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       draftStatus={draftStatus}
       draftTone={saveTone}
       draftAlert={supersededMsg}
+      saveChip={saveChip}
+      onRetrySave={() => void requestSave({ manual: true })}
+      readOnly={!!readOnlySuperseded}
       dirty={unsaved}
       savedAt={() => serverSavedAtRef.current}
       onOpenedWorking={(n) => {
@@ -1813,6 +1869,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     <OmSaveOverlayHost
       store={saveOverlay}
       onRetry={() => void requestSave({ manual: true })}
+      onExport={() => void downloadOfficialSnapshot(readOpenBuilderDraft())}
       editorId={CANVAS_ROOT_ID}
     />
     </TablePrintContext.Provider>

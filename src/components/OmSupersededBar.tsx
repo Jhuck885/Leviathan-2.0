@@ -1,0 +1,50 @@
+'use client';
+
+import { omBuilderHref } from '@/lib/om-draft-boot';
+import { bareRevision, parseDocumentNumber } from '@/domain/document-number';
+import { supersededBarText, type SupersededInfo } from '@/lib/om-save-state';
+import { useCopyBook } from './OmCopyBookButton';
+
+/**
+ * A superseded revision opens read-only (Designer D-P0-2): a full-width info bar above the canvas,
+ * not over the nav pane. [Open REV x] is the primary action and [Copy to new number] the secondary.
+ * Same bar for every builder and book type. Editor only; nothing here prints.
+ */
+export function OmSupersededBar({ documentNumber, info }: { documentNumber: string; info: SupersededInfo }) {
+  const thisRevision = bareRevision(parseDocumentNumber(documentNumber)?.revision || '');
+  const copy = useCopyBook(documentNumber);
+  const openLabel = info.currentRevision ? `Open REV ${info.currentRevision}` : 'Open current revision';
+  return (
+    <div
+      role="status"
+      data-testid="om-superseded-readonly"
+      className="print:hidden border-b border-[#D5E0EC]"
+      style={{ borderLeft: '3px solid #1565A3', background: '#EEF3F8' }}
+    >
+      <div className="mx-auto flex flex-wrap items-center gap-3 px-3 py-2 text-[13px] text-[#1C1C1C]">
+        <p className="min-w-0 flex-1 m-0">
+          <strong>{supersededBarText(thisRevision, info)}</strong> This revision is read-only.
+          {copy.msg ? <span className={copy.failed ? 'ml-2 text-[#C41230]' : 'ml-2 text-[#4A4A4A]'}>{copy.msg}</span> : null}
+        </p>
+        <button
+          type="button"
+          data-testid="om-superseded-copy"
+          onClick={() => void copy.run()}
+          disabled={copy.busy}
+          className="inline-flex items-center text-[12px] font-semibold px-3 py-1.5 rounded border border-[#1565A3] bg-white text-[#1565A3] hover:bg-blue-50 disabled:opacity-40 shrink-0"
+        >
+          {copy.busy ? 'Copying\u2026' : 'Copy to new number'}
+        </button>
+        {info.currentNumber ? (
+          <a
+            href={omBuilderHref(info.currentNumber)}
+            data-testid="om-superseded-open-current"
+            className="inline-flex items-center text-[12px] font-semibold px-3 py-1.5 rounded border border-[#1565A3] bg-[#1565A3] text-white hover:bg-[#0F4F82] shrink-0"
+          >
+            {openLabel}
+          </a>
+        ) : null}
+      </div>
+    </div>
+  );
+}

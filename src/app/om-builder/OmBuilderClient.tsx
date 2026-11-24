@@ -14,7 +14,6 @@ import {
   hasOwedServerSave,
   leaveActionFor,
   OM_DISCARD_LOCAL_EVENT,
-  OM_NEWER_COPY_EVENT,
   OM_SAVE_RESULT_EVENT,
   OM_SAVE_START_EVENT,
   type SaveResult,
@@ -42,30 +41,12 @@ export default function OmBuilderClient() {
   // Why the Leave dialog's save did not let the page go (null: the plain question).
   const [leaveNotice, setLeaveNotice] = useState<{ message: string; offerExport: boolean } | null>(null);
   const [booted, setBooted] = useState(false);
-  const [masterOpen, setMasterOpen] = useState(false);
-  // The newer-copy notice already says these changes are not saved: no Unsaved strip beside it.
-  const [newerCopyShown, setNewerCopyShown] = useState(false);
-  useEffect(() => {
-    const on = (e: Event) => setNewerCopyShown(!!(e as CustomEvent<boolean>).detail);
-    window.addEventListener(OM_NEWER_COPY_EVENT, on);
-    return () => window.removeEventListener(OM_NEWER_COPY_EVENT, on);
-  }, []);
   const dirtyRef = useRef(false);
   const editRevRef = useRef(createEditRevision());
 
   useEffect(() => {
     dirtyRef.current = dirty;
   }, [dirty]);
-
-  useEffect(() => {
-    const sync = () => setMasterOpen(document.documentElement.dataset.omBookRole === 'master');
-    sync();
-    const mo = typeof MutationObserver !== 'undefined'
-      ? new MutationObserver(sync)
-      : null;
-    mo?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-om-book-role'] });
-    return () => mo?.disconnect();
-  }, []);
 
   useEffect(() => {
     let owed = false;
@@ -219,14 +200,7 @@ export default function OmBuilderClient() {
   return (
     <div className="min-h-screen bg-[#f0f2f5]">
       <AppNav />
-      {dirty && !masterOpen && !newerCopyShown ? (
-        <div
-          data-testid="om-unsaved-strip"
-          className="bg-amber-50 border-b border-amber-200 text-center text-[11px] font-semibold text-amber-800 py-1"
-        >
-          Unsaved changes — Ctrl+S or Save Draft. Do not save if the TOC looks wrong.
-        </div>
-      ) : null}
+      {/* Unsaved changes show in the save-state chip in the document strip (no strip here, no layout shift). */}
 
       {booted ? <OmBuilder unsaved={dirty} /> : (
         <div className="flex items-center justify-center py-24">

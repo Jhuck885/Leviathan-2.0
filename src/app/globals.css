@@ -128,3 +128,18 @@ body {
 )):not(.om-field-plain) {
   border-color: var(--field-border);
 }
+
+/* A read-only revision (superseded): the canvas is inert, and its edit controls are hidden so the book
+   reads as a document. Text fields stay visible (inert, so they can't be typed in). Editor only. */
+[data-om-readonly] button,
+[data-om-readonly] input[type='range'],
+[data-om-readonly] input[type='file'],
+[data-om-readonly] input[type='color'] {
+  display: none !important;
+}
+[data-om-readonly] input,
+[data-om-readonly] textarea,
+[data-om-readonly] select,
+[data-om-readonly] [contenteditable] {
+  background-color: #f7f8fa;
+}

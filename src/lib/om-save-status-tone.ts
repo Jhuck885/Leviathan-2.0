@@ -22,7 +22,7 @@ export function saveToneFor(r: SaveResult): SaveTone {
       return 'error';
     case 'failed':
       // Another save still running, or no book open yet: nothing was tried.
-      return r.reason === 'busy' || r.reason === 'no-context' ? null : 'error';
+      return r.reason === 'busy' || r.reason === 'no-context' || r.reason === 'read-only' ? null : 'error';
     default:
       return null;
   }
