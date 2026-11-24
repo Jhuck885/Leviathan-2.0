@@ -1,10 +1,12 @@
-# Rule suite: known failures on main (2a3e58b)
+# Rule suite: known failures on main
+
+Found on 2a3e58b; rechecked on 08de0f1 (after #233).
 
 Found by `npm run test:rules` (`src/__tests__/rules`, rule table in `src/__tests__/rules/RULES.md`). Each entry is in `src/__tests__/rules/known-failures.ts`; a fix deletes its entry, and the test then has to pass. All repros use the 9999997 fixtures only.
 
 | Id | Rule | Cases | Owner |
 | --- | --- | --- | --- |
-| F1 | R1 chosen logo on every header | all 31 | one-logo PR, branch lev2-one-logo (not fixed here) |
+| F1 | R1 chosen logo on every header | all 31 | fixed on main by #233; R1-chosen passes and its entry is removed |
 | F2 | R4 one numbering source (body = TOC = nav) | PS blank, PS MNT, custom books | fix PR stacked on the suite |
 | F3 | R5 delete leaves no gaps; R4/R15 for the same state | RO Template book, WET master with RO body | needs a product call first (see below) |
 | F4 | R6 opening never changes the book | WSP for PS and TRT (4 cases) | fix PR stacked on the suite |
@@ -12,7 +14,9 @@ Found by `npm run test:rules` (`src/__tests__/rules`, rule table in `src/__tests
 | F6 | R9 ≥ ≤ Ω in the text PDF | all 31 | fix PR stacked on the suite (print change already approved) |
 | F7 | R15 late level-1 print drop | RO Template book | print-drop PR, branch lev2-print-drop-fix (not fixed here) |
 
-## F1 Header ignores the logo chosen for the book
+## F1 Header ignores the logo chosen for the book (fixed by #233)
+
+- Status: fixed on main 08de0f1. `pageHeaderHtml` now takes the cover and uses `headerLogoSrc(cover, brand)` (`src/lib/om-cover-logo.ts`), the cover's own choice; with no upload the brand mark prints (WET its header cut). R1-chosen passes on all 31 cases.
 
 - Repro: any book; set `cover.logoDataUrl` (Cover panel, upload a logo). The cover prints it; every page header still prints the brand logo.
 - Root cause: `src/lib/om-front-matter.ts:266-273` `pageHeaderHtml` picks `brandHeaderLogoDataUrl(brand)` from the project type; the cover uses `coverLogoSrc(cover, brand)` at `om-front-matter.ts:316`. Two sources.
