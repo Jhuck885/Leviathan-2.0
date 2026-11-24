@@ -322,7 +322,8 @@ describe('Restore removed: a custom owned by another removed section does not st
       expect(all.overrides.removedAfter).toBeUndefined();
       expect(all.overrides.removedUnder).toBeUndefined();
     });
-    it(`${c.projectType}: one-by-one in template, reverse and 60 random orders is well-formed every step`, { timeout: 30_000 }, () => {
+    // About 14 s for TRT on one free core and over 40 s on a shared CI runner: a long sweep, not a hang.
+    it(`${c.projectType}: one-by-one in template, reverse and 60 random orders is well-formed every step`, { timeout: 120_000 }, () => {
       const { d } = setup();
       const ids = d.overrides.hidden.slice();
       const rnd = seeded(c === PS ? 11 : 13);
