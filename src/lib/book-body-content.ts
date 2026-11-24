@@ -9,7 +9,7 @@
 
 export const EMPTY_SAVE_CODE = 'EMPTY_OVER_CONTENT';
 export const EMPTY_SAVE_MESSAGE =
-  'Not saved: this page shows no book text, but the saved copy has text, so it was not replaced. This page is kept in this browser.';
+  'Not saved: this page shows no book text, but the saved copy has text, so it was not replaced. Reload the book to see the saved copy.';
 
 type BodyLike = { fields?: unknown; customSections?: unknown; mediaMap?: unknown } | null | undefined;
 

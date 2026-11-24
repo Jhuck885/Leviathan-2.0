@@ -148,14 +148,12 @@ describe('text boxes count as book content', () => {
     }
   });
 
-  it('the client refusal keeps the page in this browser before it refuses, and says so', async () => {
+  it('the client refusal does not keep the empty page, and points to Reload book', async () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync('src/components/OmBuilder.tsx', 'utf8');
     const at = src.indexOf('emptiesStoredBody(');
     const block = src.slice(at, src.indexOf("reason: 'empty-over-content'", at));
-    expect(block.indexOf('persistLocalNow(true)')).toBeGreaterThan(-1);
-    expect(block.indexOf('persistLocalNow(true)')).toBeLessThan(block.indexOf('setDraftStatus(EMPTY_SAVE_MESSAGE)'));
-    expect(EMPTY_SAVE_MESSAGE).toContain('kept in this browser');
-    expect(EMPTY_SAVE_MESSAGE).not.toMatch(/reload/i);
+    expect(block).not.toContain('persistLocalNow(');
+    expect(EMPTY_SAVE_MESSAGE).toBe('Not saved: this page shows no book text, but the saved copy has text, so it was not replaced. Reload the book to see the saved copy.');
   });
 });

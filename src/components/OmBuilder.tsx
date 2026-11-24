@@ -91,6 +91,7 @@ import { answerOpenBookProbes, createSaveNowResponder, markBookOpenedHere, reque
 import { createSaveOverlayStore, saveOverlayOutcome } from '@/lib/om-save-overlay';
 import { createSaveToneController, SAVE_FAILED_STATUS, type SaveTone } from '@/lib/om-save-status-tone';
 import { OmSaveOverlayHost } from './OmSaveOverlay';
+import { requestStoredReload, takeStoredReload } from '@/lib/om-reload-stored';
 import {
   OM_SAVE_RESULT_EVENT,
   OM_SAVE_START_EVENT,
@@ -322,8 +323,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       // File > Blank document is the one deliberate replace: its own Save Draft sends it.
       const replaceWithEmpty = blankPendingRef.current && !silent;
       if (!replaceWithEmpty && emptiesStoredBody({ fields, customSections, mediaMap: mediaMapRef.current || mediaMap }, storedBodyRef.current)) {
-        // Refused: keep this page in this browser first, so the message's "kept in this browser" is true.
-        persistLocalNow(true);
+        // Refused. This page has no book text, so it is not kept: Reload book opens the saved copy.
         setDraftStatus(EMPTY_SAVE_MESSAGE);
         return { kind: 'failed', reason: 'empty-over-content' };
       }
@@ -948,6 +948,13 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
             ...localDraft,
             mediaMap: applyLocalMediaMirror(parsed.documentNumber, localDraft.mediaMap),
           };
+        }
+        // Reload book (after a refused empty save): the saved copy, not this browser's empty one.
+        try {
+          localDraft = takeStoredReload(parsed.documentNumber, localDraft, sessionStorage, localStorage);
+          if (!localDraft) localSavedAt = undefined;
+        } catch {
+          // No storage: the normal open below.
         }
         const paint = (draft: LoadedDraft | null) => {
           // The open state is taken from the very context the canvas renders (set by applyDraftToState).
@@ -1659,6 +1666,14 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     <OmSaveOverlayHost
       store={saveOverlay}
       onRetry={() => void requestSave({ manual: true })}
+      onReloadBook={() => {
+        try {
+          requestStoredReload(ctx?.documentNumber || '', sessionStorage);
+        } catch {
+          // No storage: a plain reload.
+        }
+        window.location.reload();
+      }}
       editorId={CANVAS_ROOT_ID}
     />
     </TablePrintContext.Provider>

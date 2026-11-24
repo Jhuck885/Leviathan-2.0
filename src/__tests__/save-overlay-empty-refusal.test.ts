@@ -42,9 +42,23 @@ describe('error card text', () => {
     });
   };
   const card = () => document.querySelector('[data-testid="om-save-overlay-card"]')?.textContent || '';
+  const buttons = () => [...document.querySelectorAll('[data-testid="om-save-overlay-card"] button')].map((b) => b.textContent);
+  it('refused empty save: Reload book (primary) and Close, no Retry; Reload book opens the saved copy', async () => {
+    const store = createSaveOverlayStore();
+    let retries = 0;
+    let reloads = 0;
+    await act(async () => root.render(createElement(OmSaveOverlayHost, { store, onRetry: () => void (retries += 1), onReloadBook: () => void (reloads += 1) })));
+    await save(store, { kind: 'failed', reason: 'empty-over-content' });
+    expect(buttons()).toEqual(['Reload book', 'Close']);
+    expect(document.activeElement?.textContent).toBe('Reload book');
+    await act(async () => (document.querySelector('[data-testid="om-save-overlay-card"] button') as HTMLButtonElement).click());
+    expect(reloads).toBe(1);
+    expect(retries).toBe(0);
+  });
+
   it('shows the refusal message, not "check your connection"', async () => {
     const store = createSaveOverlayStore();
-    await act(async () => root.render(createElement(OmSaveOverlayHost, { store, onRetry: () => {} })));
+    await act(async () => root.render(createElement(OmSaveOverlayHost, { store, onRetry: () => {}, onReloadBook: () => {} })));
     await save(store, { kind: 'failed', reason: 'empty-over-content' });
     expect(card()).toContain(EMPTY_SAVE_MESSAGE);
     expect(card()).not.toContain(SAVE_ERROR_SUBLINE);
@@ -59,5 +73,6 @@ describe('error card text', () => {
     await act(async () => root.render(createElement(OmSaveOverlayHost, { store, onRetry: () => {} })));
     await save(store, { kind: 'browser-only', reason: 'The server could not be reached.' });
     expect(card()).toContain(SAVE_ERROR_SUBLINE);
+    expect(buttons()).toEqual(['Retry', 'Close']);
   });
 });

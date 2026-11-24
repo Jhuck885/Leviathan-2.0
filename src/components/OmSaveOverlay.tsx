@@ -29,10 +29,13 @@ export function OmSaveOverlay({
   onClose,
   editorId,
   errorSubline,
+  onReload,
 }: {
   view: SaveOverlayView;
   onRetry: () => void;
   onClose: () => void;
+  /** A refused empty save: the primary action is Reload book (Retry would be refused again). */
+  onReload?: () => void;
   /** The error card's own words when the general line would be wrong (a refused empty save). */
   errorSubline?: string;
   /** The editor element that gets aria-busy while saving. */
@@ -161,10 +164,10 @@ export function OmSaveOverlay({
             <button
               ref={retryRef}
               type="button"
-              onClick={onRetry}
-              className={`w-[84px] h-7 rounded-[4px] bg-[#1565A3] text-white text-[12px] font-semibold ${focusRing}`}
+              onClick={onReload || onRetry}
+              className={`${onReload ? 'px-3' : 'w-[84px]'} h-7 rounded-[4px] bg-[#1565A3] text-white text-[12px] font-semibold ${focusRing}`}
             >
-              Retry
+              {onReload ? 'Reload book' : 'Retry'}
             </button>
             <button
               ref={closeRef}
@@ -219,10 +222,13 @@ function ErrorIcon() {
 export function OmSaveOverlayHost({
   store,
   onRetry,
+  onReloadBook,
   editorId,
 }: {
   store: SaveOverlayStore;
   onRetry: () => void;
+  /** Opens the saved copy of this book; offered instead of Retry after a refused empty save. */
+  onReloadBook?: () => void;
   editorId?: string;
 }) {
   const view = useSyncExternalStore(store.subscribe, store.getView, () => HIDDEN_VIEW);
@@ -245,6 +251,7 @@ export function OmSaveOverlayHost({
       onClose={store.controller.close}
       editorId={editorId}
       errorSubline={errorSubline}
+      onReload={errorSubline && onReloadBook ? onReloadBook : undefined}
     />
   );
 }
