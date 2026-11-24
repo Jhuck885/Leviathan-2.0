@@ -167,7 +167,7 @@ describe('M2: the section a page is placed at is removed', () => {
       else for (const x of ['PB12', 'PB5', 'PB53']) expect(around(TRT, st, x).prev).toMatch(/^1\.0 /);
     });
   }
-  // r3 (SuperGrok M2/M3): a page whose section never prints keeps main's place, the end, in stored order.
+  // r3: a page whose section never prints keeps main's place, the end, in stored order.
   it('a page placed at a section that is not shown prints at the end, as on main', () => {
     const st = withPages(base0(), [page('pgF', 'PFRONT', { insertAfter: 'front' }), page('pgO', 'PORPHB', { insertBefore: '5.99' }), page('pgP', 'PORPHA', { insertAfter: '7.7' })]);
     expect(spot(TRT, st, 'PFRONT')).toBe('front');

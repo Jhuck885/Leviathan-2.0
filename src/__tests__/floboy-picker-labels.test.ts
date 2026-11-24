@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { masterPickerLabel, shortMasterId } from '@/lib/om-master-picker-label';
 import { PS_OM_TEMPLATES } from '@/lib/om-ps-templates';
 
-describe('masterPickerLabel uniqueness (SG Should 2)', () => {
+describe('masterPickerLabel uniqueness', () => {
   it('leaves a unique name alone', () => {
     const peers = [
       { name: 'A', publishedOn: '2026-10-01', id: 'm1' },
@@ -78,7 +78,7 @@ describe('masterPickerLabel uniqueness (SG Should 2)', () => {
   });
 });
 
-describe('PS WTP picker label (Designer Should)', () => {
+describe('PS WTP picker label', () => {
   it('uses PS · prefix like sibling built-ins (data label, not group move)', () => {
     const wtp = PS_OM_TEMPLATES.find((t) => t.id === 'ps-wtp');
     expect(wtp?.label).toBe('PS · Flowtronex · O&M · WTP');

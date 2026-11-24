@@ -384,7 +384,7 @@ describe('builder page: Ctrl+S, unsaved banner, Leave dialog', () => {
       await leave(host);
       expect(document.querySelector('[role=alert]')!.textContent).toBe(MISSING_ON_SERVER_MESSAGE + ' Leave anyway?');
       expect(button(document, 'Stay')).toBeUndefined();
-      // Designer r2: own title, plain (not warning) text, Export primary and Leave anyway secondary.
+      // Own title, plain (not warning) text, Export primary and Leave anyway secondary.
       expect(document.querySelector('#leave-save-title')!.textContent).toBe('Manual missing on server');
       const alertCls = document.querySelector('[role=alert]')!.className;
       expect(alertCls).toContain('text-gray-700');

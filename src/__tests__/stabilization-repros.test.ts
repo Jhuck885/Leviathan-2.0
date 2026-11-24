@@ -1,5 +1,5 @@
 // Stabilization repros. Each `it.fails` documents a known defect: it passes
-// today *because* the expected behaviour is not met. When Ship fixes the bug,
+// today *because* the expected behaviour is not met. When the bug is fixed,
 // the test will start "unexpectedly passing" and CI will flag it — flip it to
 // a plain `it(...)` in the fix PR.
 import { describe, it, expect } from 'vitest';

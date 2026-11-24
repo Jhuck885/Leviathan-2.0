@@ -9,7 +9,7 @@ import { printedDocNumber, displayDocNumber } from '@/lib/om-unnumbered';
 import { registerRowForNumber } from '@/lib/register-new-book';
 
 /**
- * VERT's Current Cortex book is still stored as FB-CTX-OMM-REV0.1 (legacy).
+ * The live Current Cortex book is still stored as FB-CTX-OMM-REV0.1 (legacy).
  * Change Number → Revise must emit FLOBOY-CORTEX-OMM-REV… (same baseKey).
  * Print/display stay verbatim until the stored number is rewritten.
  */

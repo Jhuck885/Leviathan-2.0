@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Restore removed (n): the list, its count, Restore / Restore all calls, Designer style (action blue
+// Restore removed (n): the list, its count, Restore / Restore all calls, Style (action blue
 // #1565A3, muted help 11px #4A4A4A, no red), and its place in the Keep Introduction panel.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement } from 'react';
@@ -74,7 +74,7 @@ describe('OmRestoreRemoved', () => {
     expect(onRestore).toHaveBeenCalledTimes(2);
   });
 
-  it('Designer style: small controls in action blue, muted help 11px #4A4A4A, no red', async () => {
+  it('Style: small controls in action blue, muted help 11px #4A4A4A, no red', async () => {
     const host = await mount(createElement(OmRestoreRemoved, { items: ITEMS, onRestore: () => {} }));
     await click(button(host, /^Restore removed/));
     const html = host.innerHTML;
@@ -87,7 +87,7 @@ describe('OmRestoreRemoved', () => {
     expect(html).not.toMatch(/red|mci-red/i);
   });
 
-  it('Designer r2: number muted gray #4A4A4A, title in ink; level-1 rows semibold with 8px above (not the first)', async () => {
+  it('number muted gray #4A4A4A, title in ink; level-1 rows semibold with 8px above (not the first)', async () => {
     const host = await mount(createElement(OmRestoreRemoved, { items: ITEMS, onRestore: () => {} }));
     await click(button(host, /^Restore removed/));
     const rows = [...host.querySelectorAll('[data-om-removed]')] as HTMLElement[];
@@ -103,7 +103,7 @@ describe('OmRestoreRemoved', () => {
   });
 });
 
-describe('OmRestoreRemoved: parent heading rows (Designer r3)', () => {
+describe('OmRestoreRemoved: parent heading rows', () => {
   const WITH_HEAD = [
     { id: 's1_2', num: '1.2', title: 'Disclaimer and Limitations', depth: 2 },
     { id: 'parent:1.3', num: '1.3', title: 'Safety Information', depth: 2, heading: true },

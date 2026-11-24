@@ -12,7 +12,7 @@ type Props = {
 };
 
 /**
- * Non-owner Master info bar (Designer spec-rev3 §5): under the strip, Create document from Master.
+ * Non-owner Master info bar: under the strip, Create document from Master.
  * FloBoy Cortex: same button; generator opens Current or registers FLOBOY-CORTEX-OMM-REV… (no new numbers).
  */
 export function MasterReadOnlyBar({ masterNumber, publishedOn = '', projectType = '' }: Props) {

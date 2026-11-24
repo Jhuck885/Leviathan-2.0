@@ -10,12 +10,12 @@ import {
 } from '@/lib/om-number-target';
 
 const UNNUMBERED = 'UNNUMBERED-aaaaaaaaaaaaaaaaaaaa';
-const VERT = 'MCI-TRT-167230-SANDALS-ST LUCIA RO-REV0.1';
+const TYPED_NUMBER = 'MCI-TRT-167230-SANDALS-ST LUCIA RO-REV0.1';
 const EN = '\u2013';
 
 describe('missingDocTypeHint', () => {
-  it("explains VERT's number and suggests the -OMM fix", () => {
-    const hint = missingDocTypeHint(VERT);
+  it("explains the typed number and suggests the -OMM fix", () => {
+    const hint = missingDocTypeHint(TYPED_NUMBER);
     expect(hint).toEqual({
       message: 'Add the document type before REV, for example \u2026-ST LUCIA RO-OMM-REV0.1 (OMM, MNT, SOP, WSP).',
       suggestion: 'MCI-TRT-167230-SANDALS-ST LUCIA RO-OMM-REV0.1',
@@ -38,14 +38,14 @@ describe('missingDocTypeHint', () => {
   });
 
   it("uses the manual's own known type, never PCN", () => {
-    expect(missingDocTypeHint(VERT, { docType: 'MNT' })?.suggestion).toBe('MCI-TRT-167230-SANDALS-ST LUCIA RO-MNT-REV0.1');
-    expect(missingDocTypeHint(VERT, { docType: 'sop' })?.message).toContain('-SOP-REV0.1');
-    expect(missingDocTypeHint(VERT, { docType: 'PCN' })?.suggestion).toContain('-OMM-REV0.1');
-    expect(missingDocTypeHint(VERT, { docType: 'XYZ' })?.suggestion).toContain('-OMM-REV0.1');
+    expect(missingDocTypeHint(TYPED_NUMBER, { docType: 'MNT' })?.suggestion).toBe('MCI-TRT-167230-SANDALS-ST LUCIA RO-MNT-REV0.1');
+    expect(missingDocTypeHint(TYPED_NUMBER, { docType: 'sop' })?.message).toContain('-SOP-REV0.1');
+    expect(missingDocTypeHint(TYPED_NUMBER, { docType: 'PCN' })?.suggestion).toContain('-OMM-REV0.1');
+    expect(missingDocTypeHint(TYPED_NUMBER, { docType: 'XYZ' })?.suggestion).toContain('-OMM-REV0.1');
   });
 
   it('rename wording keeps the PCN option', () => {
-    expect(missingDocTypeHint(VERT, { rename: true })?.message).toBe(
+    expect(missingDocTypeHint(TYPED_NUMBER, { rename: true })?.message).toBe(
       'Add the document type before REV, for example \u2026-ST LUCIA RO-OMM-REV0.1 (OMM, MNT, SOP, WSP), or enter a PCN number.'
     );
   });
@@ -83,7 +83,7 @@ describe('missingDocTypeHint', () => {
 
 describe('checkNumberTarget uses the specific message only for a missing doc type', () => {
   it('assign (unnumbered source)', () => {
-    expect(checkNumberTarget(UNNUMBERED, VERT)).toEqual({
+    expect(checkNumberTarget(UNNUMBERED, TYPED_NUMBER)).toEqual({
       ok: false,
       error: 'Add the document type before REV, for example \u2026-ST LUCIA RO-OMM-REV0.1 (OMM, MNT, SOP, WSP).',
       suggestion: 'MCI-TRT-167230-SANDALS-ST LUCIA RO-OMM-REV0.1',
@@ -95,7 +95,7 @@ describe('checkNumberTarget uses the specific message only for a missing doc typ
   });
 
   it('rename (numbered source) keeps PCN wording', () => {
-    const r = checkNumberTarget('MCI-TRT-9999997-OMM-REV0', VERT);
+    const r = checkNumberTarget('MCI-TRT-9999997-OMM-REV0', TYPED_NUMBER);
     expect(r).toMatchObject({ ok: false, suggestion: 'MCI-TRT-167230-SANDALS-ST LUCIA RO-OMM-REV0.1' });
     expect(!r.ok && r.error).toMatch(/or enter a PCN number\.$/);
     expect(checkNumberTarget('MCI-TRT-9999997-OMM-REV0', 'nonsense')).toEqual({ ok: false, error: RENAME_INVALID_MESSAGE });

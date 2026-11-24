@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The save status in the editor strip's upper-right corner (VERT 27 Oct): green #1B7A43 after a save
+// The save status in the editor strip's upper-right corner: green #1B7A43 after a save
 // the server confirmed (Save Draft and AutoSave alike) for 2 s, then a 300 ms fade back (none with
 // reduced motion); red #C41230 after a failed save until the next save lands. Place unchanged;
 // every colour keeps 4.5:1 on the strip's white.

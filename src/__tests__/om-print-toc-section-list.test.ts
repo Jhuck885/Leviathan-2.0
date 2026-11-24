@@ -250,7 +250,7 @@ describe('print TOC section-list parity', () => {
     const { html } = setup(c);
     const tocEntries = tocEntriesFromHtml(html);
     const byNum = new Map(tocEntries.map((e) => [e.num, e.title]));
-    // Spot-check Designer's Must1 examples — body/FTX titles must win in the TOC.
+    // Spot-check the reported examples — body/FTX titles must win in the TOC.
     expect(byNum.get('1.3.1')).toBe('Safety Apparel');
     expect(byNum.get('2.1')).toBe('Location');
     expect(byNum.get('3.1')).toBe('Start-Up');

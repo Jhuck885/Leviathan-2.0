@@ -1,13 +1,12 @@
 /**
- * Cover spacing — Designer's spec rev1.1 (PR #149).
- * Source: /workspace/design/leviathan-2.0/cover-spacing/spec-rev1.1.md
+ * Cover spacing from the design spec (PR #149).
  *
  * ONE shared set for print HTML (om-front-matter) and print CSS / text PDF
  * (om-pdf-export + om-pdf-write via data-pdf-gap). No per-division values.
- * Gap steppers deleted (VERT 2026-10-29: fixed spacing, no gap controls).
+ * Gap steppers deleted.
  * Stored gapBefore* JSON fields are left untouched but ignored on print.
  *
- * Units are print points (pt). Designer drops new numbers here as one-line changes.
+ * Units are print points (pt). New numbers go here as one-line changes.
  */
 export const COVER_SPACING = {
   /** Ink on the cover stack. */

@@ -1,5 +1,5 @@
 /**
- * The save overlay's timing (Designer spec rev1, save-overlay/spec-rev1.md). Only a save the user
+ * The save overlay's timing. Only a save the user
  * asked for (Save Draft, Ctrl/Cmd+S, Retry) runs it; AutoSave and the other saves never do.
  *
  * - Nothing shows for the first 300 ms. A save that succeeds by then shows nothing at all.
