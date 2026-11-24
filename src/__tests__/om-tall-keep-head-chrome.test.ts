@@ -7,6 +7,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildPrintCss, prepareOmPrintDocument } from '@/lib/om-pdf-export';
@@ -14,7 +15,7 @@ import { buildPrintCss, prepareOmPrintDocument } from '@/lib/om-pdf-export';
 const CHROME = [process.env.CHROME_BIN, '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find(
   (p): p is string => !!p && existsSync(p),
 )!;
-const OUT = '/workspace/lev2-nov3-pr2/evidence/tall-keep';
+const OUT = path.join(tmpdir(), 'lev2-evidence', 'tall-keep');
 
 function el(tag: string, attrs: Record<string, string> = {}, text = ''): HTMLElement {
   const node = document.createElement(tag);

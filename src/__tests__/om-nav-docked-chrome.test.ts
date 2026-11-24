@@ -89,7 +89,8 @@ const PROBE = `(() => {
   const file = r([...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'File'));
   const strip = r(document.querySelector('.om-doc-strip'));
   // Table cells in the landscape cards: none cut off (text taller than its cell, or running past the card).
-  const cells = [...document.querySelectorAll('#om-sec-c514 textarea[rows="1"], #om-sec-c515 textarea[rows="1"]')];
+  // A table cell is a rich-text box (data-om-rich-cell), or its plain textarea fallback.
+  const cells = [...document.querySelectorAll(['#om-sec-c514', '#om-sec-c515'].flatMap((s) => [s + ' [data-om-rich-cell]', s + ' textarea[rows="1"]']).join(', '))];
   const cardRight = (t) => t.closest('[id^="om-sec-"]').getBoundingClientRect().right;
   return {
     cells: cells.length,

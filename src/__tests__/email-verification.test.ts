@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import bcrypt from 'bcryptjs';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   fake: null as null | ReturnType<typeof import('./helpers/fake-reset-prisma').makeFakeResetPrisma>,
@@ -285,6 +285,13 @@ describe('resend', () => {
 
 describe('verify routes', () => {
   it('check and confirm take the token only from a POST body and never echo it', async () => {
+    // The routes read the real clock; the link is minted at t0. Pin the clock to t0 so the
+    // 24 h token does not expire under this test once the calendar passes t0 + 24 h.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(t0);
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const raw = await signUpLink();
     const check = await checkPOST(new Request('http://x/api/auth/verify-email/check', { method: 'POST', body: JSON.stringify({ token: raw }) }));
     expect(check.headers.get('Cache-Control')).toBe('no-store');
