@@ -94,7 +94,7 @@ export async function dropBook(caseKey: string, mut: Mut): Promise<PrintBook> {
 }
 
 const tplOf = (book: PrintBook) => {
-  const ctx = book.ctx as Record<string, unknown>;
+  const ctx = book.ctx as unknown as Record<string, unknown>;
   return getOmTemplate(String(ctx.projectType || ''), ctx as never);
 };
 
