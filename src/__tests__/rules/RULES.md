@@ -1,10 +1,10 @@
 # Settled document rules
 
-Every rule runs on every builder and book type through one fixture path (`src/__tests__/fixtures/rule-books.ts`): the 29 cases of the print freeze (PS go-by, housing, WTP, blank, legacy ids, MNT; WET/TRT plh-goby, RO stock, RO Template preset, MMF, MNT, blank; CP VMS, blank, MNT; FB OMM and blank; ENG; WSP for PS, TRT, CP and FB; PCN both forms; the unnumbered WET master with stock and RO bodies; an unnumbered book) plus one custom book built only from added sections.
+Every rule runs on every builder and book type through one fixture path (`src/__tests__/fixtures/rule-books.ts`): the 30 cases of the print freeze (PS go-by, housing, WTP, blank, legacy ids, MNT; WET/TRT plh-goby, RO stock, RO Template preset, MMF, MNT, blank; CP VMS, blank, MNT; FB OMM and blank; ENG; WSP for PS, TRT, CP and FB; PCN both forms; the unnumbered WET master with stock and RO bodies; an unnumbered book) plus one custom book built only from added sections: 31 books.
 
 The jsdom and Node files run in CI on every PR as part of `npm test` in the `check` job; `npm run test:rules` runs only them (about 25 s). `npm run test:chrome` also runs `rule-suite-chrome.test.ts`, which prints in headless Chrome and reads the PDF back with poppler. CI has no real-Chrome job yet.
 
-A rule main still breaks is listed in `known-failures.ts` and runs as `it.fails`: green while main breaks it, red as soon as it passes. A fix deletes its entry in the same change. `FAILURES.md` (repo root) has the repro, root cause and fix plan for each.
+A rule main still breaks is listed in `known-failures.ts` with the exact bad state main prints today (for example: the body has exactly one extra number, 1.7; the text PDF builds and exactly ≥ ≤ Ω are missing). The test runs every check normally and its verdict must equal that bad state, so a crash, a fix or a different breakage turns it red. A fix deletes its entry in the same change. `FAILURES.md` (repo root) has the repro, root cause and fix plan for each.
 
 | Rule | What is checked | Source (CT) | Test ids | On main |
 | --- | --- | --- | --- | --- |

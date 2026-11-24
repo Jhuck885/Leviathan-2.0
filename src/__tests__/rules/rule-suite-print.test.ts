@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Settled document rules, checked on every builder and book type through one fixture path
 // (fixtures/rule-books.ts). RULES.md maps each rule id to its source.
-import { describe, expect } from 'vitest';
+import { afterAll, describe, expect } from 'vitest';
 import type { CustomSection } from '@/components/OmSectionInsert';
 import { builderEditState, hideSectionsEdit, zipBuilderEdit } from '@/lib/om-builder-edits';
 import { majorHeadingsFromState } from '@/lib/om-major-headings';
@@ -16,8 +16,7 @@ import { RULE_KEYS, RULE_CASES, bodyNums, overridesOf, pageOrder, printOf, print
 import type { PrintBook } from '../fixtures/builder-print-cases';
 import { ruleIt } from './rule-it';
 
-const PNG =
-  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 const label = (key: string) => `${key} (${RULE_CASES[key].builder} / ${RULE_CASES[key].template})`;
 const styleOf = (el: Element) => (el.getAttribute('style') || '').replace(/\s+/g, '').toLowerCase();
@@ -48,13 +47,38 @@ function gapsIn(nums: string[]): string[] {
   return gaps;
 }
 
+const LINKS =
+  '[https://www.example.com/a](https://www.example.com/a) [mailto:help@example.com](mailto:help@example.com) [tel:+1-555-0100](tel:+1-555-0100) [http://example.com](http://example.com)';
+
+/** Each book once more with a chosen logo and typed links (R1 and R13 share this one print). */
+const variants = new Map<string, Promise<Printed>>();
+function variant(key: string): Promise<Printed> {
+  if (!variants.has(key))
+    variants.set(
+      key,
+      ruleBook(key).then((book) => {
+        const id = Object.keys(book.fields).find((k) => /^s\d/.test(k)) || 's1';
+        return printOf(key, {
+          ...book,
+          fields: { ...book.fields, [id]: LINKS },
+          cover: { ...book.cover, logoDataUrl: PNG } as PrintBook['cover'],
+        });
+      }),
+    );
+  return variants.get(key) as Promise<Printed>;
+}
+
 function deleted(book: PrintBook, p: Printed, ids: string[]): PrintBook {
   const st = builderEditState(book.customSections as Record<number, CustomSection[]>, overridesOf(book));
   const e = hideSectionsEdit(p.tpl, st, ids);
   return {
     ...book,
     customSections: zipBuilderEdit(book.customSections as Record<number, CustomSection[]>, e, p.tpl.fixed),
-    sectionOverrides: { ...overridesOf(book), numbers: e.numbers, hidden: e.hidden },
+    sectionOverrides: {
+      ...overridesOf(book),
+      numbers: e.numbers,
+      hidden: e.hidden,
+    },
   };
 }
 
@@ -67,11 +91,23 @@ describe('R1 one logo from book start on the cover and every page header', () =>
       expect(new Set(headerLogos(p))).toEqual(new Set([cover]));
     });
     ruleIt('R1-chosen', key, `${label(key)}: a logo chosen for the book is the logo on the cover and every header`, async () => {
-      const book = await ruleBook(key);
-      const p = printOf(key, { ...book, cover: { ...book.cover, logoDataUrl: PNG } as PrintBook['cover'] });
+      const p = await variant(key);
       expect(p.doc.querySelector('.om-cover-logo img')?.getAttribute('src')).toBe(PNG);
       expect(headerLogos(p).length).toBeGreaterThan(0);
       expect(new Set(headerLogos(p))).toEqual(new Set([PNG]));
+    });
+  }
+});
+
+describe('R13 link text never shows a URL scheme', () => {
+  // Last reader of the variant prints: drop them so the rest of the file runs on half the heap.
+  afterAll(() => variants.clear());
+  for (const key of RULE_KEYS) {
+    ruleIt('R13', key, label(key), async () => {
+      const p = await variant(key);
+      const anchors = [...p.doc.querySelectorAll('.om-body a[href]')].filter((a) => /example\.com|555-0100/.test(a.getAttribute('href') || ''));
+      expect(anchors.length).toBe(4);
+      anchors.forEach((a) => expect(text(a)).not.toMatch(/^(https?:\/\/|mailto:|tel:)/i));
     });
   }
 });
@@ -117,11 +153,20 @@ describe('R3 the document number prints verbatim everywhere; the header number i
 
 describe('R4 one section-number source: nav, TOC, header bar, print and cross-references agree', () => {
   for (const key of RULE_KEYS) {
-    ruleIt('R4', key, label(key), async () => {
+    ruleIt('R4', key, label(key), async ({ verdict }) => {
       const p = await printed(key);
       const toc = tocNums(p.doc);
       const body = bodyNums(p.doc);
-      expect(body).toEqual(toc);
+      const tocSet = new Set(toc);
+      const bodySet = new Set(body);
+      verdict(
+        {
+          extraInBody: body.filter((n) => !tocSet.has(n)),
+          missingFromBody: toc.filter((n) => !bodySet.has(n)),
+        },
+        { extraInBody: [], missingFromBody: [] },
+      );
+      expect(body.filter((n) => tocSet.has(n))).toEqual(toc);
       const model = {
         fixed: p.tpl.fixed,
         customSections: p.book.customSections as Record<number, CustomSection[]>,
@@ -129,12 +174,13 @@ describe('R4 one section-number source: nav, TOC, header bar, print and cross-re
         parentHeadings: p.tpl.parentHeadings,
       };
       const nav = listXrefTargets(model);
-      const tocSet = new Set(toc);
       const navNums = nav.map((t) => t.num).filter((n) => tocSet.has(n));
       expect(navNums).toEqual(toc.filter((n) => nav.some((t) => t.num === n)));
-      const bar = majorHeadingsFromState({ tpl: p.tpl, customSections: model.customSections, sectionOverrides: model.overrides }).map((h) =>
-        h.num.replace(/\.0$/, '')
-      );
+      const bar = majorHeadingsFromState({
+        tpl: p.tpl,
+        customSections: model.customSections,
+        sectionOverrides: model.overrides,
+      }).map((h) => h.num.replace(/\.0$/, ''));
       expect(bar).toEqual(toc.filter((n) => !n.includes('.')));
       nav.forEach((t) => {
         const heading = p.doc.querySelector(`.om-body [data-sec="${t.num}"]`);
@@ -147,18 +193,14 @@ describe('R4 one section-number source: nav, TOC, header bar, print and cross-re
 
 describe('R5 deleted sections are gone everywhere and the rest renumber with no gaps', () => {
   for (const key of RULE_KEYS) {
-    ruleIt('R5', key, label(key), async () => {
+    ruleIt('R5', key, label(key), async ({ verdict }) => {
       const base = await printed(key);
-      const majors = [...new Set(base.tpl.fixed.map(([, , num]) => parseInt(num, 10)))].filter((m) =>
-        tocNums(base.doc).includes(String(m))
-      );
+      const majors = [...new Set(base.tpl.fixed.map(([, , num]) => parseInt(num, 10)))].filter((m) => tocNums(base.doc).includes(String(m)));
       if (majors.length < 2) return;
       const gone = base.tpl.fixed.find(([, , num]) => num === String(majors[0]))?.[3] || '';
       const book = deleted(base.book, base, idsForMajor(base.tpl.fixed, majors[0]));
       const p = printOf(key, book);
       const toc = tocNums(p.doc);
-      expect(gapsIn(toc)).toEqual([]);
-      expect(gapsIn(bodyNums(p.doc))).toEqual([]);
       expect(toc.length).toBeLessThan(tocNums(base.doc).length);
       const titles = [...p.doc.querySelectorAll('.om-toc .toc-title')].map(text);
       if (gone) expect(titles).not.toContain(gone);
@@ -168,7 +210,14 @@ describe('R5 deleted sections are gone everywhere and the rest renumber with no 
         overrides: overridesOf(book),
         parentHeadings: p.tpl.parentHeadings,
       });
-      expect(gapsIn(nav.map((t) => t.num))).toEqual([]);
+      verdict(
+        {
+          tocGaps: gapsIn(toc),
+          bodyGaps: gapsIn(bodyNums(p.doc)),
+          navGaps: gapsIn(nav.map((t) => t.num)),
+        },
+        { tocGaps: [], bodyGaps: [], navGaps: [] },
+      );
     });
   }
 });
@@ -196,20 +245,33 @@ describe('R8 revision page tables: ALL CAPS, no blank rows, every cell on one li
       expect(rows.length).toBeGreaterThan(1);
       rows.forEach((r) => expect(text(r)).not.toBe(''));
     });
-    ruleIt('R8-caps', key, `${label(key)}: headers and cells print in capitals`, async () => {
+    ruleIt('R8-caps', key, `${label(key)}: headers and cells print in capitals`, async ({ verdict }) => {
       const p = await printed(key);
       const words = [...p.doc.querySelectorAll('.om-revision table th'), ...revCells(p)].map(text).filter(Boolean);
-      expect(words.filter((w) => w !== w.toUpperCase())).toEqual([]);
+      expect(words.length).toBeGreaterThan(4);
+      verdict(
+        words.filter((w) => w !== w.toUpperCase()),
+        [],
+      );
     });
-    ruleIt('R8-one-line', key, `${label(key)}: cells never wrap`, async () => {
+    ruleIt('R8-one-line', key, `${label(key)}: cells never wrap`, async ({ verdict }) => {
       const p = await printed(key);
-      revCells(p).forEach((td) => expect(styleOf(td)).toContain('white-space:nowrap'));
+      const cells = revCells(p);
+      expect(cells.length).toBeGreaterThan(2);
+      const wrapping = cells.filter((td) => !styleOf(td).includes('white-space:nowrap')).length;
+      verdict(wrapping === 0 ? 'no cell wraps' : wrapping === cells.length ? 'every cell wraps' : `${wrapping} of ${cells.length} cells wrap`, 'no cell wraps');
     });
-    ruleIt('R8-wording', key, `${label(key)}: the exact status and column words`, async () => {
+    ruleIt('R8-wording', key, `${label(key)}: the exact status and column words`, async ({ verdict }) => {
       const p = await printed(key);
       const all = text(p.doc.querySelector('.om-revision'));
-      for (const w of ['ISSUED FOR REVIEW', 'ISSUED FOR APPROVAL', 'DESCRIPTION OF CHANGE']) expect(all).toContain(w);
-      expect(all).not.toMatch(/\bISSUE FOR APPROVAL\b/);
+      expect(all).toContain('Revision History');
+      verdict(
+        {
+          missing: ['ISSUED FOR REVIEW', 'ISSUED FOR APPROVAL', 'DESCRIPTION OF CHANGE'].filter((w) => !all.includes(w)),
+          printsIssueFor: all.includes('ISSUE FOR APPROVAL'),
+        },
+        { missing: [], printsIssueFor: false },
+      );
     });
   }
 });
@@ -273,22 +335,10 @@ describe('R12 the cover is always one page', () => {
       expect(styleOf(clamp)).toContain('overflow:hidden');
       expect(styleOf(p.doc.querySelector('.om-cover') as Element)).toContain('break-after:page');
       const html = renderCoverPageHtml(p.book.ctx as never, long as never);
-      const bytes = await writeOmPdfBytes(html, 'Cover', { loadSymbolFont: () => Promise.resolve(null) });
+      const bytes = await writeOmPdfBytes(html, 'Cover', {
+        loadSymbolFont: () => Promise.resolve(null),
+      });
       expect((await PDFDocument.load(bytes)).getPageCount()).toBe(1);
-    });
-  }
-});
-
-describe('R13 link text never shows a URL scheme', () => {
-  const LINKS = '[https://www.example.com/a](https://www.example.com/a) [mailto:help@example.com](mailto:help@example.com) [tel:+1-555-0100](tel:+1-555-0100) [http://example.com](http://example.com)';
-  for (const key of RULE_KEYS) {
-    ruleIt('R13', key, label(key), async () => {
-      const book = await ruleBook(key);
-      const id = Object.keys(book.fields).find((k) => /^s\d/.test(k)) || 's1';
-      const p = printOf(key, { ...book, fields: { ...book.fields, [id]: LINKS } });
-      const anchors = [...p.doc.querySelectorAll('.om-body a[href]')].filter((a) => /example\.com|555-0100/.test(a.getAttribute('href') || ''));
-      expect(anchors.length).toBe(4);
-      anchors.forEach((a) => expect(text(a)).not.toMatch(/^(https?:\/\/|mailto:|tel:)/i));
     });
   }
 });
@@ -301,20 +351,37 @@ describe('R15 every section the TOC lists prints in the body', () => {
       expect(tocNums(p.doc).filter((n) => !body.has(n))).toEqual([]);
     });
   }
-  ruleIt('R15-late-l1', 'trt-ro-preset', 'RO: Delete 1.0, then an added section at 1.6 set to level 1: every section the TOC lists still prints', async () => {
-    const base = await printed('trt-ro-preset');
-    const list = ((base.book.customSections as Record<number, CustomSection[]>)[1] || []).slice();
-    expect(list.length).toBe(9);
-    const late: CustomSection = { ...list[0], id: 'late-l1', title: 'Late Level 1', level: 1, sectionNum: '1.6' };
-    const after: PrintBook = {
-      ...base.book,
-      customSections: { ...base.book.customSections, 1: [...list, late] },
-      sectionOverrides: { ...overridesOf(base.book), hidden: [...overridesOf(base.book).hidden, ...idsForMajor(base.tpl.fixed, 1)] },
-    };
-    const p = printOf('trt-ro-preset', after);
-    const body = new Set(bodyNums(p.doc));
-    const toc = tocNums(p.doc);
-    expect(toc.length).toBeGreaterThan(9);
-    expect(toc.filter((n) => !body.has(n))).toEqual([]);
-  });
+  ruleIt(
+    'R15-late-l1',
+    'trt-ro-preset',
+    'RO: Delete 1.0, then an added section at 1.6 set to level 1: every section the TOC lists still prints',
+    async ({ verdict }) => {
+      const base = await printed('trt-ro-preset');
+      const list = ((base.book.customSections as Record<number, CustomSection[]>)[1] || []).slice();
+      expect(list.length).toBe(9);
+      const late: CustomSection = {
+        ...list[0],
+        id: 'late-l1',
+        title: 'Late Level 1',
+        level: 1,
+        sectionNum: '1.6',
+      };
+      const after: PrintBook = {
+        ...base.book,
+        customSections: { ...base.book.customSections, 1: [...list, late] },
+        sectionOverrides: {
+          ...overridesOf(base.book),
+          hidden: [...overridesOf(base.book).hidden, ...idsForMajor(base.tpl.fixed, 1)],
+        },
+      };
+      const p = printOf('trt-ro-preset', after);
+      const body = new Set(bodyNums(p.doc));
+      const toc = tocNums(p.doc);
+      expect(toc.length).toBeGreaterThan(9);
+      verdict(
+        toc.filter((n) => !body.has(n)),
+        [],
+      );
+    },
+  );
 });

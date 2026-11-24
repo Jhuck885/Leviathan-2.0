@@ -59,7 +59,20 @@ export function withAddedSections(
   return { ...book, customSections, sectionOverrides: overrides };
 }
 
+const books = new Map<string, Promise<PrintBook>>();
+
+/** The stock book for a case, built once per test file; each caller gets its own copy. */
 export async function ruleBook(key: string): Promise<PrintBook> {
+  if (!books.has(key)) books.set(key, buildRuleBook(key));
+  return structuredClone(await (books.get(key) as Promise<PrintBook>));
+}
+
+/** Just the print HTML (no DOM), for comparing two prints of the same book. */
+export function printHtml(book: PrintBook): string {
+  return atRevisionDate(() => buildOmDocumentHtml(book));
+}
+
+async function buildRuleBook(key: string): Promise<PrintBook> {
   const c = RULE_CASES[key];
   const book = await printBook(c);
   if (!c.addedSections) return book;
