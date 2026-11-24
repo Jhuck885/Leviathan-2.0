@@ -397,6 +397,9 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       if (!ctx) return { kind: 'failed', reason: 'no-context' };
       if (discardedRef.current) return { kind: 'none' };
       if (serverBusyRef.current) return { kind: 'failed', reason: 'busy' };
+      // A field change is rewriting the stored row: an AutoSave now would go on the old version and be
+      // refused as stale. Skip it; the change it leaves behind schedules the next one.
+      if (silent && versionWriteRunning()) return { kind: 'failed', reason: 'busy' };
       if (serverSaveBlocked(missingDocRef.current)) {
         // Refused: keep the work in this browser first, so "saved in this browser" is true.
         persistLocalNow(true);

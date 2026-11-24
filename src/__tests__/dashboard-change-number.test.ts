@@ -580,7 +580,7 @@ describe('Issue next revision from the dashboard (no builder open)', () => {
     window.removeEventListener(OM_SERVER_VERSION_EVENT, on);
     expect(r.ok).toBe(true);
     expect(seen).toHaveLength(1);
-    expect(seen[0].version).toBe(db.rows.get(A)!.updatedAt.toISOString());
+    expect(seen[0].version).toBe((db.rows.get(A)!.updatedAt as Date).toISOString());
     expect(seen[0].running).toBe(true);
     expect(versionWriteRunning()).toBe(false);
   });
