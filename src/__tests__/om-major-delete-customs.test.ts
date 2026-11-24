@@ -137,8 +137,8 @@ describe('deleting a template major (RO Template book: 3 template subsections an
     expect(heads).toContain('Section 1.0 First L1');
     expect(heads).toContain('Section 2.0 Second L1');
     expect(heads).toContain('Section 3.0 System Description');
-    expect(keeps).toEqual({ count: 11, heading: null, listed: false, dropped: 0 });
-    // Nothing drops: the body prints every added section, and the confirm keeps the generic sentence.
+    expect(keeps).toEqual({ count: 11, heading: null, listed: false, under: 0 });
+    // The body prints every added section, and the confirm keeps the generic sentence.
     expect(missing).toEqual([]);
     expect(text()).toBe(ASK + 'Your 11 added sections stay in the book under their own headings.');
     console.log('CONFIRM two-L1', JSON.stringify(text()));
@@ -146,61 +146,76 @@ describe('deleting a template major (RO Template book: 3 template subsections an
 
   const late = (l: CS[]): CS => ({ ...l.find((c) => !c.box)!, id: 'late-l1', title: 'Late L1', level: 1, sectionNum: '1.6' });
   const box = (l: CS[]): CS => ({ ...l[0], id: 'box-0', title: '', box: true, level: 2, sectionNum: l[0].sectionNum });
-  const DROP = (n: number, m: number) =>
-    ASK + `Your ${n === 1 ? '1 added section stays' : n + ' added sections stay'} on the page and in the Table of Contents, but ${n > 1 && m === n ? 'they' : m + ' of them'} won't print until you restore this section.`;
-  const dropCase = async (name: string, mut: (l: CS[]) => CS[], n: number, m: number) => {
+  /** Body headings printed under the untitled "Section 1" stand-in: the 1.x headings after "Section 1.0 Section 1". */
+  const underStandIn = (heads: string[]) => {
+    const at = heads.indexOf('Section 1.0 Section 1');
+    if (at < 0) return 0;
+    let n = 0;
+    for (const h of heads.slice(at + 1)) {
+      if (!h.startsWith('Section 1.')) break;
+      n++;
+    }
+    return n;
+  };
+  /** After the Delete: print loses nothing (body and print's own record), and the confirm ends with `sentence`. */
+  const printsAll = async (name: string, mut: (l: CS[]) => CS[], sentence: (r: Awaited<ReturnType<typeof afterDelete>>) => string) => {
     const r = await afterDelete(mut);
-    expect(r.kept).toHaveLength(n);
-    // M from print's emit steps = print's own printedIds diff = the sections missing from the real body.
-    expect(r.printDiff).toHaveLength(m);
-    expect(r.keeps.dropped).toBe(r.printDiff.length);
-    expect(r.missing.sort()).toEqual(r.printDiff.slice().sort());
-    expect(r.text()).toBe(DROP(n, m));
+    expect(r.printDiff).toEqual([]);
+    expect(r.missing.filter((t) => t)).toEqual([]);
+    expect(r.text()).toBe(ASK + sentence(r));
     console.log('CONFIRM ' + name, JSON.stringify(r.text()));
     return r;
   };
+  const partial = (n: number, k: number) =>
+    `Your ${n} added sections stay in the book. ${k} of them ${k === 1 ? 'prints' : 'print'} under a heading named "Section 1", which the Table of Contents does not list.`;
 
-  it('print drop, late level-1 at 1.6: the 9 before it list in the TOC but leave the body; the confirm says 9 of 10 won\'t print', async () => {
-    const r = await dropCase('late L1 1.6 (N=10, M=9)', (l) => [...l, late(l)], 10, 9);
-    expect(r.tocLines.slice(0, 2)).toEqual(['1.1Purpose', '1.2Disclaimer and Limitations']);
-    expect(r.tocLines[9]).toBe('2.0Late L1');
+  it('late level-1 at 1.6: everything prints; the 9 before it print under the "Section 1" stand-in, and the confirm says 9 of 10', async () => {
+    const r = await printsAll('late L1 1.6', (l) => [...l, late(l)], () => partial(10, 9));
+    expect(r.heads).toContain('Section 1.0 Section 1');
     expect(r.heads).toContain('Section 2.0 Late L1');
-    expect(r.missing).not.toContain('Late L1');
+    expect(underStandIn(r.heads)).toBe(9);
+    expect(r.keeps).toEqual({ count: 10, heading: 'Section 1', listed: false, under: 9 });
   }, 60_000);
 
-  it('print drop, mid level-1 at 1.4: the 2 before it leave the body; the confirm says 2 of them', async () => {
-    await dropCase('mid L1 1.4 (N=10, M=2)', (l) => [...l, { ...late(l), id: 'mid-l1', title: 'Mid L1', sectionNum: '1.4' }], 10, 2);
+  it('mid level-1 at 1.4: everything prints; the count under the stand-in matches the body', async () => {
+    const r = await printsAll('mid L1 1.4', (l) => [...l, { ...late(l), id: 'mid-l1', title: 'Mid L1', sectionNum: '1.4' }], (x) => partial(10, underStandIn(x.heads)));
+    expect(r.keeps.under).toBe(underStandIn(r.heads));
+    expect(r.keeps.under).toBeGreaterThan(0);
   }, 60_000);
 
-  it('print drop, one added section before a late level-1: the confirm says 1 of 2', async () => {
-    await dropCase('one + late L1 (N=2, M=1)', (l) => [l[0], late(l)], 2, 1);
+  it('one added section before a late level-1: everything prints; the confirm says 1 of 2 prints under the stand-in', async () => {
+    const r = await printsAll('one + late L1', (l) => [l[0], late(l)], () => partial(2, 1));
+    expect(underStandIn(r.heads)).toBe(1);
   }, 60_000);
 
-  it('print drop with a text box before the late level-1: the box is not counted (9 of 10)', async () => {
-    await dropCase('box + late L1 (N=10, M=9)', (l) => [box(l), ...l, late(l)], 10, 9);
+  it('a text box before the late level-1 is not counted: 9 of 10', async () => {
+    const r = await printsAll('box + late L1', (l) => [box(l), ...l, late(l)], () => partial(10, 9));
+    expect(underStandIn(r.heads)).toBe(9);
   }, 60_000);
 
-  const noDrop = async (mut: (l: CS[]) => CS[], sentence: string) => {
-    const r = await afterDelete(mut);
-    expect(r.keeps.dropped).toBe(0);
-    expect(r.printDiff).toEqual([]);
-    expect(r.missing.filter((t) => t)).toEqual([]);
-    expect(r.text()).toBe(ASK + sentence);
-    return r;
-  };
+  it('RO book as is: all 9 print under the stand-in (sentence unchanged)', async () => {
+    await printsAll('RO', (l) => l, () => 'Your 9 added sections stay in the book. They print under a heading named "Section 1", which the Table of Contents does not list.');
+  }, 60_000);
 
-  it('no print drop (M = 0): RO, level-1 first, level-2 only, level-1 first with level-3s, one added section of either kind; the body prints every added section and the f97041c sentence stays', async () => {
-    await noDrop((l) => l, 'Your 9 added sections stay in the book. They print under a heading named "Section 1", which the Table of Contents does not list.');
-    await noDrop((l) => [{ ...l[0], id: 'l1', title: 'Site Notes', level: 1, sectionNum: '1' }, ...l], 'Your 10 added sections stay in the book under a heading named "Site Notes".');
-    await noDrop((l) => l.filter((c) => c.level === 2), 'Your 2 added sections stay in the book. They print under a heading named "Section 1", which the Table of Contents does not list.');
-    await noDrop((l) => [{ ...l[0], id: 'l1', title: 'Site Notes', level: 1, sectionNum: '1' }, ...l.filter((c) => c.level === 3)], 'Your 8 added sections stay in the book under a heading named "Site Notes".');
-    await noDrop((l) => [l[0]], 'Your 1 added section stays in the book. It prints under a heading named "Section 1", which the Table of Contents does not list.');
-    await noDrop((l) => [{ ...late(l), id: 'only-l1', title: 'Only L1' }], 'Your 1 added section stays in the book under a heading named "Only L1".');
-  }, 120_000);
+  it('an added level-1 first: all print under it (sentence unchanged)', async () => {
+    await printsAll('Site Notes first', (l) => [{ ...l[0], id: 'l1', title: 'Site Notes', level: 1, sectionNum: '1' }, ...l], () => 'Your 10 added sections stay in the book under a heading named "Site Notes".');
+  }, 60_000);
 
-  it('no print drop with a page-flag section before a late level-1: pages are not dropped (they print as pages)', async () => {
+  it('level-2 sections only: all print under the stand-in (sentence unchanged)', async () => {
+    await printsAll('L2 only', (l) => l.filter((c) => c.level === 2), () => 'Your 2 added sections stay in the book. They print under a heading named "Section 1", which the Table of Contents does not list.');
+  }, 60_000);
+
+  it('an added level-1 first with level-3 sections: all print under it (sentence unchanged)', async () => {
+    await printsAll('L1 first + L3s', (l) => [{ ...l[0], id: 'l1', title: 'Site Notes', level: 1, sectionNum: '1' }, ...l.filter((c) => c.level === 3)], () => 'Your 8 added sections stay in the book under a heading named "Site Notes".');
+  }, 60_000);
+
+  it('one added section, either kind: it prints (sentence unchanged)', async () => {
+    await printsAll('one plain', (l) => [l[0]], () => 'Your 1 added section stays in the book. It prints under a heading named "Section 1", which the Table of Contents does not list.');
+    await printsAll('one L1', (l) => [{ ...late(l), id: 'only-l1', title: 'Only L1' }], () => 'Your 1 added section stays in the book under a heading named "Only L1".');
+  }, 60_000);
+
+  it('a page-flag section before a late level-1: nothing is lost from print', async () => {
     const r = await afterDelete((l) => [{ ...l[0], id: 'pg', title: 'A page', page: true } as CS, late(l)]);
-    expect(r.keeps.dropped).toBe(0);
     expect(r.printDiff).toEqual([]);
     console.log('CONFIRM page-flag + late L1', JSON.stringify(r.text()));
   }, 60_000);

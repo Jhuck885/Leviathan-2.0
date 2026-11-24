@@ -248,37 +248,37 @@ export function majorTocHeadingsFromState(input: MajorHeadingInput): { num: stri
 
 /**
  * What a template major's Delete leaves behind (Delete hides template ids only): its added sections
- * (custom, non-box) stay in the book. `heading` names the one heading print then shows over all of them:
- * an added level-1 section that comes first (the TOC lists it, `listed`), or the "Section n" placeholder
- * (the TOC does not list it). When they print under more than one heading (two added level-1 sections,
- * or a level-1 section after other added sections), `heading` is null: no single heading is accurate.
- * `dropped` counts the kept sections print will not print after the Delete, from print's own emit steps: an added
- * section whose major number no print step emits (for example the sections before a bucket's first added level-1
- * section once the hidden major was the book's first) is left out of the body, though the TOC still lists it.
+ * (custom, non-box) stay in the book. `heading` names the one heading print then shows over them: an added
+ * level-1 section that comes first (the TOC lists it, `listed`), or the untitled "Section n" stand-in (the TOC
+ * does not list it). `under` is how many of them print under that heading, from print's own steps: all of them,
+ * or, when an added level-1 section later opens its own major, the ones before it under the stand-in. When no
+ * single heading is accurate (for example two added level-1 sections), `heading` is null.
  */
 export function majorDeleteKeeps(
   input: MajorHeadingInput,
   major: number,
   hideIds: string[]
-): { count: number; heading: string | null; listed: boolean; dropped: number } {
+): { count: number; heading: string | null; listed: boolean; under: number } {
   const kept = (input.customSections[major] || []).filter((c) => !c.box);
   const count = kept.length;
-  if (!count) return { count, heading: null, listed: false, dropped: 0 };
+  const none = { count, heading: null, listed: false, under: 0 };
+  if (!count) return none;
   const after: MajorHeadingInput = {
     ...input,
     sectionOverrides: { ...input.sectionOverrides, hidden: [...(input.sectionOverrides?.hidden || []), ...hideIds] },
   };
-  const shownSteps = new Set(majorEmitStepsFromState(after).map((s) => s.sort));
-  const dropped = (displayDensifiedFromState(after).customSections[major] || []).filter(
-    (c) => !c.box && !c.page && !shownSteps.has(majorOfSectionNum(c.sectionNum, major))
-  ).length;
   const heads = majorHeadingsFromState(after).filter((h) => h.customOnly && h.major === major);
   const bucket = (displayDensifiedFromState(after).customSections[major] || []).filter((c) => !c.box);
+  if (!kept.every((c) => bucket.some((b) => b.id === c.id))) return none;
   const l1s = bucket.filter((c) => c.level === 1 && !c.page);
-  const allHere = kept.every((c) => bucket.some((b) => b.id === c.id));
   const l1First =
     l1s.length === 0 ||
     (l1s.length === 1 && bucket.every((c) => c.id === l1s[0].id || compareSectionNums(String(c.sectionNum), String(l1s[0].sectionNum)) > 0));
-  if (heads.length !== 1 || !allHere || !l1First) return { count, heading: null, listed: false, dropped };
-  return { count, heading: heads[0].title, listed: l1s.length === 1, dropped };
+  if (heads.length === 1 && l1First) return { count, heading: heads[0].title, listed: l1s.length === 1, under: count };
+  // The untitled stand-in heads the sections numbered before the first added level-1 section.
+  const majorOf = (c: CustomSection) => majorOfSectionNum(c.sectionNum, major);
+  const standIns = heads.filter((h) => !l1s.some((c) => majorOf(c) === h.shown));
+  if (standIns.length !== 1) return none;
+  const under = bucket.filter((c) => !c.page && majorOf(c) === standIns[0].shown).length;
+  return under ? { count, heading: standIns[0].title, listed: false, under } : none;
 }

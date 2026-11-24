@@ -151,14 +151,14 @@ describe("a search hit on a template major's title", () => {
     expect(String(confirm.mock.calls[0][0]).endsWith(KEEP9)).toBe(true);
   });
 
-  it('print drop on the real canvas: with a late added level-1, the confirm says 9 of 10 won\'t print (from print\'s own walk)', async () => {
+  it('real canvas: with a late added level-1, the confirm says 9 of the 10 print under the "Section 1" stand-in', async () => {
     const list = draft.customSections[MAJOR];
     customs = { ...draft.customSections, [MAJOR]: [...list, { ...list.find((c) => !c.box)!, id: 'late-l1', title: 'Late L1', level: 1, sectionNum: '1.6' } as CustomSection] };
     await renderCanvas();
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     await deleteFromBar();
     expect(confirm).toHaveBeenCalledOnce();
-    expect(String(confirm.mock.calls[0][0]).endsWith("\n\nYour 10 added sections stay on the page and in the Table of Contents, but 9 of them won't print until you restore this section.")).toBe(true);
+    expect(String(confirm.mock.calls[0][0]).endsWith('\n\nYour 10 added sections stay in the book. 9 of them print under a heading named "Section 1", which the Table of Contents does not list.')).toBe(true);
   });
 
   it('the kept-sections sentence: left out at 0, singular at 1, plural for many; the restore tail stays', () => {
@@ -179,17 +179,13 @@ describe("a search hit on a template major's title", () => {
     expect(texts[4]).toBe(ask + '\n\nYour 10 added sections stay in the book under a heading named "Site Notes".');
     // More than one heading over them: no single heading is named.
     expect(texts[5]).toBe(ask + '\n\nYour 11 added sections stay in the book under their own headings.');
-    // Print drop (M of N won't print): N = 1, M = 1 of many, M of many, and M = N.
-    confirmRemoveTemplateSection('3.0', 'Operation', 4, { count: 1, heading: null, listed: false, dropped: 1 });
-    confirmRemoveTemplateSection('3.0', 'Operation', 4, { count: 11, heading: null, listed: false, dropped: 1 });
-    confirmRemoveTemplateSection('3.0', 'Operation', 4, { count: 11, heading: null, listed: false, dropped: 9 });
-    confirmRemoveTemplateSection('3.0', 'Operation', 4, { count: 11, heading: null, listed: false, dropped: 11 });
-    const drops = confirm.mock.calls.slice(6).map((c) => String(c[0]));
-    expect(drops[0]).toBe(ask + "\n\nYour 1 added section stays on the page and in the Table of Contents, but 1 of them won't print until you restore this section.");
-    expect(drops[1]).toBe(ask + "\n\nYour 11 added sections stay on the page and in the Table of Contents, but 1 of them won't print until you restore this section.");
-    expect(drops[2]).toBe(ask + "\n\nYour 11 added sections stay on the page and in the Table of Contents, but 9 of them won't print until you restore this section.");
-    expect(drops[3]).toBe(ask + "\n\nYour 11 added sections stay on the page and in the Table of Contents, but they won't print until you restore this section.");
-    console.log('CONFIRM TEXTS', JSON.stringify([...texts, ...drops], null, 1));
+    // Some of them under the stand-in (an added level-1 later opens its own major): K of N.
+    confirmRemoveTemplateSection('3.0', 'Operation', 4, { count: 10, heading: 'Section 3', listed: false, under: 9 });
+    confirmRemoveTemplateSection('3.0', 'Operation', 4, { count: 2, heading: 'Section 3', listed: false, under: 1 });
+    const parts = confirm.mock.calls.slice(6).map((c) => String(c[0]));
+    expect(parts[0]).toBe(ask + '\n\nYour 10 added sections stay in the book. 9 of them print under a heading named "Section 3", which the Table of Contents does not list.');
+    expect(parts[1]).toBe(ask + '\n\nYour 2 added sections stay in the book. 1 of them prints under a heading named "Section 3", which the Table of Contents does not list.');
+    console.log('CONFIRM TEXTS', JSON.stringify([...texts, ...parts], null, 1));
   });
 
   it('majorDeleteKeeps: counts non-box added sections and names the heading print shows for them', () => {
@@ -205,11 +201,11 @@ describe("a search hit on a template major's title", () => {
     // An added level-1 section becomes the heading (and the TOC lists it) instead of the placeholder.
     const withL1 = [{ ...plain, id: 'l1', title: 'Site Notes', level: 1 as const, sectionNum: '1' }, ...draft.customSections[MAJOR]];
     expect(majorDeleteKeeps({ ...input, customSections: { ...draft.customSections, [MAJOR]: withL1 } }, MAJOR, ids)).toMatchObject({ count: 10, heading: 'Site Notes', listed: true });
-    // Two added level-1 sections, or one after the others: more than one heading, so none is named.
+    // Two added level-1 sections: more than one heading, so none is named. One after the others: the ones before it print under the stand-in.
     const twoL1 = [withL1[0], plain, { ...plain, id: 'l1b', title: 'Second L1', level: 1 as const, sectionNum: '1.5' }, ...draft.customSections[MAJOR].filter((c) => c.id !== plain.id)];
     expect(majorDeleteKeeps({ ...input, customSections: { ...draft.customSections, [MAJOR]: twoL1 } }, MAJOR, ids).heading).toBeNull();
     const lateL1 = [...draft.customSections[MAJOR], { ...plain, id: 'late', title: 'Late L1', level: 1 as const, sectionNum: '1.6' }];
-    expect(majorDeleteKeeps({ ...input, customSections: { ...draft.customSections, [MAJOR]: lateL1 } }, MAJOR, ids).heading).toBeNull();
+    expect(majorDeleteKeeps({ ...input, customSections: { ...draft.customSections, [MAJOR]: lateL1 } }, MAJOR, ids)).toEqual({ count: 10, heading: 'Section 1', listed: false, under: 9 });
   });
 
   it('the major confirm names the count: none, one, many', () => {
