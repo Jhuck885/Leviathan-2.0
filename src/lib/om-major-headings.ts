@@ -235,3 +235,19 @@ export function majorTocHeadingsFromState(input: MajorHeadingInput): { num: stri
     .filter((e) => e.level === 1)
     .map((e) => ({ num: displaySectionNum(String(e.num).replace(/\.0$/, '')), title: e.title }));
 }
+
+/**
+ * What a template major's Delete leaves behind: its added (custom, non-box) sections stay in the book
+ * (Delete hides template ids only), under the heading canvas, TOC and print then show for that major:
+ * its first L1 custom section, or the "Section n" placeholder.
+ */
+export function majorDeleteKeeps(input: MajorHeadingInput, major: number, hideIds: string[]): { count: number; heading: string } {
+  const count = (input.customSections[major] || []).filter((c) => !c.box).length;
+  if (!count) return { count, heading: '' };
+  const after: MajorHeadingInput = {
+    ...input,
+    sectionOverrides: { ...input.sectionOverrides, hidden: [...(input.sectionOverrides?.hidden || []), ...hideIds] },
+  };
+  const step = majorHeadingsFromState(after).find((h) => h.customOnly && h.major === major);
+  return { count, heading: step?.title || `Section ${major}` };
+}

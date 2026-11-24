@@ -10,6 +10,7 @@ import { emptyCover } from '@/lib/om-front-matter';
 import { getOmTemplate } from '@/lib/om-template';
 import { idsForMajor, majorSubsectionCount } from '@/lib/om-hide-sections';
 import { RO_TEMPLATE_ID } from '@/lib/om-wet-templates';
+import { majorDeleteKeeps } from '@/lib/om-major-headings';
 import { roTemplateDraft, type RoTemplateSnapshot } from '@/lib/om-ro-template';
 import snap from '@/lib/om-presets/wet-ro-template.json';
 import { OmBuilderCanvas } from '@/components/OmBuilderCanvas';
@@ -91,6 +92,8 @@ describe("a template major's \u22ef Delete", () => {
     expect(subs).toBe(tplSubs);
     expect(subs).toBeGreaterThan(0);
     expect(confirm.mock.calls[0][0]).toMatch(new RegExp(`^Delete Section 1\\.0 and its ${subs} subsections\\?\n\nIt will drop from the body`));
+    // Its 9 added sections stay, under the placeholder heading print and the TOC then show.
+    expect(String(confirm.mock.calls[0][0]).endsWith('\n\nYour 9 added sections stay in the book under a heading named "Section 1".')).toBe(true);
     expect(shown()).toEqual(before);
     expect(bar()).not.toBeNull();
   });
@@ -122,6 +125,34 @@ describe("a search hit on a template major's title", () => {
     expect(painted[0].toString()).toBe('Introduction');
     clearSearchHighlight();
     expect(bar().classList.contains('om-search-hit')).toBe(false);
+  });
+
+  it('the kept-sections sentence: left out at 0, singular at 1, plural for many', () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    confirmRemoveTemplateSection('3.0', 'Operation', 4, { count: 0, heading: '' });
+    confirmRemoveTemplateSection('3.0', 'Operation', 4, { count: 1, heading: 'Section 3' });
+    confirmRemoveTemplateSection('3.0', 'Operation', 4, { count: 9, heading: 'Section 3' });
+    const texts = confirm.mock.calls.map((c) => String(c[0]));
+    expect(texts[0]).not.toContain('added section');
+    expect(texts[0].endsWith('You can restore it later from the section list.')).toBe(true);
+    expect(texts[1].endsWith('\n\nYour 1 added section stays in the book under a heading named "Section 3".')).toBe(true);
+    expect(texts[2].endsWith('\n\nYour 9 added sections stay in the book under a heading named "Section 3".')).toBe(true);
+    console.log('CONFIRM TEXTS', JSON.stringify(texts, null, 1));
+    confirm.mockRestore();
+  });
+
+  it('majorDeleteKeeps: counts the non-box added sections and names the heading the app shows for them', () => {
+    const ids = idsForMajor(tpl.fixed, MAJOR);
+    const input = { tpl, customSections: draft.customSections, sectionOverrides: draft.sectionOverrides };
+    expect(majorDeleteKeeps(input, MAJOR, ids)).toEqual({ count: 9, heading: 'Section 1' });
+    // None added: nothing to say.
+    expect(majorDeleteKeeps({ ...input, customSections: { ...draft.customSections, [MAJOR]: [] } }, MAJOR, ids)).toEqual({ count: 0, heading: '' });
+    // A box does not count.
+    const one = [{ ...draft.customSections[MAJOR].find((c) => !c.box)!, level: 2 as const }, { ...draft.customSections[MAJOR][0], id: 'box1', box: true }];
+    expect(majorDeleteKeeps({ ...input, customSections: { ...draft.customSections, [MAJOR]: one } }, MAJOR, ids).count).toBe(1);
+    // An added level-1 section becomes the heading instead of the placeholder.
+    const withL1 = [{ ...draft.customSections[MAJOR][0], id: 'l1', title: 'Site Notes', level: 1 as const, sectionNum: '1' }, ...draft.customSections[MAJOR]];
+    expect(majorDeleteKeeps({ ...input, customSections: { ...draft.customSections, [MAJOR]: withL1 } }, MAJOR, ids).heading).toBe('Site Notes');
   });
 
   it('the major confirm names the count: none, one, many', () => {

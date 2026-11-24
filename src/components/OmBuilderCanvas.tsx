@@ -51,7 +51,7 @@ import { selectOmTemplate } from '@/lib/om-template-select';
 import { WET_DEEP_BLUE } from '@/lib/brand-logos';
 import { brandProjectType } from '@/lib/om-brand-resolve';
 import { displaySectionNum } from '@/lib/om-section-numbering';
-import { displayDensifiedFromState, canvasStepsFromState } from '@/lib/om-major-headings';
+import { displayDensifiedFromState, canvasStepsFromState, majorDeleteKeeps } from '@/lib/om-major-headings';
 import { absorbOutlineGapMedia } from '@/lib/om-outline-gap-media';
 import {
   type SectionOverrides,
@@ -992,7 +992,9 @@ export function OmBuilderCanvas(props: {
                   onDelete={() => {
                     const ids = idsForMajor(tpl.fixed, major);
                     const subs = majorSubsectionCount(tpl.fixed, major, sectionOverrides);
-                    if (confirmRemoveTemplateSection(displaySectionNum((displayNumbers[majorId] || '').trim() || String(major)), majorTitle, subs)) hideIds(ids);
+                    // Its added sections stay (Delete hides template sections only): the confirm says so.
+                    const kept = majorDeleteKeeps({ tpl, customSections, sectionOverrides }, major, ids);
+                    if (confirmRemoveTemplateSection(displaySectionNum((displayNumbers[majorId] || '').trim() || String(major)), majorTitle, subs, kept)) hideIds(ids);
                   }}
                   trailing={<span aria-hidden className={`text-sm opacity-70 ${openMajors[major] ? 'rotate-180' : ''}`}>▾</span>}
                 />

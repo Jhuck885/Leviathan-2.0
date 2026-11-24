@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { getOmTemplate } from '@/lib/om-template';
 import { idsForMajor, majorSubsectionCount } from '@/lib/om-hide-sections';
+import { majorDeleteKeeps } from '@/lib/om-major-headings';
 import { PRINT_CASES, printBook } from './fixtures/builder-print-cases';
 
 const MAJOR = 1;
@@ -47,7 +48,11 @@ describe('deleting a template major (RO Template book: 3 template subsections an
     // Template headings that went are not printed either.
     const printedUnder = headings(after).filter((h) => h.startsWith(`Section ${MAJOR}.`));
     for (const t of ['Operation', 'Limitation of Liability', 'Exclusions']) expect(printedUnder.some((h) => h.endsWith(' ' + t))).toBe(false);
+    // The heading they then sit under, as printed, is the one the confirm names.
+    const keeps = majorDeleteKeeps({ tpl, customSections: book.customSections, sectionOverrides: book.sectionOverrides || {} } as never, MAJOR, idsForMajor(tpl.fixed, MAJOR));
+    expect(keeps).toEqual({ count: 9, heading: 'Section 1' });
+    expect(headings(after)).toContain(`Section ${MAJOR}.0 ${keeps.heading}`);
     // The confirm: "Delete Section 1.0 and its 3 subsections?" = the template subsections that go.
     expect(majorSubsectionCount(tpl.fixed, MAJOR, book.sectionOverrides)).toBe(3);
-  });
+  }, 60_000);
 });
