@@ -230,12 +230,20 @@ describe('forgot password: reset', () => {
   });
 
   it('a session from before the reset is rejected afterwards', async () => {
-    const raw = tokenOf((await requestLink()).link);
-    const signedInAt = t0.getTime() - 60_000;
-    const oldToken = { email: EMAIL, authAt: signedInAt } as JWT;
-    await expect(runJwt(oldToken)).resolves.toMatchObject({ email: EMAIL });
-    expect((await resetPasswordWithToken(raw, NEW_PW, IP, t0)).ok).toBe(true);
-    await expect(runJwt(oldToken)).rejects.toThrow('Session ended');
+    // The jwt callback checks the 30-day session limit against the real clock, so pin the clock to
+    // t0 (only Date): a session signed in a minute before t0 must still be live until the reset.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(t0);
+    try {
+      const raw = tokenOf((await requestLink()).link);
+      const signedInAt = t0.getTime() - 60_000;
+      const oldToken = { email: EMAIL, authAt: signedInAt } as JWT;
+      await expect(runJwt(oldToken)).resolves.toMatchObject({ email: EMAIL });
+      expect((await resetPasswordWithToken(raw, NEW_PW, IP, t0)).ok).toBe(true);
+      await expect(runJwt(oldToken)).rejects.toThrow('Session ended');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reset submits share the sign-in IP throttle, reserved before the token is checked', async () => {
