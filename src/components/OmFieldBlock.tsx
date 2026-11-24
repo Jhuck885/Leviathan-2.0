@@ -151,10 +151,16 @@ const LANDSCAPE_FRAME_PX = 14;
  * The one confirm before a template section leaves the book, for its row's Delete wherever the row
  * is drawn (the section's own block, or a template major's bar). True when the person confirms.
  */
-export function confirmRemoveTemplateSection(sectionNum: string, name: string): boolean {
-  return window.confirm(
-    `Remove section ${sectionNum} "${name}" from this manual?\n\nIt will drop from the body and the Table of Contents. You can restore it later from the section list.`
-  );
+export function confirmRemoveTemplateSection(sectionNum: string, name: string, subsections?: number): boolean {
+  const tail = 'It will drop from the body and the Table of Contents. You can restore it later from the section list.';
+  // A major names how many sections go with it.
+  const ask =
+    subsections === undefined
+      ? `Remove section ${sectionNum} "${name}" from this manual?`
+      : subsections > 0
+        ? `Delete Section ${sectionNum} and its ${subsections} subsection${subsections === 1 ? '' : 's'}?`
+        : `Delete Section ${sectionNum}?`;
+  return window.confirm(`${ask}\n\n${tail}`);
 }
 
 export function OmFieldBlock({

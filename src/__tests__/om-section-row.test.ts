@@ -138,7 +138,7 @@ describe('one section row', () => {
     expect(menuItem('Delete').getAttribute('aria-disabled')).toBe('true');
   });
 
-  it('custom section: ↑↓ move it, a level button changes its level, \u22ef Rename with an empty title gives Untitled', async () => {
+  it('custom section: ↑↓ move it, a level button changes its level, \u22ef Rename with an empty title keeps the old title', async () => {
     const moves: [string, number][] = [];
     const levels: [string, number][] = [];
     let latest: CustomSection[] = [];
@@ -165,7 +165,9 @@ describe('one section row', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
     await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
-    expect(latest[0].title).toBe('Untitled');
+    // Nothing renamed: the section keeps "RO Cleaning Log Sheet" (same as a template section).
+    expect(latest).toEqual([]);
+    expect(rowOf(host, 'c2').querySelector('h2')!.textContent).toContain('RO Cleaning Log Sheet');
   });
 
   it('a custom major shows SECTION n \u2014 title in the same row', async () => {
@@ -178,10 +180,74 @@ describe('one section row', () => {
     const src = readFileSync('src/components/OmBuilderCanvas.tsx', 'utf8');
     const bar = src.slice(src.indexOf('<OmSectionRow'), src.indexOf('/>', src.indexOf('<OmSectionRow')));
     expect(bar).toContain("'data-om-major-bar': ''");
-    expect(bar).toContain('if (confirmRemoveTemplateSection(');
-    expect(bar).toContain('hideIds(idsForMajor(tpl.fixed, major))');
+    expect(bar).toContain('confirmRemoveTemplateSection(');
+    expect(bar).toContain('hideIds(ids)');
     expect(bar).toContain('onToggle: () => toggleLandscape(majorId)');
     expect(src).toMatch(/isFixed\s+rowInBar\s+sectionTitle=\{majorTitle\}/);
     expect(src).not.toMatch(/data-om-major-bar=""/);
+  });
+
+  it('rename ends once: Escape cancels without saving, Enter saves once even with the blur after it, and focus goes back to \u22ef', async () => {
+    const renamed: string[] = [];
+    const host = await mount(fixedField({ onRename: (t: string) => renamed.push(t) }));
+    const more = () => find(rowOf(host, 's5_13'), 'More actions for section 5.13');
+    const typeTitle = async (v: string) => {
+      const input = rowOf(host, 's5_13').querySelector<HTMLInputElement>('input')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, v);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      return input;
+    };
+    const frame = () => act(async () => new Promise((r) => requestAnimationFrame(() => r(undefined))));
+    await click(more());
+    await click(menuItem('Rename'));
+    let input = await typeTitle('Escaped');
+    await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await act(async () => input.dispatchEvent(new FocusEvent('blur')));
+    await frame();
+    expect(renamed).toEqual([]);
+    expect(document.activeElement).toBe(more());
+    await click(more());
+    await click(menuItem('Rename'));
+    input = await typeTitle('Saved once');
+    await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    await act(async () => input.dispatchEvent(new FocusEvent('blur')));
+    await frame();
+    expect(renamed).toEqual(['Saved once']);
+    expect(document.activeElement).toBe(more());
+  });
+
+  it('every row control is 24 px (h-6 min-w-6); \u22ef on a dark bar gets the white 2 px focus outline; a truncated title has its full text in title', async () => {
+    const host = await mount(fixedField({ onRename: () => {}, onDelete: () => {} }));
+    const row = rowOf(host, 's5_13');
+    for (const b of row.querySelectorAll<HTMLButtonElement>('[data-om-section-controls] button')) {
+      expect(b.className).toContain('h-6');
+      expect(b.className).toContain('min-w-6');
+    }
+    const more = find(row, 'More actions for section 5.13');
+    expect(more.className).toContain('focus-visible:outline-white');
+    expect(more.className).toContain('focus-visible:outline-offset-1');
+    expect(more.className).not.toContain('focus-visible:ring-[#1565A3]');
+    expect(row.querySelector('h2 span.truncate')!.getAttribute('title')).toBe('RO Cleaning Log Sheet');
+  });
+
+  it('a custom section has no grey label under its bar; its editor is named by number and title', async () => {
+    const host = await mount(customBlock([custom()]));
+    const card = host.querySelector<HTMLElement>('[data-om-section="c2"]')!;
+    // The only <label> left is the toolbar's colour picker; no label repeats the number or title.
+    const labels = [...card.querySelectorAll('label')].map((l) => l.textContent || '');
+    expect(labels.filter((t) => /5\.13|Cleaning|Text box/.test(t))).toEqual([]);
+    expect(card.textContent!.split('RO Cleaning Log Sheet')).toHaveLength(2);
+    expect(card.querySelector('[role="textbox"]')!.getAttribute('aria-label')).toBe('5.13 RO Cleaning Log Sheet');
+    expect([...card.querySelectorAll('h2')].map((h) => h.textContent)).toHaveLength(1);
+  });
+
+  it('a major row: the dash is its own item (even gaps), the full "Section n \u2014 title" is the tooltip', async () => {
+    const host = await mount(customBlock([custom({ id: 'm6', sectionNum: '6', title: 'Warranty', level: 1 })]));
+    const h2 = rowOf(host, 'm6').querySelector('h2')!;
+    const parts = [...h2.children].map((c) => c.textContent);
+    expect(parts.slice(0, 3)).toEqual(['SECTION 6.0', '\u2014', 'Warranty']);
+    expect(h2.querySelector('span.truncate')!.getAttribute('title')).toBe('Section 6.0 \u2014 Warranty');
   });
 });

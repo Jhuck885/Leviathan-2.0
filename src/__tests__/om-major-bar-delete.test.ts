@@ -1,3 +1,4 @@
+import { confirmRemoveTemplateSection } from '@/components/OmFieldBlock';
 // @vitest-environment jsdom
 // A template major's Delete is in its bar's ⋯ menu (one section row). It asks the same confirm as a
 // template section's own Delete before the major and every section under it leave the book. The
@@ -7,7 +8,7 @@ import { act, createElement, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { emptyCover } from '@/lib/om-front-matter';
 import { getOmTemplate } from '@/lib/om-template';
-import { idsForMajor } from '@/lib/om-hide-sections';
+import { idsForMajor, majorSubsectionCount } from '@/lib/om-hide-sections';
 import { RO_TEMPLATE_ID } from '@/lib/om-wet-templates';
 import { roTemplateDraft, type RoTemplateSnapshot } from '@/lib/om-ro-template';
 import snap from '@/lib/om-presets/wet-ro-template.json';
@@ -73,7 +74,7 @@ const shown = () => majorIds.filter((id) => host.querySelector(`[data-om-section
 const deleteFromBar = async () => {
   const more = [...bar().querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') || '').startsWith('More actions'))!;
   await act(async () => more.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-  const del = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((b) => b.textContent!.startsWith('Delete'))!;
+  const del = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((b) => b.textContent === 'Delete section\u2026')!;
   await act(async () => del.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 };
 
@@ -84,7 +85,10 @@ describe("a template major's \u22ef Delete", () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     await deleteFromBar();
     expect(confirm).toHaveBeenCalledOnce();
-    expect(confirm.mock.calls[0][0]).toMatch(/^Remove section 1 "Introduction" from this manual\?/);
+    // Worded with the count of sections that go with it (template subsections still in the book + customs).
+    const subs = majorSubsectionCount(tpl.fixed, MAJOR, draft.sectionOverrides, draft.customSections[MAJOR]);
+    expect(subs).toBeGreaterThan(3);
+    expect(confirm.mock.calls[0][0]).toMatch(new RegExp(`^Delete Section 1\\.0 and its ${subs} subsections\\?\n\nIt will drop from the body`));
     expect(shown()).toEqual(before);
     expect(bar()).not.toBeNull();
   });
@@ -111,5 +115,18 @@ describe("a search hit on a template major's title", () => {
     expect(painted[0].toString()).toBe('Introduction');
     clearSearchHighlight();
     expect(bar().classList.contains('om-search-hit')).toBe(false);
+  });
+
+  it('the major confirm names the count: none, one, many', () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    confirmRemoveTemplateSection('3.0', 'Operation', 4);
+    confirmRemoveTemplateSection('3.0', 'Operation', 1);
+    confirmRemoveTemplateSection('3.0', 'Operation', 0);
+    expect(confirm.mock.calls.map((c) => String(c[0]).split('\n')[0])).toEqual([
+      'Delete Section 3.0 and its 4 subsections?',
+      'Delete Section 3.0 and its 1 subsection?',
+      'Delete Section 3.0?',
+    ]);
+    confirm.mockRestore();
   });
 });

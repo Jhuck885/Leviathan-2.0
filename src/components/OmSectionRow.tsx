@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { OmLandscapeBadge, landscapeToggleTitle } from './OmLandscapeBadge';
 import { TableMenu, type TableMenuItem } from './TableMenu';
 import type { SectionLevel } from '@/lib/om-template';
@@ -23,7 +23,7 @@ export type SectionRowLevels =
   | { current: SectionLevel; onLevel: (level: SectionLevel) => void }
   | { current: SectionLevel; reason: string };
 
-const CTL = 'text-[10px] font-semibold px-1.5 py-0.5 rounded border focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-1';
+const CTL = 'h-6 min-w-6 inline-flex items-center justify-center text-[10px] font-semibold px-1.5 rounded border focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-1';
 const OFF = 'border-white/30 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent';
 const ON = 'bg-white text-gray-900 border-white';
 
@@ -45,7 +45,7 @@ export function OmSectionRow({
   landscape,
   onRename,
   onDelete,
-  deleteLabel = 'Delete',
+  deleteLabel = 'Delete section\u2026',
   trailing,
   rootProps,
   className = '',
@@ -76,9 +76,24 @@ export function OmSectionRow({
   useEffect(() => {
     if (!editing) setDraft(title);
   }, [title, editing]);
-  const commit = () => {
+  // One rename ends once: Enter, Escape (cancelled) or blur, whichever comes first; the blur the
+  // input's unmount can fire after Enter or Escape does nothing.
+  const done = useRef(false);
+  const controls = useRef<HTMLDivElement>(null);
+  const backToMenu = () =>
+    requestAnimationFrame(() => controls.current?.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')?.focus());
+  const startRename = () => {
+    done.current = false;
+    setEditing(true);
+  };
+  const finish = (save: boolean) => {
+    if (done.current) return;
+    done.current = true;
     setEditing(false);
-    onRename?.(draft.trim());
+    const next = draft.trim();
+    // An empty title keeps the old one, for every section type.
+    if (save && next && next !== title) onRename?.(next);
+    backToMenu();
   };
   const shownLandscape = !!landscape && (landscape.own || !!landscape.from);
   const levelList: SectionLevel[] = showLevel4 || levels.current >= 3 ? [1, 2, 3, 4] : [1, 2, 3];
@@ -86,7 +101,7 @@ export function OmSectionRow({
   const moveOff = 'reason' in move ? move.reason : '';
   const menu: TableMenuItem[] = [
     onRename
-      ? { label: 'Rename', onSelect: () => setEditing(true) }
+      ? { label: 'Rename', onSelect: startRename }
       : { label: 'Rename', onSelect: () => undefined, disabled: true, reason: 'This section has no title to rename' },
     onDelete
       ? { label: deleteLabel, onSelect: onDelete, danger: true }
@@ -109,12 +124,12 @@ export function OmSectionRow({
               aria-label={`New title for section ${num}`}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              onBlur={commit}
+              onBlur={() => finish(true)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') commit();
+                if (e.key === 'Enter') finish(true);
                 if (e.key === 'Escape') {
-                  setDraft(title);
-                  setEditing(false);
+                  e.stopPropagation();
+                  finish(false);
                 }
               }}
               autoFocus
@@ -125,17 +140,23 @@ export function OmSectionRow({
         ) : major ? (
           <>
             <span className="font-mono shrink-0">SECTION {num}</span>
-            <span className="truncate">{'\u2014'} {title}</span>
+            {/* The dash is its own item, so the row's gap spaces it evenly on both sides. */}
+            <span aria-hidden className="shrink-0">{'\u2014'}</span>
+            <span className="truncate" title={`Section ${num} \u2014 ${title}`}>
+              {title}
+            </span>
           </>
         ) : (
           <>
             <span className="font-mono shrink-0">{num}</span>
-            <span className="truncate">{title}</span>
+            <span className="truncate" title={title}>
+              {title}
+            </span>
           </>
         )}
         {!editing && shownLandscape ? <OmLandscapeBadge dark from={landscape!.own ? null : landscape!.from} /> : null}
       </h2>
-      <div className="flex items-center gap-1 shrink-0" onClick={stop} data-om-section-controls="">
+      <div ref={controls} className="flex items-center gap-1 shrink-0" onClick={stop} data-om-section-controls="">
         {(['up', 'down'] as const).map((d) => {
           const dir = d === 'up' ? -1 : 1;
           const can = !moveOff && (d === 'up' ? (move as { canUp: boolean }).canUp : (move as { canDown: boolean }).canDown);

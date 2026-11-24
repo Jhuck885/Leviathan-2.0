@@ -248,18 +248,11 @@ export function CustomSectionsBlock({
                 landscape={
                   onToggleLandscape ? { own: ownLandscape, from: parentLandscape, onToggle: () => onToggleLandscape(s.id) } : undefined
                 }
-                onRename={(t) => onChange(sections.map((row) => (row.id === s.id ? { ...row, title: t || 'Untitled' } : row)))}
+                onRename={(t) => t && onChange(sections.map((row) => (row.id === s.id ? { ...row, title: t } : row)))}
                 onDelete={() => handleDelete(s.id)}
               />
             )}
             <div className="px-3.5 py-3">
-              <label className="text-[11px] font-semibold text-gray-600 block mb-1">
-                {s.box
-                  ? 'Text box'
-                  : isMajor
-                    ? `Section ${shownNum} \u2014 ${s.title}`
-                    : `${shownNum} ${s.title}`}
-              </label>
               <SectionFigureCards
                 media={media}
                 side="before"
@@ -277,6 +270,7 @@ export function CustomSectionsBlock({
                 onChange={(content) => handleContent(s.id, content)}
                 alignButtons
                 rows={isMajor ? 5 : 4}
+                ariaLabel={s.box ? 'Text box' : `${shownNum} ${s.title}`}
                 placeholder={s.box ? 'Type in the box. Use the font tools above.' : 'Optional — leave blank for an empty structural section'}
               />
               </div>

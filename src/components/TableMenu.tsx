@@ -266,7 +266,7 @@ export function TableMenu({
               setOpen(true);
             }
           }}
-          className={`inline-flex items-center justify-center ${text ? 'gap-1' : 'h-6 min-w-6 px-1 text-[10px] leading-none'} rounded border focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1565A3] ${trigger} ${className}`}
+          className={`inline-flex items-center justify-center ${text ? 'gap-1' : 'h-6 min-w-6 px-1 text-[10px] leading-none'} rounded border focus:outline-none ${tone === 'dark' && !text ? 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-1' : 'focus-visible:ring-2 focus-visible:ring-[#1565A3]'} ${trigger} ${className}`}
         >
           {text ? (
             <>

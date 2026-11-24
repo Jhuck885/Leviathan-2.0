@@ -65,7 +65,7 @@ import {
   resolveSectionNum,
   resolveParentNum,
 } from '@/lib/om-section-overrides';
-import { idsForMajor, idsExceptIntroduction, idsForAllSections } from '@/lib/om-hide-sections';
+import { idsForMajor, idsExceptIntroduction, idsForAllSections, majorSubsectionCount } from '@/lib/om-hide-sections';
 import { getWetTemplateMeta } from '@/lib/om-wet-templates';
 import {
   customsForCustomOnlyStep,
@@ -990,7 +990,9 @@ export function OmBuilderCanvas(props: {
                   }}
                   onRename={(t) => t && renameSection(majorId, t)}
                   onDelete={() => {
-                    if (confirmRemoveTemplateSection((displayNumbers[majorId] || '').trim() || String(major), majorTitle)) hideIds(idsForMajor(tpl.fixed, major));
+                    const ids = idsForMajor(tpl.fixed, major);
+                    const subs = majorSubsectionCount(tpl.fixed, major, sectionOverrides, customSections[major]);
+                    if (confirmRemoveTemplateSection(displaySectionNum((displayNumbers[majorId] || '').trim() || String(major)), majorTitle, subs)) hideIds(ids);
                   }}
                   trailing={<span aria-hidden className={`text-sm opacity-70 ${openMajors[major] ? 'rotate-180' : ''}`}>▾</span>}
                 />

@@ -45,6 +45,8 @@ import { FormatMenu, type FormatAction, type FormatActive, type FormatAlign } fr
 const CARET_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
 
 type Props = {
+  /** The editor's accessible name (a section's number and title). */
+  ariaLabel?: string;
   value: string;
   /** `boldDefault` comes with a change that turned a `boldDefault` editor's default bold on or off. */
   onChange: (value: string, meta?: { boldDefault: boolean }) => void;
@@ -516,6 +518,7 @@ export function RichTextArea({
   boldDefault,
   toolbarSlot,
   xrefButton = true,
+  ariaLabel,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const focusedRef = useRef(false);
@@ -1342,6 +1345,7 @@ export function RichTextArea({
         suppressContentEditableWarning
         role="textbox"
         aria-multiline="true"
+        aria-label={ariaLabel}
         spellCheck
         lang="en"
         data-placeholder={placeholder || ''}
