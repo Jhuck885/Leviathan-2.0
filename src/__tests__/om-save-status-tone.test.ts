@@ -181,7 +181,7 @@ describe('wiring and contrast', () => {
     expect(b).toMatch(/const result = await postDraftToServer\(silent\);\s*saveToneCtl\.report\(result\);/);
     expect(b).toMatch(/postDraftRef\.current = postDraft;/);
     expect(b).toMatch(/post: \(\) => postDraftRef\.current\(false\)/);
-    expect(b).toMatch(/void postDraft\(true\);/); // AutoSave
+    expect(b).toMatch(/const result = await postDraft\(true\);/); // AutoSave (through autoSave)
     expect(b).toMatch(/draftTone=\{saveTone\}/);
     expect(src('src/components/OmBuilderToolsSlot.tsx')).toMatch(/className="om-doc-strip sticky z-40 bg-white/);
   });

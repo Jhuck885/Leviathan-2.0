@@ -25,11 +25,14 @@ export function OmSaveOverlay({
   view,
   onRetry,
   onClose,
+  onExport,
   editorId,
 }: {
   view: SaveOverlayView;
   onRetry: () => void;
   onClose: () => void;
+  /** Export working copy, offered when the cause means these changes cannot reach the server from here. */
+  onExport?: () => void;
   /** The editor element that gets aria-busy while saving. */
   editorId?: string;
 }) {
@@ -37,6 +40,7 @@ export function OmSaveOverlay({
   const visible = phase !== 'hidden';
   const cardRef = useRef<HTMLDivElement>(null);
   const retryRef = useRef<HTMLButtonElement>(null);
+  const exportRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
   const labelId = useId();
@@ -56,7 +60,7 @@ export function OmSaveOverlay({
   };
 
   useEffect(() => {
-    if (phase === 'error') retryRef.current?.focus();
+    if (phase === 'error') (retryRef.current || exportRef.current || closeRef.current)?.focus();
     else if (phase === 'hidden' || phase === 'saving') {
       // Back from the error card (Close or Retry), or the overlay closed: focus returns where it was.
       const a = document.activeElement;
@@ -98,13 +102,20 @@ export function OmSaveOverlay({
     }
     if (e.key === 'Tab') {
       e.preventDefault();
-      const next = document.activeElement === retryRef.current ? closeRef.current : retryRef.current;
-      next?.focus();
+      // Focus stays on the card's buttons, in order, wrapping both ways.
+      const buttons = [retryRef.current, exportRef.current, closeRef.current].filter((b): b is HTMLButtonElement => !!b);
+      const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+      const step = e.shiftKey ? -1 : 1;
+      buttons[(at + step + buttons.length) % buttons.length]?.focus();
     }
   };
 
   const error = phase === 'error';
   const saved = phase === 'saved' || phase === 'closing';
+  // Per cause (om-save-state): the card names the reason, and Retry shows only when it can work.
+  const cause = view.error;
+  const showRetry = !cause || cause.retry;
+  const showExport = !!cause?.exportCopy && !!onExport;
 
   return (
     <div
@@ -123,7 +134,7 @@ export function OmSaveOverlay({
         {...(error
           ? { role: 'alertdialog', 'aria-modal': true, 'aria-labelledby': labelId, 'aria-describedby': sublineId, onKeyDown: onErrorKey }
           : { role: 'status', 'aria-live': 'polite' as const })}
-        className={`w-[280px] ${error ? '' : 'min-h-[140px]'} bg-white border border-[#D0D7DE] rounded-[6px] p-6 shadow-[0_8px_24px_rgba(0,0,0,0.12)] flex flex-col items-center gap-3 text-center`}
+        className={`${error ? 'w-[340px] max-w-[calc(100vw-32px)]' : 'w-[280px] min-h-[140px]'} bg-white border border-[#D0D7DE] rounded-[6px] p-6 shadow-[0_8px_24px_rgba(0,0,0,0.12)] flex flex-col items-center gap-3 text-center`}
       >
         {error ? (
           <ErrorIcon />
@@ -142,25 +153,37 @@ export function OmSaveOverlay({
           </span>
         )}
         <p id={labelId} className="text-[14px] leading-5 font-semibold text-mci-charcoal">
-          {error ? SAVE_ERROR_LABEL : saved ? SAVED_LABEL : SAVING_LABEL}
+          {error ? cause?.title || SAVE_ERROR_LABEL : saved ? SAVED_LABEL : SAVING_LABEL}
         </p>
         {error ? (
           <p id={sublineId} className="text-[12px] leading-[17px] text-mci-grey">
-            {SAVE_ERROR_SUBLINE}
+            {cause?.body || SAVE_ERROR_SUBLINE}
           </p>
         ) : phase === 'saving' && view.stillSaving ? (
           <p className="text-[12px] leading-[17px] text-mci-grey">{STILL_SAVING_SUBLINE}</p>
         ) : null}
         {error ? (
-          <div className="flex items-center justify-center gap-6">
-            <button
-              ref={retryRef}
-              type="button"
-              onClick={onRetry}
-              className={`w-[84px] h-7 rounded-[4px] bg-[#1565A3] text-white text-[12px] font-semibold ${focusRing}`}
-            >
-              Retry
-            </button>
+          <div className="flex flex-nowrap items-center justify-center gap-x-4" data-cause={cause?.cause || 'network'}>
+            {showRetry ? (
+              <button
+                ref={retryRef}
+                type="button"
+                onClick={onRetry}
+                className={`w-[84px] h-7 rounded-[4px] bg-[#1565A3] text-white text-[12px] font-semibold ${focusRing}`}
+              >
+                Retry
+              </button>
+            ) : null}
+            {showExport ? (
+              <button
+                ref={exportRef}
+                type="button"
+                onClick={onExport}
+                className={`h-7 px-3 rounded-[4px] bg-[#1565A3] text-white text-[12px] font-semibold ${focusRing}`}
+              >
+                Export working copy
+              </button>
+            ) : null}
             <button
               ref={closeRef}
               type="button"
@@ -214,12 +237,14 @@ function ErrorIcon() {
 export function OmSaveOverlayHost({
   store,
   onRetry,
+  onExport,
   editorId,
 }: {
   store: SaveOverlayStore;
   onRetry: () => void;
+  onExport?: () => void;
   editorId?: string;
 }) {
   const view = useSyncExternalStore(store.subscribe, store.getView, () => HIDDEN_VIEW);
-  return <OmSaveOverlay view={view} onRetry={onRetry} onClose={store.controller.close} editorId={editorId} />;
+  return <OmSaveOverlay view={view} onRetry={onRetry} onClose={store.controller.close} onExport={onExport} editorId={editorId} />;
 }

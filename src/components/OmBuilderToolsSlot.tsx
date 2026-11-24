@@ -20,6 +20,9 @@ import { PublishMasterControls } from './PublishMasterControls';
 import { SaveCopyAsMasterDialog } from './SaveCopyAsMasterDialog';
 import { MASTER_DIVISIONS, type MasterDivision } from '@/lib/om-master-link';
 import type { SaveTone } from '@/lib/om-save-status-tone';
+import type { SaveChipView } from '@/lib/om-save-state';
+import { OmSaveStateChip } from './OmSaveStateChip';
+import { splitRevisionTail } from '@/lib/om-doc-number-tail';
 import type { CustomSection } from './OmSectionInsert';
 import type { FixedSection } from '@/lib/om-template';
 import type { SectionOverrides } from '@/lib/om-section-overrides';
@@ -54,6 +57,11 @@ type Props = {
   draftTone?: SaveTone;
   /** A save refusal that must be read in full (superseded revision); shown under the strip, wrapping. */
   draftAlert?: string;
+  /** The save-state chip (Saved · time / Unsaved changes / Saving… / Not saved), right of the number. */
+  saveChip?: SaveChipView;
+  onRetrySave?: () => void;
+  /** A read-only revision: the menu's saving and blanking actions are off. */
+  readOnly?: boolean;
   /** Ctx for Working/Master badge and Publish controls. */
   docCtx?: { manualStatus?: unknown; masterName?: unknown; projectType?: unknown; workingOf?: unknown; documentNumber?: string };
   /** True when the builder has unsaved edits (disables Publish). */
@@ -137,6 +145,9 @@ export function OmBuilderToolsSlot({
   draftStatus = '',
   draftTone = null,
   draftAlert = '',
+  saveChip,
+  onRetrySave,
+  readOnly = false,
   docCtx,
   dirty = false,
   savedAt = () => '',
@@ -243,7 +254,7 @@ export function OmBuilderToolsSlot({
     <div
       id={STRIP}
       className="om-doc-strip sticky z-40 bg-white border-b border-gray-200 print:hidden"
-      style={{ top: 'var(--appnav-h, 0px)' }}
+      style={{ top: 'calc(var(--appnav-h, 0px) + var(--om-ro-bar-h, 0px))' }}
     >
       <div className="relative mx-auto flex min-h-11 md:min-h-0 md:h-10 items-center gap-3 px-2 md:px-3">
         {navPane ? <OmNavPaneToggle /> : null}
@@ -256,8 +267,8 @@ export function OmBuilderToolsSlot({
             below: stripBottom,
           }}
           items={[
-            { label: 'Save draft', hint: isMac() ? '\u2318S' : 'Ctrl+S', onSelect: () => onSaveDraft?.(), disabled: saveBusy },
-            { label: 'Save & close', onSelect: () => void saveClose.run(), disabled: saveClose.busy },
+            { label: 'Save draft', hint: isMac() ? '\u2318S' : 'Ctrl+S', onSelect: () => onSaveDraft?.(), disabled: saveBusy || readOnly },
+            { label: 'Save & close', onSelect: () => void saveClose.run(), disabled: saveClose.busy || readOnly },
             { kind: 'separator' },
             { label: 'Preview document', onSelect: () => onPreview?.() },
             { label: 'Generate PDF', onSelect: () => onGeneratePdf?.(), disabled: pdfBusy },
@@ -270,21 +281,29 @@ export function OmBuilderToolsSlot({
               ? ([{ label: 'Save copy as Master\u2026', onSelect: () => setSaveCopyOpen(true) }] satisfies TableMenuItem[])
               : []),
             { kind: 'separator' },
-            { label: 'Blank document\u2026', danger: true, onSelect: () => void startBlankOmSession() },
+            { label: 'Blank document\u2026', danger: true, onSelect: () => void startBlankOmSession(), disabled: readOnly },
           ]}
         />
-        <span className="min-w-0 md:overflow-hidden flex items-baseline gap-2 text-[13px] text-[#4A4A4A]">
+        {/* A fixed slot (N6), so the chip after it stays put whatever the name's length. The name
+            gives way first and the number keeps its revision (S4). */}
+        <span
+          data-testid="om-doc-name-slot"
+          className="min-w-0 md:overflow-hidden flex items-baseline gap-2 text-[13px] text-[#4A4A4A] md:w-[16rem] lg:w-[25rem] xl:w-[34rem] md:shrink-0"
+        >
           {documentNumber && docCtx && bookRole(documentNumber, docCtx) === 'master' ? (
             <span className="truncate hidden md:inline" title={masterDisplayTitle(docCtx)}>
               {masterDisplayTitle({ ...docCtx, documentNumber })}
             </span>
           ) : docName ? (
-            <span className="truncate hidden md:inline" title={docName}>
+            <span className="truncate hidden md:inline min-w-[3ch] shrink-[4] max-xl:max-w-[8rem]" title={docName}>
               {docName}
             </span>
           ) : null}
           {documentNumber && docCtx && bookRole(documentNumber, docCtx) === 'master' ? null : (
-            <span className="font-mono min-w-0 max-md:[overflow-wrap:anywhere] md:truncate">{uiDocNumber(documentNumber)}</span>
+            <span className="font-mono min-w-0 flex max-md:[overflow-wrap:anywhere]" title={uiDocNumber(documentNumber)} data-testid="om-doc-number">
+              <span className="min-w-0 md:truncate">{splitRevisionTail(uiDocNumber(documentNumber)).head}</span>
+              <span className="shrink-0">{splitRevisionTail(uiDocNumber(documentNumber)).tail}</span>
+            </span>
           )}
           {documentNumber && docCtx && bookRole(documentNumber, docCtx) !== 'document' ? (
             <ManualStatusBadge
@@ -296,6 +315,7 @@ export function OmBuilderToolsSlot({
             />
           ) : null}
         </span>
+        {saveChip ? <OmSaveStateChip view={saveChip} onRetry={onRetrySave} onExport={exportCopy.run} /> : null}
         <span className="flex-1" />
         {onBodyFontSizeChange ? (
           <label
@@ -307,6 +327,7 @@ export function OmBuilderToolsSlot({
               data-testid="om-body-font-size"
               className="h-8 md:h-7 rounded border border-gray-300 bg-white px-1.5 text-[12px] text-[#1C1C1C] focus:outline-none focus:ring-2 focus:ring-[#1565A3]"
               value={bodyFontSize}
+              disabled={readOnly}
               onChange={(e) => onBodyFontSizeChange(Number(e.target.value) as OmBodySizePx)}
             >
               {OM_BODY_TYPO.choicesPx.map((px) => (

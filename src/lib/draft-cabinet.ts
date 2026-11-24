@@ -260,16 +260,48 @@ export function versionOf(raw: unknown): string {
  * number the row says superseded it. Empty when neither is known.
  */
 export async function revisionAfter(entry: DocumentRegisterEntry): Promise<string> {
+  return (await currentAfter(entry)).revision;
+}
+
+/**
+ * The revision that replaced a Superseded register row and its document number (to open it). Same
+ * walk as revisionAfter; either part is empty when it is not known.
+ */
+export async function currentAfter(entry: DocumentRegisterEntry): Promise<{ revision: string; documentNumber: string }> {
   const repo = getPrismaDocumentRegisterRepository();
   // Follow the superseded-by chain to the revision that is Current now (0.1 → A → B names B).
   let row: DocumentRegisterEntry | null = entry;
   for (let hops = 0; row?.status === 'Superseded' && row.supersededBy && hops < 20; hops += 1) {
     row = await repo.getByDocumentNumber(row.supersededBy);
   }
-  if (row && row !== entry && row.status === 'Current') return bareRevision(row.revision);
+  if (row && row !== entry && row.status === 'Current') {
+    return { revision: bareRevision(row.revision), documentNumber: String(row.documentNumber || '') };
+  }
   const current = entry.baseKey ? await repo.getCurrentByBaseKey(entry.baseKey) : null;
   const pointed = parseDocumentNumber(entry.supersededBy || '')?.revision || '';
-  return bareRevision(current?.revision || pointed);
+  return {
+    revision: bareRevision(current?.revision || pointed),
+    documentNumber: String(current?.documentNumber || entry.supersededBy || ''),
+  };
+}
+
+/**
+ * For opening a book: when its register row is Superseded, the revision that is Current now, so the
+ * builder opens it read-only from the first paint. Null for anything else (unnumbered manuals,
+ * templates, no database, a Current row) and when the register can't be read (opening never fails on it;
+ * the save path still refuses a superseded save).
+ */
+export async function supersededOnOpen(documentNumber: string): Promise<{ currentRevision: string; currentNumber: string } | null> {
+  if (!isDatabaseConfigured() || isPlaceholderDocNumber(documentNumber) || isTemplateNumber(documentNumber)) return null;
+  try {
+    const entry = await getPrismaDocumentRegisterRepository().getByDocumentNumber(documentNumber);
+    if (entry?.status !== 'Superseded') return null;
+    const after = await currentAfter(entry);
+    return { currentRevision: after.revision, currentNumber: after.documentNumber };
+  } catch (err) {
+    console.error('register check on open', err);
+    return null;
+  }
 }
 
 /**

@@ -23,6 +23,24 @@ export function setMasterAutosaveLocked(locked: boolean): void {
   }
 }
 
+/** While a read-only (superseded) revision is open nothing saves, so AutoSave shows off and disabled. */
+let readOnlyRevision = false;
+
+export const AUTOSAVE_READ_ONLY_TITLE = 'AutoSave is off for read-only revisions';
+
+export function isOmReadOnlyRevision(): boolean {
+  return readOnlyRevision;
+}
+
+/** Builder sets this while a superseded revision is open; clears on leave. Preference is unchanged. */
+export function setOmReadOnlyRevision(on: boolean): void {
+  if (readOnlyRevision === on) return;
+  readOnlyRevision = on;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(OM_AUTOSAVE_EVENT, { detail: isOmAutosaveOn() }));
+  }
+}
+
 export type AutosavePayload = {
   documentNumber: string;
   ctx: Record<string, unknown>;
@@ -37,7 +55,7 @@ export type AutosavePayload = {
 };
 
 export function isOmAutosaveOn(): boolean {
-  if (masterAutosaveLocked) return false;
+  if (masterAutosaveLocked || readOnlyRevision) return false;
   if (typeof window === 'undefined') return true;
   try {
     const raw = localStorage.getItem(OM_AUTOSAVE_KEY);

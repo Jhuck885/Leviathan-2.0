@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { deleteBook, loadBook } from '@/lib/draft-cabinet';
+import { deleteBook, loadBook, supersededOnOpen } from '@/lib/draft-cabinet';
 import { deleteLinkedBook } from '@/lib/om-master-ops';
 import { isPlaceholderDocNumber } from '@/lib/om-unnumbered';
 import { deleteDraftFromDrive, driveDraftsConfigured } from '@/lib/drive-drafts';
@@ -40,7 +40,9 @@ export async function GET(_req: NextRequest, { params }: Params) {
         database: true,
       });
     }
-    return NextResponse.json({ draft, database: true });
+    // A superseded revision says so on open, so the builder shows it read-only before any save.
+    const superseded = await supersededOnOpen(documentNumber);
+    return NextResponse.json({ draft, database: true, ...(superseded ? { superseded } : {}) });
   } catch (err) {
     return errorResponse('GET /api/drafts/[id]', err, 'Failed to load draft');
   }

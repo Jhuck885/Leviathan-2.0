@@ -44,7 +44,14 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
+// The page's header (OmBuilderClient renders it): one link out, for the leave guard.
+vi.mock('@/components/AppNav', () => ({ AppNav: () => createElement('header', null, createElement('a', { href: '/dashboard' }, 'Dashboard')) }));
+
 import { OmBuilder } from '@/components/OmBuilder';
+import OmBuilderClient from '@/app/om-builder/OmBuilderClient';
+import { UNSENT_EXPORTED_TEXT, UNSENT_LEAVE_QUESTION, exportUnsent, markUnsent, resetUnsent, unsentGuardActive } from '@/lib/om-unsent-guard';
+import { OM_SNAPSHOT_EVENT } from '@/lib/om-official-snapshot';
+import { OmSupersededBar } from '@/components/OmSupersededBar';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -58,6 +65,8 @@ let postReplies: Reply[] = [];
 let posts: unknown[] = [];
 let gets = 0;
 let getDraft: unknown = null;
+// Extra fields on the open GET reply (e.g. `superseded`).
+let getExtra: Record<string, unknown> = {};
 let getDelayMs = 0;
 // Server clock minus this browser's clock (ms) for the GET replies' Date header; null: no header.
 let serverSkewMs: number | null = null;
@@ -84,7 +93,7 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
     gets += 1;
     if (getDelayMs) await new Promise((r) => setTimeout(r, getDelayMs));
     const status = gets === 1 ? getStatus : pollStatus;
-    return jsonResponse({ status, body: status === 200 ? { draft: getDraft } : { error: 'x' } }, dateHeader());
+    return jsonResponse({ status, body: status === 200 ? { draft: getDraft, ...getExtra } : { error: 'x' } }, dateHeader());
   }
   return jsonResponse({ status: 404, body: {} });
 });
@@ -116,7 +125,9 @@ const session = (email: string) => ({
   status: 'authenticated' as const,
   update: async () => null,
 });
-const open = async (doc: string, o: { status?: number; email?: string } = {}) => {
+// The builder with its page's unsaved flag (OmBuilderClient passes it).
+const Builder: (p: { unsaved?: boolean }) => ReturnType<typeof OmBuilder> = OmBuilder;
+const open = async (doc: string, o: { status?: number; email?: string; unsaved?: boolean } = {}) => {
   getStatus = o.status ?? 200;
   window.history.replaceState({}, '', '/om-builder?doc=' + doc);
   const host = document.createElement('div');
@@ -124,7 +135,9 @@ const open = async (doc: string, o: { status?: number; email?: string } = {}) =>
   await act(async () => {
     root = createRoot(host);
     root.render(
-      o.email ? createElement(SessionContext.Provider, { value: session(o.email) }, createElement(OmBuilder)) : createElement(OmBuilder)
+      o.email
+        ? createElement(SessionContext.Provider, { value: session(o.email) }, createElement(Builder, { unsaved: o.unsaved }))
+        : createElement(Builder, { unsaved: o.unsaved })
     );
   });
   await until(() => gets >= 1, 'the open GET');
@@ -173,6 +186,7 @@ beforeEach(() => {
   getStatus = 200;
   pollStatus = 200;
   getDraft = null;
+  getExtra = {};
   getDelayMs = 0;
   serverSkewMs = null;
   renames = [];
@@ -256,7 +270,7 @@ describe("real OmBuilder: the save owed to the server, per book (M1')", () => {
     postReplies = [{ status: 500, body: { error: 'down' } }];
     await open(X);
     await until(() => results.length === 1, 'the owed save result');
-    expect(results[0]).toEqual({ kind: 'browser-only', reason: 'down' });
+    expect(results[0]).toEqual({ kind: 'browser-only', reason: 'down', status: 500 });
     await flush(300);
     expect(posts).toHaveLength(1);
     expect(localStorage.getItem(owedServerSaveKey(X))).toBe('1');
@@ -304,8 +318,8 @@ describe('real OmBuilder: named results from the server reply', () => {
   it('HTTP 200 with ok false: browser-only, not saved', async () => {
     await open(X);
     postReplies = [{ status: 200, body: { ok: false, error: 'not kept' } }];
-    expect(await save()).toEqual({ kind: 'browser-only', reason: 'not kept' });
-    expect(results).toEqual([{ kind: 'browser-only', reason: 'not kept' }]);
+    expect(await save()).toEqual({ kind: 'browser-only', reason: 'not kept', status: 200 });
+    expect(results).toEqual([{ kind: 'browser-only', reason: 'not kept', status: 200 }]);
   });
 });
 
@@ -1120,79 +1134,372 @@ describe('real OmBuilder: a save refused because the revision is superseded (F8)
   const MSG = 'This revision is superseded by REV B. Open REV B to edit.';
   const banner = () => document.querySelector<HTMLElement>('[data-testid="om-superseded"]');
   const statusLine = () => document.querySelector<HTMLElement>('#om-doc-strip span[aria-live="polite"]');
+  const chip = () => document.querySelector<HTMLElement>('[data-testid="om-save-chip"]');
 
-  it('shows the whole message in a wrapping alert, not cut off in the status line', async () => {
+  it('superseded while open: the book turns read-only with the bar (no amber alert); nothing saves after', async () => {
     await open(X);
     postReplies = [{ status: 409, body: { error: MSG, code: 'SUPERSEDED' } }];
-    expect(await save()).toEqual({ kind: 'browser-only', reason: MSG });
+    // The re-read after the refusal names the Current revision for the bar.
+    getExtra = { superseded: { currentRevision: 'B', currentNumber: 'MCI-OM-REV-B' } };
+    expect(await save()).toEqual({ kind: 'browser-only', reason: MSG, status: 409, code: 'SUPERSEDED' });
+    await flush(40);
+    expect(banner()).toBeNull();
+    const bar = document.querySelector<HTMLElement>('[data-testid="om-superseded-readonly"]');
+    expect(bar).not.toBeNull();
+    expect(bar!.textContent).toContain('Open REV B');
+    expect(document.querySelector('[data-om-readonly]')).not.toBeNull();
+    // The chip says the revision is read-only; the Check row is gone; the status line stays quiet.
+    expect(chip()!.dataset.state).toBe('read-only');
+    expect(document.querySelector('[data-testid="om-check-panel"]')).toBeNull();
+    expect(statusLine()!.textContent).toBe('');
+    const before = posts.length;
+    await save();
     await flush(20);
-    const el = banner();
-    expect(el).not.toBeNull();
-    expect(el!.getAttribute('role')).toBe('alert');
-    expect(el!.textContent).toBe(MSG);
-    // Visible and allowed to wrap: no truncate / clamp / nowrap / hidden on it or its wrapper.
-    for (const node of [el!, el!.parentElement!]) {
-      expect(node.className).not.toMatch(/\b(truncate|line-clamp-\d|whitespace-nowrap|hidden|sr-only|overflow-hidden)\b/);
-      expect(node.hidden).toBe(false);
-    }
-    // The ellipsized status line only says where the work is; the message itself is in the alert.
-    expect(statusLine()!.textContent).toBe("Couldn't save. Saved in this browser only.");
+    expect(posts.length).toBe(before);
   });
 
-  it('normal save statuses are unchanged and no alert shows', async () => {
+  const supersedeMidSession = async (unsaved: boolean) => {
+    await open(X, { unsaved });
+    postReplies = [{ status: 409, body: { error: MSG, code: 'SUPERSEDED' } }];
+    getExtra = { superseded: { currentRevision: 'B', currentNumber: 'MCI-OM-REV-B' } };
+    await save();
+    await flush(40);
+    return document.querySelector<HTMLElement>('[data-testid="om-superseded-readonly"]')!;
+  };
+
+  it("S9: superseded mid-session with unsaved edits: the bar says the last changes weren't saved and offers the builder's Export working copy", async () => {
+    const clicks: string[] = [];
+    const realCreate = URL.createObjectURL;
+    URL.createObjectURL = () => 'blob:test';
+    URL.revokeObjectURL = () => undefined;
+    const realClick = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+      clicks.push(this.download);
+    };
+    try {
+      const bar = await supersedeMidSession(true);
+      expect(bar.querySelector('[data-testid="om-superseded-unsent"]')!.textContent!.trim()).toBe("Your last changes weren't saved.");
+      const exp = bar.querySelector<HTMLButtonElement>('[data-testid="om-superseded-export"]')!;
+      expect(exp.textContent).toBe('Export working copy');
+      // The link sits before Copy to new number, then Open REV B.
+      const order = [...bar.querySelectorAll('button, a')].map((e) => e.getAttribute('data-testid'));
+      expect(order).toEqual(['om-superseded-export', 'om-superseded-copy', 'om-superseded-open-current']);
+      const before = posts.length;
+      await act(async () => {
+        exp.click();
+      });
+      await flush(40);
+      // The existing export: one .json download of this page's working copy, nothing sent to the server.
+      expect(clicks).toHaveLength(1);
+      expect(clicks[0]).toMatch(/\.json$/);
+      expect(posts.length).toBe(before);
+    } finally {
+      URL.createObjectURL = realCreate;
+      HTMLAnchorElement.prototype.click = realClick;
+    }
+  });
+
+  it('S9: superseded mid-session with nothing unsaved: no unsaved line and no Export in the bar', async () => {
+    const bar = await supersedeMidSession(false);
+    expect(bar.textContent).toContain('Open REV B');
+    expect(bar.querySelector('[data-testid="om-superseded-unsent"]')).toBeNull();
+    expect(bar.querySelector('[data-testid="om-superseded-export"]')).toBeNull();
+    expect(bar.textContent).not.toContain("weren't saved");
+  });
+
+  it('normal saves: the chip says Saved with the time, then Not saved with Retry after a 500; no alert shows', async () => {
     await open(X);
     postReplies = [{ status: 200, body: { ok: true, source: 'db' } }, { status: 500, body: { error: 'Server said 500.' } }];
     await save();
     await flush(20);
-    expect(statusLine()!.textContent).toBe('Draft saved. Open this number again any time.');
+    expect(chip()!.dataset.state).toBe('saved');
+    expect(chip()!.textContent).toMatch(/^\u2713Saved \u00b7 \d{1,2}:\d{2}/);
+    expect(statusLine()!.textContent).toBe('');
     expect(banner()).toBeNull();
     await save();
     await flush(20);
-    expect(statusLine()!.textContent).toBe("Couldn't save. Saved in this browser only. Server said 500.");
+    expect(chip()!.dataset.state).toBe('not-saved');
+    expect(chip()!.className).toContain('text-[#C41230]');
+    expect(chip()!.querySelector('[data-testid="om-save-chip-retry"]')).not.toBeNull();
     expect(banner()).toBeNull();
   });
 });
 
-describe('real OmBuilder: save status colour and the save overlay (spec rev1 + addendum)', () => {
-  const statusLine = () => document.querySelector<HTMLElement>('#om-doc-strip span[aria-live="polite"]');
-  const overlay = () => document.querySelector<HTMLElement>('[data-testid="om-save-overlay"]');
+describe('the page with edits it could not save (superseded mid-session): Export first, leaving asks, a copy stays here (M2)', () => {
+  const MSG = 'This revision is superseded by REV B. Open REV B to edit.';
+  const bar = () => document.querySelector<HTMLElement>('[data-testid="om-superseded-readonly"]')!;
+  const dialog = () => document.querySelector<HTMLElement>('[data-testid="om-leave-unsent"]');
+  const btn = (host: ParentNode, text: string) => [...host.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent === text)!;
+  let blobs: Blob[] = [];
+  let realCreate: typeof URL.createObjectURL;
+  let realRevoke: typeof URL.revokeObjectURL;
+  let realClick: typeof HTMLAnchorElement.prototype.click;
+  beforeEach(() => {
+    blobs = [];
+    realCreate = URL.createObjectURL;
+    realRevoke = URL.revokeObjectURL;
+    realClick = HTMLAnchorElement.prototype.click;
+    URL.createObjectURL = (b: Blob | MediaSource) => {
+      blobs.push(b as Blob);
+      return 'blob:test';
+    };
+    URL.revokeObjectURL = () => undefined;
+    // The export's download link: kept off jsdom's navigation.
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+      if (!this.download) realClick.call(this);
+    };
+  });
+  afterEach(() => {
+    URL.createObjectURL = realCreate;
+    URL.revokeObjectURL = realRevoke;
+    HTMLAnchorElement.prototype.click = realClick;
+  });
+  const readBlob = (b: Blob) =>
+    new Promise<string>((resolve) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result));
+      r.readAsText(b);
+    });
 
-  it('Save Draft that lands: status says saved in green, back to the normal colour after 2 s', async () => {
-    await open(X);
-    // The 2 s timer starts inside the save, before save() returns and React finishes rendering, so
-    // time it from before the save: green can't end sooner than 2 s after this. A later reference
-    // under-counts by however long the runner takes to render (1926 ms seen on CI). The exact 2000 ms
-    // edge is covered with fake timers in om-save-status-tone.test.ts.
-    const tStart = Date.now();
-    expect(await save()).toEqual({ kind: 'saved', drive: false });
-    await flush(20);
-    expect(statusLine()!.textContent).toBe('Draft saved. Open this number again any time.');
-    expect(statusLine()!.className).toContain('text-success');
-    expect(statusLine()!.className).toContain('transition-none');
-    await until(() => !statusLine()!.className.includes('text-success'), 'the colour to go back', 5000);
-    const held = Date.now() - tStart;
-    expect(held).toBeGreaterThanOrEqual(1995); // 5 ms for Date.now and timer rounding
-    expect(held).toBeLessThan(4500);
-    expect(statusLine()!.className).toContain('text-[#4A4A4A]');
-    expect(statusLine()!.className).toContain('transition-colors duration-300 motion-reduce:transition-none');
+  /** The real page (OmBuilderClient + OmBuilder): type an edit, then a save is refused as superseded. */
+  const editThenSupersede = async () => {
+    getDraft = { fields: { r0aField: 'Stored text' }, ctx: { documentNumber: X, projectType: 'TRT' }, updatedAt: '2026-11-20T12:00:00.000Z' };
+    window.history.replaceState({}, '', '/om-builder?doc=' + X);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    await act(async () => {
+      root = createRoot(host);
+      root.render(createElement(OmBuilderClient));
+    });
+    await until(() => gets >= 1 && !!document.querySelector('[data-om-section] [contenteditable="true"]'), 'the open book');
+    await flush(50);
+    const ed = document.querySelector<HTMLElement>('[data-om-section] [contenteditable="true"]')!;
+    await act(async () => {
+      ed.innerHTML = 'Unsent edit';
+      ed.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await flush(30);
+    postReplies = [{ status: 409, body: { error: MSG, code: 'SUPERSEDED' } }];
+    getExtra = { superseded: { currentRevision: 'B', currentNumber: 'MCI-OM-REV-B' } };
+    await save();
+    await flush(60);
+    await until(() => !!document.querySelector('[data-testid="om-superseded-unsent"]'), 'the unsent line');
+    return host;
+  };
+  const exportedJson = async () => JSON.parse(await readBlob(blobs[blobs.length - 1])) as { fields: Record<string, string> };
+  const unload = () => {
+    const e = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+
+  it('Export working copy is the filled primary, Open REV and Copy are outlines; the line is semibold with one space', async () => {
+    await editThenSupersede();
+    const exp = bar().querySelector<HTMLElement>('[data-testid="om-superseded-export"]')!;
+    const openRev = bar().querySelector<HTMLElement>('[data-testid="om-superseded-open-current"]')!;
+    const copy = bar().querySelector<HTMLElement>('[data-testid="om-superseded-copy"]')!;
+    expect(exp.hasAttribute('data-primary')).toBe(true);
+    expect(exp.className).toContain('bg-[#1565A3]');
+    expect(openRev.hasAttribute('data-primary')).toBe(false);
+    expect(openRev.className).toContain('bg-white');
+    expect(copy.className).toContain('bg-white');
+    const line = bar().querySelector<HTMLElement>('[data-testid="om-superseded-unsent"]')!;
+    expect(line.className).toContain('font-semibold');
+    expect(line.className).not.toContain('ml-1');
+    expect(bar().textContent).toContain("read-only. Your last changes weren't saved.");
+    expect(bar().textContent).not.toContain('  ');
   });
 
-  it('through the whole 2 s green window the status text is there AND green; a new save never leaves green on an empty line', async () => {
-    const SAVED = 'Draft saved. Open this number again any time.';
-    const textAndGreenFor2s = async () => {
-      const t0 = Date.now();
-      for (const at of [20, 700, 1400]) {
-        await flush(Math.max(0, at - (Date.now() - t0)));
-        expect(Date.now() - t0).toBeLessThan(1950); // still inside the 2 s window
-        expect(statusLine()!.textContent).toBe(SAVED);
-        expect(statusLine()!.className).toContain('text-success');
-      }
+  it('the exported file holds the unsent edit; then the line says exported, Open is primary again and nothing asks', async () => {
+    await editThenSupersede();
+    const before = posts.length;
+    await act(async () => bar().querySelector<HTMLElement>('[data-testid="om-superseded-export"]')!.click());
+    await flush(30);
+    expect(blobs).toHaveLength(1);
+    expect(JSON.stringify((await exportedJson()).fields)).toContain('Unsent edit');
+    expect(posts.length).toBe(before);
+    expect(bar().querySelector('[data-testid="om-superseded-unsent"]')!.textContent!.trim()).toBe(UNSENT_EXPORTED_TEXT);
+    expect(bar().querySelector('[data-testid="om-superseded-export-msg"]')!.textContent).toMatch(/^Working copy exported/);
+    expect(bar().querySelector('[data-testid="om-superseded-open-current"]')!.hasAttribute('data-primary')).toBe(true);
+    expect(unload()).toBe(false);
+    const nav = navigations();
+    try {
+      await act(async () => bar().querySelector<HTMLElement>('[data-testid="om-superseded-open-current"]')!.click());
+      expect(dialog()).toBeNull();
+      expect(nav.count()).toBe(1);
+    } finally {
+      nav.restore();
+    }
+  });
+
+  it('S10: the bar shows Exporting… while it runs, then the result; a refusal is red and keeps the guards', async () => {
+    // The bar alone, answering the snapshot request with a book that has no section text.
+    const answer = (e: Event) => {
+      (e as CustomEvent<{ draft?: unknown }>).detail.draft = { documentNumber: X, projectType: 'TRT', docType: 'OMM', fields: {} };
     };
+    window.addEventListener(OM_SNAPSHOT_EVENT, answer);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    try {
+      resetUnsent();
+      markUnsent();
+      await act(async () => {
+        root = createRoot(host);
+        root.render(createElement(OmSupersededBar, { documentNumber: X, info: { currentRevision: 'B', currentNumber: 'MCI-OM-REV-B' } }));
+      });
+      const exp = host.querySelector<HTMLButtonElement>('[data-testid="om-superseded-export"]')!;
+      let running: Promise<boolean> | null = null;
+      act(() => {
+        running = exportUnsent();
+      });
+      expect(exp.textContent).toBe('Exporting\u2026');
+      expect(exp.disabled).toBe(true);
+      expect(host.querySelector('[data-testid="om-superseded-export-msg"]')!.textContent).toBe('Exporting\u2026');
+      await act(async () => {
+        await running;
+      });
+      const msg = host.querySelector<HTMLElement>('[data-testid="om-superseded-export-msg"]')!;
+      expect(msg.textContent).toBe('Export refused. The open book has no section text.');
+      expect(msg.className).toContain('text-[#C41230]');
+      expect(msg.getAttribute('role')).toBe('alert');
+      expect(blobs).toHaveLength(0);
+      expect(exp.textContent).toBe('Export working copy');
+      // Not exported: leaving still asks.
+      expect(unsentGuardActive()).toBe(true);
+      expect(host.querySelector('[data-testid="om-superseded-export"]')!.hasAttribute('data-primary')).toBe(true);
+    } finally {
+      window.removeEventListener(OM_SNAPSHOT_EVENT, answer);
+      resetUnsent();
+    }
+  });
+
+  for (const path of ['Open REV', 'Copy to new number', 'a header link'] as const) {
+    it(`${path} asks first: Cancel stays, Leave goes, Export exports the edit then goes`, async () => {
+      await editThenSupersede();
+      const prompt = vi.spyOn(window, 'prompt').mockReturnValue(null);
+      const push = vi.fn();
+      const nav = navigations();
+      const target = () =>
+        path === 'Open REV'
+          ? bar().querySelector<HTMLElement>('[data-testid="om-superseded-open-current"]')!
+          : path === 'Copy to new number'
+            ? bar().querySelector<HTMLElement>('[data-testid="om-superseded-copy"]')!
+            : document.querySelector<HTMLElement>('header a')!;
+      const went = () => (path === 'Open REV' ? nav.count() : path === 'Copy to new number' ? prompt.mock.calls.length : push.mock.calls.length + nav.count());
+      try {
+        await act(async () => target().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
+        expect(dialog()!.textContent).toContain("Your last changes weren't saved.");
+        expect(dialog()!.textContent).toContain(UNSENT_LEAVE_QUESTION);
+        expect([...dialog()!.querySelectorAll('button')].map((b) => b.textContent).slice(-3)).toEqual(['Cancel', 'Leave without them', 'Export working copy']);
+        expect(went()).toBe(0);
+        // Cancel: stays, nothing exported.
+        await act(async () => btn(dialog()!, 'Cancel').click());
+        expect(dialog()).toBeNull();
+        expect(went()).toBe(0);
+        expect(blobs).toHaveLength(0);
+        // Leave without them: goes; the guard is still up for the next try.
+        await act(async () => target().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
+        await act(async () => btn(dialog()!, 'Leave without them').click());
+        await flush(10);
+        expect(dialog()).toBeNull();
+        if (path !== 'a header link') expect(went()).toBe(1);
+        const afterLeave = went();
+        // Export working copy: the file holds the edit, then it goes, and nothing asks any more.
+        await act(async () => target().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
+        await act(async () => btn(dialog()!, 'Export working copy').click());
+        await flush(30);
+        expect(blobs).toHaveLength(1);
+        expect(JSON.stringify((await exportedJson()).fields)).toContain('Unsent edit');
+        expect(dialog()).toBeNull();
+        if (path !== 'a header link') expect(went()).toBe(afterLeave + 1);
+        expect(unload()).toBe(false);
+      } finally {
+        nav.restore();
+        prompt.mockRestore();
+      }
+    });
+  }
+
+  it('reload / close: the unload prompt is raised until the edits are exported', async () => {
+    await editThenSupersede();
+    expect(unload()).toBe(true);
+    await act(async () => bar().querySelector<HTMLElement>('[data-testid="om-superseded-export"]')!.click());
+    await flush(30);
+    expect(unload()).toBe(false);
+  });
+
+  it('backstop: the edits are kept in this browser when the page turns read-only, and stay through Leave, Open REV, Copy and unload', async () => {
+    await editThenSupersede();
+    const kept = () => JSON.stringify((JSON.parse(localDraft(X) || '{}') as { fields?: unknown }).fields || {});
+    expect(kept()).toContain('Unsent edit');
+    const prompt = vi.spyOn(window, 'prompt').mockReturnValue(null);
+    const nav = navigations();
+    try {
+      for (const sel of ['[data-testid="om-superseded-open-current"]', '[data-testid="om-superseded-copy"]']) {
+        await act(async () => bar().querySelector<HTMLElement>(sel)!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
+        await act(async () => btn(dialog()!, 'Leave without them').click());
+        await flush(10);
+        expect(kept()).toContain('Unsent edit');
+      }
+      await act(async () => {
+        window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+        window.dispatchEvent(new Event('pagehide'));
+      });
+      await flush(700);
+      expect(kept()).toContain('Unsent edit');
+    } finally {
+      nav.restore();
+      prompt.mockRestore();
+    }
+  });
+
+  it('backstop on reload: the superseded book opens read-only showing the kept edits, with Export first and the guards up (localCopyWins, never sent)', async () => {
+    localStorage.setItem(
+      'mci_om_draft_' + X,
+      JSON.stringify({ documentNumber: X, fields: { r0aField: 'Unsent edit' }, ctx: { documentNumber: X, projectType: 'TRT' }, savedAt: '2026-11-23T12:00:00.000Z' })
+    );
+    getDraft = { fields: { r0aField: 'Stored text' }, ctx: { documentNumber: X, projectType: 'TRT' }, updatedAt: '2026-11-20T12:00:00.000Z' };
+    getExtra = { superseded: { currentRevision: 'B', currentNumber: 'MCI-OM-REV-B' } };
+    // The real page (OmBuilderClient + OmBuilder), as after a reload.
+    window.history.replaceState({}, '', '/om-builder?doc=' + X);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    await act(async () => {
+      root = createRoot(host);
+      root.render(createElement(OmBuilderClient));
+    });
+    await until(() => !!document.querySelector('[data-testid="om-superseded-unsent"]'), 'the unsent line');
+    await flush(700);
+    expect(document.getElementById('om-canvas-root')!.hasAttribute('inert')).toBe(true);
+    expect(bar().querySelector('[data-testid="om-superseded-export"]')!.hasAttribute('data-primary')).toBe(true);
+    expect(unload()).toBe(true);
+    expect(posts).toHaveLength(0);
+    // The export reads the live page: the kept edit is what the page holds.
+    await act(async () => bar().querySelector<HTMLElement>('[data-testid="om-superseded-export"]')!.click());
+    await flush(30);
+    expect(JSON.stringify((await exportedJson()).fields)).toContain('Unsent edit');
+    expect(localDraft(X)).toContain('Unsent edit');
+  });
+});
+
+describe('real OmBuilder: the save-state chip and the save overlay (D-P0-1, spec rev1)', () => {
+  const statusLine = () => document.querySelector<HTMLElement>('#om-doc-strip span[aria-live="polite"]');
+  const overlay = () => document.querySelector<HTMLElement>('[data-testid="om-save-overlay"]');
+  const chip = () => document.querySelector<HTMLElement>('[data-testid="om-save-chip"]');
+
+  it('Save Draft that lands: the chip says Saved with the time, and the status line repeats nothing', async () => {
     await open(X);
     expect(await save()).toEqual({ kind: 'saved', drive: false });
-    await textAndGreenFor2s();
-    // A second save starts while the line is still green: the line empties while it runs, so it is not green then.
-    expect(statusLine()!.className).toContain('text-success');
+    await flush(20);
+    expect(chip()!.dataset.state).toBe('saved');
+    expect(chip()!.textContent).toContain('Saved \u00b7 ');
+    expect(statusLine()!.textContent).toBe('');
+  });
+
+  it('the chip says Saving\u2026 while a save runs, in the same fixed-width spot', async () => {
+    await open(X);
+    const width = chip()!.className.match(/w-\[[^\]]+\]/)?.[0];
+    expect(width).toBeTruthy();
     const d = deferred();
     postReplies = [d.promise];
     let r: Promise<SaveResult> | null = null;
@@ -1200,26 +1507,47 @@ describe('real OmBuilder: save status colour and the save overlay (spec rev1 + a
       r = requestSave();
     });
     await flush(20);
-    expect(statusLine()!.textContent).toBe('');
-    expect(statusLine()!.className).not.toContain('text-success');
+    expect(chip()!.dataset.state).toBe('saving');
+    expect(chip()!.textContent).toContain('Saving\u2026');
+    expect(chip()!.className).toContain(width!);
     d.resolve({ status: 200, body: { ok: true, source: 'db' } });
     await act(async () => {
       await r;
     });
-    await textAndGreenFor2s();
-  }, 15000);
-
-  it('a long failure reason wraps to two lines instead of being cut off', async () => {
-    await open(X);
-    postReplies = [{ status: 409, body: { error: 'Someone else saved this book. Reload to see their changes.' } }];
-    expect((await save()).kind).toBe('browser-only');
     await flush(20);
-    expect(statusLine()!.textContent).toBe("Couldn't save. Saved in this browser only. Someone else saved this book. Reload to see their changes.");
-    expect(statusLine()!.className).toContain('md:line-clamp-2');
-    expect(statusLine()!.className).not.toMatch(/(^|\s)truncate(\s|$)/);
+    expect(chip()!.dataset.state).toBe('saved');
+    expect(chip()!.className).toContain(width!);
   });
 
-  it('AutoSave that lands: "AutoSaved" in green, and no save overlay', async () => {
+  it('a failed save: the chip turns red with the reason in its tooltip and stays red until a save lands', async () => {
+    await open(X);
+    postReplies = [{ status: 500, body: { error: 'Someone else saved this book. Reload to see their changes.' } }];
+    expect((await save()).kind).toBe('browser-only');
+    await flush(20);
+    expect(chip()!.dataset.state).toBe('not-saved');
+    expect(chip()!.textContent).toContain('Not saved: kept in this browser');
+    expect(chip()!.getAttribute('title')).toContain("Couldn't save.");
+    await flush(2500);
+    expect(chip()!.dataset.state).toBe('not-saved');
+    expect(await save()).toEqual({ kind: 'saved', drive: false });
+    await flush(20);
+    expect(chip()!.dataset.state).toBe('saved');
+  });
+
+  it('the chip Retry runs the save again', async () => {
+    await open(X);
+    postReplies = [{ status: 503, body: { error: 'down' } }];
+    expect((await save()).kind).toBe('browser-only');
+    await flush(20);
+    const retry = chip()!.querySelector<HTMLButtonElement>('[data-testid="om-save-chip-retry"]')!;
+    await act(async () => {
+      retry.click();
+    });
+    await until(() => posts.length === 2, 'the retried post');
+    await until(() => chip()!.dataset.state === 'saved', 'Saved', 3000);
+  });
+
+  it('AutoSave that lands: the chip says Saved, the page hears the result, and no save overlay', async () => {
     await open(X);
     localStorage.setItem('mci_carta_autosave', '1');
     await act(async () => {
@@ -1227,42 +1555,12 @@ describe('real OmBuilder: save status colour and the save overlay (spec rev1 + a
     });
     await until(() => posts.length === 1, 'the AutoSave post');
     await flush(400);
-    expect(statusLine()!.textContent).toBe('AutoSaved');
-    expect(statusLine()!.className).toContain('text-success');
+    expect(chip()!.dataset.state).toBe('saved');
+    // AutoSave announces start and result like the save command, so the page's unsaved flag can clear.
+    expect(events).toEqual(['start', 'result']);
+    expect(results).toEqual([{ kind: 'saved', drive: false }]);
     expect(overlay()).toBeNull();
   });
-
-  it('a failed save: "Couldn\'t save." in red that stays (no clear after 8 s path); the next save that lands turns it green', async () => {
-    await open(X);
-    postReplies = [{ status: 409, body: { error: 'Conflict' } }];
-    expect((await save()).kind).toBe('browser-only');
-    await flush(20);
-    expect(statusLine()!.textContent).toBe("Couldn't save. Saved in this browser only. Conflict");
-    expect(statusLine()!.className).toContain('text-[#C41230]');
-    await flush(2500);
-    expect(statusLine()!.textContent).toBe("Couldn't save. Saved in this browser only. Conflict");
-    expect(statusLine()!.className).toContain('text-[#C41230]');
-    expect(await save()).toEqual({ kind: 'saved', drive: false });
-    await flush(20);
-    expect(statusLine()!.className).toContain('text-success');
-  });
-
-  it("an earlier save's clear timer does not wipe a newer \"Couldn't save.\"", async () => {
-    await open(X);
-    localStorage.setItem('mci_carta_autosave', '1');
-    await act(async () => {
-      window.dispatchEvent(new Event(OM_AUTOSAVE_EVENT)); // AutoSaved, cleared after 4 s
-    });
-    await until(() => posts.length === 1, 'the AutoSave post');
-    await flush(50);
-    expect(statusLine()!.textContent).toBe('AutoSaved');
-    localStorage.setItem('mci_carta_autosave', '0');
-    postReplies = [{ status: 500, body: { error: 'down' } }];
-    expect((await save()).kind).toBe('browser-only');
-    await flush(4500);
-    expect(statusLine()!.textContent).toBe("Couldn't save. Saved in this browser only. down");
-    expect(statusLine()!.className).toContain('text-[#C41230]');
-  }, 15000);
 
   it('a manual save opens the overlay after 300 ms and Saved follows the server; a plain save does not', async () => {
     await open(X);
@@ -1305,7 +1603,7 @@ describe('real OmBuilder: save status colour and the save overlay (spec rev1 + a
     });
   });
 
-  it('a manual save that gets a 409 shows the error card', async () => {
+  it('a manual save that gets a 409 shows the error card with the refusal, and no Retry', async () => {
     await open(X);
     postReplies = [{ status: 409, body: { error: 'Conflict' } }];
     await act(async () => {
@@ -1313,9 +1611,29 @@ describe('real OmBuilder: save status colour and the save overlay (spec rev1 + a
     });
     await flush(20);
     expect(overlay()?.dataset.phase).toBe('error');
+    expect(overlay()!.textContent).toContain("The server didn't accept this save.");
+    expect(overlay()!.textContent).toContain('Conflict');
+    expect([...overlay()!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Export working copy', 'Close']);
   });
 
-  it('with the #124 delete: a save of a book deleted from the register gets the error card; Retry re-runs the save', async () => {
+  it('a manual save that cannot reach the server: the connection words and Retry, which re-runs the save', async () => {
+    await open(X);
+    postReplies = [{ status: 503, body: { error: 'Service unavailable' } }];
+    await act(async () => {
+      await requestSave({ manual: true });
+    });
+    await flush(20);
+    expect(overlay()?.dataset.phase).toBe('error');
+    const retry = [...overlay()!.querySelectorAll('button')].find((b) => b.textContent === 'Retry')!;
+    expect(document.activeElement).toBe(retry);
+    await act(async () => {
+      retry.click();
+    });
+    await until(() => posts.length === 2, 'the retried post');
+    await until(() => overlay()?.dataset.phase === 'saved' || !overlay(), 'Saved', 3000);
+  });
+
+  it('with the #124 delete: a save of a book deleted from the register says so; Retry is not offered (it cannot work)', async () => {
     await open(X);
     const msg = X + ' is not in the register, so this book was not stored.';
     postReplies = [{ status: 409, body: { error: msg, code: 'NOT_REGISTERED' } }];
@@ -1324,16 +1642,12 @@ describe('real OmBuilder: save status colour and the save overlay (spec rev1 + a
     });
     await flush(20);
     expect(overlay()?.dataset.phase).toBe('error');
-    const retry = [...overlay()!.querySelectorAll('button')].find((b) => b.textContent === 'Retry')!;
-    expect(document.activeElement).toBe(retry);
-    expect(statusLine()!.textContent).toBe("Couldn't save. Saved in this browser only. " + msg);
-    expect(statusLine()!.className).toContain('text-[#C41230]');
-    await act(async () => {
-      retry.click();
-    });
-    await until(() => posts.length === 2, 'the retried post');
-    await until(() => overlay()?.dataset.phase === 'saved' || !overlay(), 'Saved', 3000);
-    expect(statusLine()!.className).toContain('text-success');
+    const names = [...overlay()!.querySelectorAll('button')].map((b) => b.textContent);
+    expect(names).not.toContain('Retry');
+    expect(overlay()!.textContent).toContain(msg);
+    const exportBtn = [...overlay()!.querySelectorAll('button')].find((b) => b.textContent === 'Export working copy')!;
+    expect(document.activeElement).toBe(exportBtn);
+    expect(chip()!.dataset.state).toBe('not-saved');
   });
 });
 
@@ -1397,6 +1711,71 @@ describe('the newer-copy notice takes focus only after a save the person or the 
     await flush(50);
     expect((posts[0] as { baseVersion?: string }).baseVersion).toBe('2026-11-18T09:00:00.000Z');
     expect(document.activeElement).toBe(box());
+  });
+});
+
+
+describe('real OmBuilder: a superseded revision opens read-only from the first paint (D-P0-2, P1-5)', () => {
+  const S = 'MCI\u2013PS-9999997\u2013RO\u2013WSP\u2013REV0.1';
+  const CURRENT = 'MCI\u2013PS-9999997\u2013RO\u2013WSP\u2013REV0.2';
+  const openSuperseded = async () => {
+    getDraft = { fields: { r0aField: 'Stored text' }, ctx: { documentNumber: S, projectType: 'PS' }, updatedAt: '2026-11-20T12:00:00.000Z' };
+    getExtra = { superseded: { currentRevision: '0.2', currentNumber: CURRENT } };
+    return open(S);
+  };
+  const bar = () => document.querySelector<HTMLElement>('[data-testid="om-superseded-readonly"]');
+  const chip = () => document.querySelector<HTMLElement>('[data-testid="om-save-chip"]');
+  const canvas = () => document.getElementById('om-canvas-root');
+
+  it('shows the bar with Open REV 0.2 and Copy to new number; the canvas is inert and the chip says Read-only', async () => {
+    await openSuperseded();
+    await until(() => !!bar(), 'the read-only bar');
+    expect(bar()!.textContent).toContain('REV 0.1 is superseded by REV 0.2.');
+    const openCurrent = bar()!.querySelector<HTMLAnchorElement>('[data-testid="om-superseded-open-current"]')!;
+    expect(openCurrent.textContent).toBe('Open REV 0.2');
+    expect(openCurrent.getAttribute('href')).toBe('/om-builder?doc=' + encodeURIComponent(CURRENT));
+    expect(bar()!.querySelector('[data-testid="om-superseded-copy"]')!.textContent).toBe('Copy to new number');
+    expect(canvas()!.hasAttribute('inert')).toBe(true);
+    expect(canvas()!.hasAttribute('data-om-readonly')).toBe(true);
+    expect(chip()!.dataset.state).toBe('read-only');
+  });
+
+  it('nothing saves: Save draft posts nothing and opens no error card; AutoSave posts nothing; nothing is kept in this browser', async () => {
+    await openSuperseded();
+    await until(() => !!bar(), 'the read-only bar');
+    expect(await save()).toEqual({ kind: 'failed', reason: 'read-only' });
+    await act(async () => {
+      await requestSave({ manual: true });
+    });
+    localStorage.setItem('mci_carta_autosave', '1');
+    await act(async () => {
+      window.dispatchEvent(new Event(OM_AUTOSAVE_EVENT));
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    await flush(700);
+    expect(posts).toHaveLength(0);
+    expect(document.querySelector('[data-testid="om-save-overlay"]')).toBeNull();
+    expect(localDraft(S)).toBeNull();
+  });
+
+  it('a newer copy kept in this browser is never sent (it is shown read-only with Export; see M2 backstop)', async () => {
+    localStorage.setItem(
+      'mci_om_draft_' + S,
+      JSON.stringify({ documentNumber: S, fields: { r0aField: 'Local edit' }, ctx: { documentNumber: S, projectType: 'PS' }, savedAt: '2026-11-23T12:00:00.000Z' })
+    );
+    await openSuperseded();
+    await until(() => !!bar(), 'the read-only bar');
+    await flush(700);
+    expect(posts).toHaveLength(0);
+    expect(document.body.textContent).not.toContain('Syncing changes');
+  });
+
+  it('a Current revision opens as before: no bar, the canvas is editable', async () => {
+    getDraft = { fields: {}, ctx: { documentNumber: X, projectType: 'TRT' }, updatedAt: '2026-11-20T12:00:00.000Z' };
+    await open(X);
+    expect(bar()).toBeNull();
+    expect(canvas()!.hasAttribute('inert')).toBe(false);
+    expect(chip()!.dataset.state).toBe('saved');
   });
 });
 

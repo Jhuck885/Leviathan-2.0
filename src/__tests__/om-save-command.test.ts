@@ -54,13 +54,20 @@ describe('the server reply as a named result', () => {
   });
 
   it('an HTTP-OK reply with data.ok false is browser-only (it used to count as saved)', () => {
-    expect(resultFromServerReply({ ok: true, status: 200, data: { ok: false } })).toEqual({ kind: 'browser-only', reason: 'Server said 200.' });
+    expect(resultFromServerReply({ ok: true, status: 200, data: { ok: false } })).toEqual({ kind: 'browser-only', reason: 'Server said 200.', status: 200 });
     expect(resultFromServerReply({ ok: true, status: 200, data: {} }).kind).toBe('browser-only');
   });
 
   it('HTTP errors are browser-only with the server reason, or the status', () => {
-    expect(resultFromServerReply({ ok: false, status: 500, data: { error: 'Database down' } })).toEqual({ kind: 'browser-only', reason: 'Database down' });
-    expect(resultFromServerReply({ ok: false, status: 503, data: {} })).toEqual({ kind: 'browser-only', reason: 'Server said 503.' });
+    expect(resultFromServerReply({ ok: false, status: 500, data: { error: 'Database down' } })).toEqual({ kind: 'browser-only', reason: 'Database down', status: 500 });
+    expect(resultFromServerReply({ ok: false, status: 503, data: {} })).toEqual({ kind: 'browser-only', reason: 'Server said 503.', status: 503 });
+    // The server's refusal code rides along, so the error card can name the cause.
+    expect(resultFromServerReply({ ok: false, status: 409, data: { error: 'Superseded', code: 'SUPERSEDED' } })).toEqual({
+      kind: 'browser-only',
+      reason: 'Superseded',
+      status: 409,
+      code: 'SUPERSEDED',
+    });
     expect(resultFromServerReply({ ok: false, status: 0, data: {} })).toEqual({ kind: 'browser-only', reason: 'The server did not keep this book.' });
   });
 
@@ -356,6 +363,7 @@ describe('what each caller does with the result (spec §7 table)', () => {
       'missing-on-server': MISSING_ON_SERVER_MESSAGE,
       timeout: 'Saving took too long. Your work is kept in this browser. Try again.',
       error: 'The save stopped with an error. Your work is kept in this browser. Try again.',
+      'read-only': 'This revision is superseded and opens read-only. Nothing on this page saves.',
     });
     expect(saveResultReason({ kind: 'held' })).toBe(HELD_SAVE_MESSAGE);
     expect(saveResultReason({ kind: 'browser-only', reason: 'Server said 500.' })).toBe('Saved in this browser only. Server said 500.');

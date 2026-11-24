@@ -175,6 +175,7 @@ function useChromeOffsets(open: boolean): { top: number; bottom: number } {
         document.getElementById('om-doc-strip'),
         document.querySelector('[data-testid="master-readonly-bar"]'),
         document.querySelector('[data-testid="om-unsaved-strip"]'),
+        document.querySelector('[data-testid="om-superseded-readonly"]'),
       ].forEach((el) => {
         if (el && ro) ro.observe(el);
       });

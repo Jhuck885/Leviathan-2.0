@@ -6,7 +6,7 @@
  */
 import { HELD_SAVE_MESSAGE } from './om-held-save';
 
-export type SaveFailReason = 'no-context' | 'busy' | 'missing-on-server' | 'timeout' | 'error';
+export type SaveFailReason = 'no-context' | 'busy' | 'missing-on-server' | 'timeout' | 'error' | 'read-only';
 
 export type SaveResult =
   /** Server (and Drive) save: HTTP OK and data.ok. */
@@ -14,7 +14,7 @@ export type SaveResult =
   /** Only the text-only retry reached the server; pictures, HMI plates and the cover image stayed here. */
   | { kind: 'saved-text-only' }
   /** Saved in this browser, but the server did not keep it (HTTP error, data.ok false, network error). */
-  | { kind: 'browser-only'; reason: string }
+  | { kind: 'browser-only'; reason: string; status?: number; code?: string }
   /** The server hold is on: saved in this browser only. */
   | { kind: 'held' }
   /** The session ended; the builder is already on its way to the sign-in page. */
@@ -33,6 +33,7 @@ export const FAILED_MESSAGES: Record<SaveFailReason, string> = {
   'missing-on-server': MISSING_ON_SERVER_MESSAGE,
   timeout: 'Saving took too long. Your work is kept in this browser. Try again.',
   error: 'The save stopped with an error. Your work is kept in this browser. Try again.',
+  'read-only': 'This revision is superseded and opens read-only. Nothing on this page saves.',
 };
 
 export const NOT_READY_MESSAGE = "The manual isn't ready yet. Try again.";
@@ -70,7 +71,7 @@ export function clearsDirty(r: SaveResult): boolean {
 export function resultFromServerReply(reply: {
   ok: boolean;
   status: number;
-  data: { ok?: boolean; error?: string; source?: string };
+  data: { ok?: boolean; error?: string; source?: string; code?: string };
   textOnly?: boolean;
 }): SaveResult {
   if (reply.ok && reply.data.ok) {
@@ -80,7 +81,9 @@ export function resultFromServerReply(reply: {
   const reason =
     (typeof reply.data.error === 'string' && reply.data.error) ||
     (reply.status ? 'Server said ' + reply.status + '.' : 'The server did not keep this book.');
-  return { kind: 'browser-only', reason };
+  const code = typeof reply.data.code === 'string' && reply.data.code ? reply.data.code : undefined;
+  // The HTTP status and the server's code say why, so the error card can give the real cause.
+  return { kind: 'browser-only', reason, ...(reply.status ? { status: reply.status } : {}), ...(code ? { code } : {}) };
 }
 
 /** A builder may still report a plain boolean (older wiring); anything else is taken as a result. */
@@ -102,6 +105,8 @@ export type SaveCommandDeps = {
   post: () => Promise<SaveResult>;
   /** Held: remember that this book owes the server a save, run once the hold clears. */
   markPending?: () => void;
+  /** The book opened read-only (a superseded revision): nothing saves, and nothing is kept here. */
+  isReadOnly?: () => boolean;
 };
 
 /**
@@ -110,6 +115,7 @@ export type SaveCommandDeps = {
  */
 export async function runSaveCommand(deps: SaveCommandDeps): Promise<SaveResult> {
   if (!deps.hasContext()) return { kind: 'failed', reason: 'no-context' };
+  if (deps.isReadOnly?.()) return { kind: 'failed', reason: 'read-only' };
   if (deps.isMissing()) {
     deps.persistLocal(true);
     return { kind: 'failed', reason: 'missing-on-server' };
@@ -366,6 +372,8 @@ export function leaveActionFor(r: SaveResult): LeaveAction {
 export type CopyAction = { kind: 'copy' } | { kind: 'ask'; question: string } | { kind: 'stop'; message: string };
 export function copyActionFor(r: SaveResult): CopyAction {
   if (r.kind === 'saved') return { kind: 'copy' };
+  // A read-only revision cannot change on this page, so the stored book is the one on screen.
+  if (r.kind === 'failed' && r.reason === 'read-only') return { kind: 'copy' };
   if (r.kind === 'saved-text-only') return { kind: 'ask', question: COPY_IMAGES_ONLY_HERE };
   const why = r.kind === 'needs-sign-in' ? 'Sign in again, then try again.' : saveResultReason(r);
   return { kind: 'stop', message: 'This book did not save. No copy was made. ' + why };

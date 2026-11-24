@@ -128,3 +128,14 @@ body {
 )):not(.om-field-plain) {
   border-color: var(--field-border);
 }
+
+/* A read-only revision (superseded): the canvas is inert, and its edit controls are hidden so the book
+   reads as a document. A control that only shows something can opt out with data-om-readonly-keep.
+   Fields keep their own look: no background override, so white text on blue table header cells
+   stays readable (#227 review M1). Editor only. */
+[data-om-readonly] button:not([data-om-readonly-keep]),
+[data-om-readonly] input[type='range'],
+[data-om-readonly] input[type='file'],
+[data-om-readonly] input[type='color'] {
+  display: none !important;
+}

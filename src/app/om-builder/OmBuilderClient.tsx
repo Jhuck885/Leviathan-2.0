@@ -4,6 +4,17 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { OmBuilder } from '@/components/OmBuilder';
 import { LeaveSaveDialog } from '@/components/LeaveSaveDialog';
+import {
+  EXPORT_REFUSED_PREFIX,
+  cancelLeave,
+  exportThenLeave,
+  getUnsentState,
+  guardLeave,
+  leaveWithoutUnsent,
+  onUnsentBeforeUnload,
+  unsentGuardActive,
+  useUnsentState,
+} from '@/lib/om-unsent-guard';
 import { AppNav } from '@/components/AppNav';
 import { omBuilderHref } from '@/lib/om-draft-boot';
 import { contextForOpenedManual, isOpenedFromManual } from '@/lib/om-open-context';
@@ -14,7 +25,6 @@ import {
   hasOwedServerSave,
   leaveActionFor,
   OM_DISCARD_LOCAL_EVENT,
-  OM_NEWER_COPY_EVENT,
   OM_SAVE_RESULT_EVENT,
   OM_SAVE_START_EVENT,
   type SaveResult,
@@ -35,6 +45,8 @@ function contextDocumentNumber(): string {
 
 export default function OmBuilderClient() {
   const router = useRouter();
+  const routerRef = useRef(router);
+  routerRef.current = router;
   const [dirty, setDirty] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
@@ -42,30 +54,12 @@ export default function OmBuilderClient() {
   // Why the Leave dialog's save did not let the page go (null: the plain question).
   const [leaveNotice, setLeaveNotice] = useState<{ message: string; offerExport: boolean } | null>(null);
   const [booted, setBooted] = useState(false);
-  const [masterOpen, setMasterOpen] = useState(false);
-  // The newer-copy notice already says these changes are not saved: no Unsaved strip beside it.
-  const [newerCopyShown, setNewerCopyShown] = useState(false);
-  useEffect(() => {
-    const on = (e: Event) => setNewerCopyShown(!!(e as CustomEvent<boolean>).detail);
-    window.addEventListener(OM_NEWER_COPY_EVENT, on);
-    return () => window.removeEventListener(OM_NEWER_COPY_EVENT, on);
-  }, []);
   const dirtyRef = useRef(false);
   const editRevRef = useRef(createEditRevision());
 
   useEffect(() => {
     dirtyRef.current = dirty;
   }, [dirty]);
-
-  useEffect(() => {
-    const sync = () => setMasterOpen(document.documentElement.dataset.omBookRole === 'master');
-    sync();
-    const mo = typeof MutationObserver !== 'undefined'
-      ? new MutationObserver(sync)
-      : null;
-    mo?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-om-book-role'] });
-    return () => mo?.disconnect();
-  }, []);
 
   useEffect(() => {
     let owed = false;
@@ -140,7 +134,8 @@ export default function OmBuilderClient() {
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
-      if (!dirtyRef.current) return;
+      const unsent = getUnsentState().unsent;
+      if (!dirtyRef.current && !unsent) return;
       const el = e.target as HTMLElement | null;
       if (!el) return;
       const a = el.closest('a');
@@ -148,6 +143,17 @@ export default function OmBuilderClient() {
       const href = a.getAttribute('href');
       if (!href || href.startsWith('http') || href.startsWith('mailto:') || href.startsWith('#'))
         return;
+      // A read-only page with edits it could not save: leaving asks to export them first (every page,
+      // the builder too); once exported, nothing asks. Its Save / Don't save question doesn't apply:
+      // nothing here can save, and Don't save would drop this browser's copy of those edits.
+      if (unsent) {
+        if (unsentGuardActive()) {
+          e.preventDefault();
+          e.stopPropagation();
+          guardLeave(() => routerRef.current.push(href));
+        }
+        return;
+      }
       if (href === '/om-builder' || href.startsWith('/om-builder?')) return;
       e.preventDefault();
       e.stopPropagation();
@@ -155,8 +161,14 @@ export default function OmBuilderClient() {
       setLeaveOpen(true);
     };
     document.addEventListener('click', onClick, true);
-    return () => document.removeEventListener('click', onClick, true);
+    // Reload, close or back with those edits unsent and not exported: the browser's own prompt.
+    window.addEventListener('beforeunload', onUnsentBeforeUnload);
+    return () => {
+      document.removeEventListener('click', onClick, true);
+      window.removeEventListener('beforeunload', onUnsentBeforeUnload);
+    };
   }, []);
+  const unsent = useUnsentState();
 
   // Unsaved changes clear from the save command's result, whoever ran it, unless an edit came after
   // that save took its copy of the book.
@@ -219,14 +231,7 @@ export default function OmBuilderClient() {
   return (
     <div className="min-h-screen bg-[#f0f2f5]">
       <AppNav />
-      {dirty && !masterOpen && !newerCopyShown ? (
-        <div
-          data-testid="om-unsaved-strip"
-          className="bg-amber-50 border-b border-amber-200 text-center text-[11px] font-semibold text-amber-800 py-1"
-        >
-          Unsaved changes — Ctrl+S or Save Draft. Do not save if the TOC looks wrong.
-        </div>
-      ) : null}
+      {/* Unsaved changes show in the save-state chip in the document strip (no strip here, no layout shift). */}
 
       {booted ? <OmBuilder unsaved={dirty} /> : (
         <div className="flex items-center justify-center py-24">
@@ -242,6 +247,14 @@ export default function OmBuilderClient() {
         onCancel={onCancel}
         notice={leaveNotice}
         onExport={onExport}
+      />
+      <LeaveSaveDialog
+        open={unsent.asking}
+        busy={unsent.busy}
+        unsent={{ message: unsent.msg.startsWith(EXPORT_REFUSED_PREFIX) || unsent.msg === 'Export failed.' ? unsent.msg : '' }}
+        onSave={() => void exportThenLeave()}
+        onDiscard={leaveWithoutUnsent}
+        onCancel={cancelLeave}
       />
     </div>
   );
