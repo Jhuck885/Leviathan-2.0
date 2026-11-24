@@ -2,6 +2,7 @@
 
 import type { MediaMap, SectionPdfAttachment, SectionTable } from './om-media';
 import { sectionTextBoxes, withCellImages } from './om-media';
+import { emptiesStoredBody } from './book-body-content';
 
 export type DraftLike = {
   fields?: Record<string, string>;
@@ -176,14 +177,27 @@ function fillMissingPictureBytes(newer: MediaMap | undefined, older: MediaMap | 
 }
 
 
+/** How the load compares the two copies. `blankPending`: File > Blank document is still unsaved for this number. */
+export type LoadPick = { blankPending?: boolean };
+
 /**
  * The load keeps this browser's copy (no server copy, or this browser's is as new or newer).
  * `localShiftMs` moves this browser's savedAt into server time when its clock is clearly off
  * (see loadClockShift); 0 compares them as they are.
+ *
+ * A browser copy with an empty body never beats a server copy with a body, however new: opening it
+ * would fill template text into the empty page, and saving that would replace the user's book.
+ * The one exception is File > Blank document not saved yet (`blankPending`), which is meant empty.
  */
-export function localCopyWins(server: DraftLike | null, local: DraftLike | null, localShiftMs = 0): boolean {
+export function localCopyWins(
+  server: DraftLike | null,
+  local: DraftLike | null,
+  localShiftMs = 0,
+  pick: LoadPick = {}
+): boolean {
   if (!local) return false;
   if (!server) return true;
+  if (!pick.blankPending && emptiesStoredBody(local, server)) return false;
   const l = ts(local);
   return (l ? l + localShiftMs : 0) >= ts(server);
 }
@@ -191,13 +205,14 @@ export function localCopyWins(server: DraftLike | null, local: DraftLike | null,
 export function resolveDraftForLoad(
   server: DraftLike | null,
   local: DraftLike | null,
-  localShiftMs = 0
+  localShiftMs = 0,
+  pick: LoadPick = {}
 ): DraftLike | null {
   if (!server && !local) return null;
   if (!server) return local;
   if (!local) return server;
 
-  const newer = localCopyWins(server, local, localShiftMs) ? local : server;
+  const newer = localCopyWins(server, local, localShiftMs, pick) ? local : server;
   const older = newer === local ? server : local;
   return {
     ...newer,

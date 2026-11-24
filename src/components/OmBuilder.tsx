@@ -1078,14 +1078,18 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         // pick the wrong copy (and drop held work), so it is compared in server time.
         const shift = loadClockShift(openClock);
         // A Blank document not saved yet is shown as it is: nothing of the old server copy is filled back in.
-        const blankWins = blankPendingRef.current && localCopyWins(serverDraft, localDraft, shift);
-        const draft = (blankWins ? localDraft : resolveDraftForLoad(serverDraft, localDraft, shift)) as LoadedDraft | null;
-        if (blankPendingRef.current && serverDraft && !localCopyWins(serverDraft, localDraft, shift)) {
+        // One rule for which copy opens (see localCopyWins): an empty browser copy never beats a server
+        // copy with a body unless File > Blank document is still pending for this number.
+        const pick = { blankPending: blankPendingRef.current };
+        const localWins = localCopyWins(serverDraft, localDraft, shift, pick);
+        const blankWins = blankPendingRef.current && localWins;
+        const draft = (blankWins ? localDraft : resolveDraftForLoad(serverDraft, localDraft, shift, pick)) as LoadedDraft | null;
+        if (blankPendingRef.current && serverDraft && !localWins) {
           // The server copy is newer than the blank: it is the one shown, so nothing is left unsaved.
           blankPendingRef.current = false;
           clearBlankUnsaved(localStorage, parsed.documentNumber);
         }
-        if (localCopyWins(serverDraft, localDraft, shift)) {
+        if (localWins) {
           try {
             const doc = parsed.documentNumber;
             carriedOwedRef.current = { doc, raw: owedCarriedByLocalCopy(doc, (k) => localStorage.getItem(k), localSavedAt) };

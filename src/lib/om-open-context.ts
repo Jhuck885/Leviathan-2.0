@@ -89,6 +89,9 @@ const NOT_FILLED_FROM_STORED = new Set([
   'masterNumber',
   'workingOf',
   'role',
+  'masterOf',
+  'masterDivision',
+  'publishedAt',
 ]);
 
 function isUnset(v: unknown): boolean {

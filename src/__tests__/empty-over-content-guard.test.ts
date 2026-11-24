@@ -125,6 +125,13 @@ describe('text boxes count as book content', () => {
     expect(emptiesStoredBody(emptyPage(), boxOnly('Box text 9999997', true))).toBe(true);
   });
 
+  it('fields are read as text the same way: empty markup is no text', () => {
+    const page = (fields: Record<string, string>) => ({ fields, customSections: {}, mediaMap: {} });
+    expect(bodyContentCount(page({ s1: '<p></p>', s1_01: '<p>&nbsp;</p>', s2: '\u00a0' }))).toBe(0);
+    expect(bodyContentCount(page({ s1: '<p>Pump 9999997</p>' }))).toBe(1);
+    expect(emptiesStoredBody(page({ s1: '<p><br></p>' }), page({ s1: 'Stored 9999997' }))).toBe(true);
+  });
+
   it('a stored book whose only content is a text box is protected: 409, nothing written', async () => {
     for (const legacy of [false, true]) {
       store.rows.set(KEY, { id: 'r1', createdAt: '2026-09-14T00:00:00.000Z', updatedAt: '2026-11-24T13:14:06.032Z', status: 'draft', ...boxOnly('Box text 9999997', legacy) });
