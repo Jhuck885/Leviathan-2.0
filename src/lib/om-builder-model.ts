@@ -257,15 +257,23 @@ function tplOpts(
   };
 }
 
+// Default open state: every section of the template the canvas shows. Pass the book's docType,
+// documentNumber and wspTemplateId, or a Written Spec / PCN / MNT book resolves another template
+// and its own sections start collapsed (a blank WSP showed every body shut).
 export function defaultOpenMajors(
   projectType?: string,
   wetTemplateId?: string,
   psTemplateId?: string,
   blank?: boolean,
-  docType?: string
+  docType?: string,
+  documentNumber?: string,
+  wspTemplateId?: string
 ): Record<number, boolean> {
   const o: Record<number, boolean> = {};
-  selectOmTemplate(projectType, tplOpts(projectType, wetTemplateId, psTemplateId, blank, docType)).sectionGroups.forEach(
+  selectOmTemplate(
+    projectType,
+    tplOpts(projectType, wetTemplateId, psTemplateId, blank, docType, documentNumber, wspTemplateId)
+  ).sectionGroups.forEach(
     (g) => {
       o[g.major] = true;
     }
@@ -278,10 +286,15 @@ export function defaultOpenSubs(
   wetTemplateId?: string,
   psTemplateId?: string,
   blank?: boolean,
-  docType?: string
+  docType?: string,
+  documentNumber?: string,
+  wspTemplateId?: string
 ): Record<string, boolean> {
   const o: Record<string, boolean> = {};
-  selectOmTemplate(projectType, tplOpts(projectType, wetTemplateId, psTemplateId, blank, docType)).sectionGroups.forEach(
+  selectOmTemplate(
+    projectType,
+    tplOpts(projectType, wetTemplateId, psTemplateId, blank, docType, documentNumber, wspTemplateId)
+  ).sectionGroups.forEach(
     (g) => {
       g.subs.forEach((s) => {
         o[s.key] = true;
