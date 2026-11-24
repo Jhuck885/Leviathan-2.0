@@ -89,11 +89,11 @@ const joined = (): SectionMedia => ({
 
 // sha256 of the print HTML built on main a745626 (before this fix), same fixtures.
 const MAIN_PRINT: Record<string, string> = {
-  lateFigure: '1b18660634442068d138e6a41cfba174fc29179e0b5d0e418430905f80831177',
-  lateFigureWithBox: '4323da5884371bf8cb43fa0f5e8ecc14d8f1800adcc404ee753d3a5ba5a46566',
-  unjoined: '1b18660634442068d138e6a41cfba174fc29179e0b5d0e418430905f80831177',
-  joined: '572390f76478f91e1fba4addfea96b89c28b62bb8222a292a7f911dc63d4f485',
-  both: '3227a3d338b47a17f6416a9d43931d799f7180c25c14321d191d0595f68214b7',
+  lateFigure: '6c716b00e8c72b45aed139bf873f91d13c199ed598cb05d8c18f37217b7e0ff6',
+  lateFigureWithBox: '611c97ad4a0c2e26e1986bc0afb99329a8025eee2dc2dab6a36b41236fab8e6b',
+  unjoined: '6c716b00e8c72b45aed139bf873f91d13c199ed598cb05d8c18f37217b7e0ff6',
+  joined: '719be606d7d94be2c2c7248f634053bff9fa1181bed41d224ad6092483c39db4',
+  both: '9785d23b6e2185b69d087b08656f2e75f86e1921d89f8c4b699168e5b0450d44',
 };
 const PRINT_CASES: Record<string, MediaMap> = {
   lateFigure: { c12: lateFigure() },

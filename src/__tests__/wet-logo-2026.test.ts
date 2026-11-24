@@ -253,14 +253,14 @@ describe('WET logo 2026', () => {
 // Taken from main 0a7d02a with the same fixtures (logos served from public/ to the text PDF writer).
 const MAIN_PRINT_HTML: Record<string, string> = {
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-  ps: '678711b32cfb20c8024f24b162a26f7267299e8269d73f4c0cb4f2414ba87efb',
-  cp: 'f489349c023c354c063f31ffb87040a067ac04caf05b29e9075e252aa2d25b2e', // OM_BODY_TYPO body 13px
-  fb: '85a155fae83fea0c94fb6c98e28b1161aaad13a46e0edbcc2f6067d0f399c170',
+  ps: '028121d0b2d77d880f823117f9e0e2e1fa58f7493d64866583e174228d6403b9',
+  cp: '0003e93aca6b204f734484a670a17252dd6897a518c13a080344b3b25eb0682d', // OM_BODY_TYPO body 13px
+  fb: 'e109e0e4adf3a66c7c1f4592846625f9afec8dee06c56c120976567ff16c3b52',
 };
 const MAIN_TEXT_PDF: Record<string, string> = {
-  ps: '848a2cda58733ac1f7c9666adfa7e1bc14cb8377795e7b22a5455b7b33de3c10',
-  cp: 'e1a00046bf2fac04c47c7fb71a1c2f64eae88f5e057dc46b004f797bd0769237', // OM_BODY_TYPO body 13px
-  fb: '0020409ddc2320a9dfe5b18903cb90e361f9ae19c444cf2559bf86c77b52e8cc',
+  ps: '27d50a2af5ebb85baab7a5353a26da81ba61641bd105973a3a9da3ae2ff8915e',
+  cp: '9a660070be48a63f0b9c1a6751991876d4fb50c61d6e90207dd49af3ef3e78dc', // OM_BODY_TYPO body 13px
+  fb: 'f543fa523e0055598a9bebeb9c2296c3e447f537300d09ef90fe7b2fd455ed90',
 };
 
 describe('Flowtronex, MCI and FloBoy output is unchanged', () => {
@@ -281,7 +281,7 @@ describe('Flowtronex, MCI and FloBoy output is unchanged', () => {
     expect(sha(asMainWetStyle(html.split(HEADER_WET).join(OLD_WET).split(NEW_WET).join(OLD_WET)))).toBe(MAIN_TRT_PRINT_HTML);
   });
 });
-const MAIN_TRT_PRINT_HTML = '4081d216ee5bf63e6b86018f598e843b020eb6d111afb41b4dcff4876e66684c';
+const MAIN_TRT_PRINT_HTML = '1697051d45bda91cc6377b6f8d10abb60ad9aae72f29f8c54c8a169bcf9d5305';
 // Taken from 0125505 (the first round of this change).
 const R1_WET_COVER_HTML = 'bb0febacfcfd6a9a235e400380c853e55fe7d8bf7e9a800a5c3f5ac87c0c411c';
 const R1_WET_COVER_TEXT_PDF = '33064ee9d3e3b3264f08281ef84081d1256cd0b05703cbd2a01cb4fb29b44941';

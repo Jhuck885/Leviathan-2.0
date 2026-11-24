@@ -210,7 +210,7 @@ export function defaultRevisionRows(
 
 const ISSUE_LEGEND: [string, string][] = [
   ['IFR', 'ISSUED FOR REVIEW (INTERNAL/CLIENT)'],
-  ['IFA', 'ISSUE FOR APPROVAL'],
+  ['IFA', 'ISSUED FOR APPROVAL'],
 ];
 
 export interface IssueLegendData {
@@ -678,6 +678,28 @@ export function issueLegendTable(cover?: RevisionCover | null): SectionTable | n
   return storedTable(cover?.issueLegendTable) || legacyIssueLegendTable(cover?.issueLegend || defaultIssueLegend());
 }
 
+// Revision page tables print in capitals, one line per cell; marks ({b}, {color:#hex}) and link
+// targets keep their case. The legend's old stock wording prints as the settled status words.
+const REVISION_WORDS: Record<string, string> = { 'ISSUE FOR APPROVAL': 'ISSUED FOR APPROVAL' };
+
+function revisionCaps(raw: string): string {
+  const up = String(raw ?? '')
+    .split(/(\{[^}]*\}|\]\([^)]*\))/)
+    .map((part, i) => (i % 2 ? part : part.toUpperCase()))
+    .join('');
+  return up.replace(/\bISSUE FOR APPROVAL\b/g, REVISION_WORDS['ISSUE FOR APPROVAL']);
+}
+
+/** A revision page table as it prints: headers and cells in capitals (stored text is unchanged). */
+export function revisionPageTable(tbl: SectionTable): SectionTable {
+  return {
+    ...tbl,
+    ...(tbl.title ? { title: revisionCaps(tbl.title) } : {}),
+    headers: tbl.headers.map(revisionCaps),
+    rows: tbl.rows.map((row) => row.map(revisionCaps)),
+  };
+}
+
 export function renderRevisionPageHtml(
   ctx: {
     documentNumber: string;
@@ -704,11 +726,11 @@ export function renderRevisionPageHtml(
 
   html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:0 0 10px;color:#111;">Revision History</h2>`;
   // Both tables print as every other table does (the same renderer as a full-page table).
-  html += renderPageTableHtml(revisionHistoryTable(rows, cover), blue);
+  html += renderPageTableHtml(revisionPageTable(revisionHistoryTable(rows, cover)), blue, { oneLine: true });
   const legend = issueLegendTable(cover);
   // In the text PDF the legend keeps the space its old heading had above it (28pt with its title line);
   // no height in print.
-  if (legend) html += `<div class="om-pdf-gap" data-pdf-gap="11" style="height:0;margin:0;padding:0;line-height:0;"></div>` + renderPageTableHtml(legend, blue);
+  if (legend) html += `<div class="om-pdf-gap" data-pdf-gap="11" style="height:0;margin:0;padding:0;line-height:0;"></div>` + renderPageTableHtml(revisionPageTable(legend), blue, { oneLine: true });
 
   (cover?.revisionTables || []).forEach((tbl) => {
     if (!tbl || !tbl.headers || !tbl.headers.length) return;

@@ -183,7 +183,7 @@ function renderTocTable(tbl: SectionTable, pdfs?: SectionPdfAttachment[]): strin
   return html;
 }
 
-function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string, legend?: unknown): string {
+function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string, legend?: unknown, oneLine = false): string {
   const widths =
     tbl.colWidths && tbl.colWidths.length === tbl.headers.length
       ? tbl.colWidths
@@ -237,7 +237,7 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
   if (tbl.variant !== 'info') {
     html += `<tr>`;
     tbl.headers.forEach((h) => {
-      html += `<th style="background:${blue};color:#fff;font-weight:700;padding:${checklist ? '2px 8px' : '6px 8px'};text-align:center;border:1px solid ${TABLE_LINE};font-family:${OM_FONT_STACK};">${formatInlineMarks(h)}</th>`;
+      html += `<th style="background:${blue};color:#fff;font-weight:700;padding:${checklist ? '2px 8px' : '6px 8px'};text-align:center;border:1px solid ${TABLE_LINE};font-family:${OM_FONT_STACK};${oneLine ? 'white-space:nowrap;' : ''}">${formatInlineMarks(h)}</th>`;
     });
     html += `</tr>`;
   }
@@ -256,7 +256,7 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
       const span = merged?.span.get(`${ri}:${ci}`);
       const align = tableCellAlign(tbl, ri, ci);
       const image = cellImageHtml(tableCellImage(tbl, ri, ci));
-      html += `<td${span ? ` class="om-merged" rowspan="${span}"` : ''} style="${cellCss}text-align:${align};font-weight:400;color:#111;font-family:${OM_FONT_STACK};white-space:normal;overflow-wrap:break-word;height:auto;vertical-align:top;background:#fff;">${image}${cellHtml(cell, blue, align, legend)}</td>`;
+      html += `<td${span ? ` class="om-merged" rowspan="${span}"` : ''} style="${cellCss}text-align:${align};font-weight:400;color:#111;font-family:${OM_FONT_STACK};${oneLine ? 'white-space:nowrap;' : 'white-space:normal;overflow-wrap:break-word;'}height:auto;vertical-align:top;background:#fff;">${image}${cellHtml(cell, blue, align, legend)}</td>`;
     });
     html += `</tr>`;
   });
@@ -284,8 +284,8 @@ export function renderSectionTableHtml(
 }
 
 /** One table as it prints on a full page or the revision page (no caption). */
-export function renderPageTableHtml(tbl: SectionTable, blue: string): string {
-  return renderGridTable(tbl, blue);
+export function renderPageTableHtml(tbl: SectionTable, blue: string, opts: { oneLine?: boolean } = {}): string {
+  return renderGridTable(tbl, blue, undefined, undefined, !!opts.oneLine);
 }
 
 let lastTableCaptions: Map<string, string> = new Map();

@@ -5,8 +5,6 @@ export type KnownFailure = { reason: string; fix: string };
 
 /** rule id -> case key ('*' for every case) -> why it fails on main. */
 export const KNOWN_FAILURES: Record<string, Record<string, KnownFailure>> = {
-  // Every builder: an uploaded cover logo is not used by the page headers (they keep the brand logo).
-  // PS books whose outline has no 1.7 row print a "1.7 Warranty and Limitations" heading the TOC and nav never list.
   // Delete on 1.0 keeps its added sections; they stay numbered 1.x under an unlisted "Section 1".
   R5: Object.fromEntries(
     ['trt-ro-preset', 'wet-master-ro-preset'].map((k) => [
@@ -14,10 +12,6 @@ export const KNOWN_FAILURES: Record<string, Record<string, KnownFailure>> = {
       { reason: 'after Delete on 1.0 the TOC lists 1.1 to 1.2.7 with no 1.0 and the body prints an unlisted Section 1', fix: 'FAILURES.md F3' },
     ])
   ),
-  // Opening a Written Spec book adds another stock attachment index table under Hardware.
-  'R8-caps': { '*': { reason: 'revision page headers and cells print as typed (Issue, Revision, Initial draft for review)', fix: 'FAILURES.md F5' } },
-  'R8-one-line': { '*': { reason: 'revision page cells wrap (white-space:normal)', fix: 'FAILURES.md F5' } },
-  'R8-wording': { '*': { reason: 'the legend prints ISSUE FOR APPROVAL and the change column is Amendment / Description Of Change', fix: 'FAILURES.md F5' } },
   'R15-late-l1': {
     'trt-ro-preset': { reason: 'after Delete on 1.0, a level-1 added section at 1.6 drops the 9 added sections before it from the body', fix: 'the print-drop PR (branch lev2-print-drop-fix)' },
   },
