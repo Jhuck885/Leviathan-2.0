@@ -17,6 +17,7 @@ import {
   customsWithoutStep,
   deleteMajor,
   dropBook,
+  moveInBook,
   printOf,
   tocAndBodyCustoms,
   twoMajorBook,
@@ -116,5 +117,39 @@ describe.each(DROP_BUILDER_CASES)('print after deleting 1.0 keeps every added se
     const { toc, body } = tocAndBodyCustoms(after.html, customs);
     expect(toc.length).toBeGreaterThan(0);
     expect(body).toEqual(toc);
+  }, 180_000);
+});
+
+// Both majors deleted, then Move up / Move down across the two buckets' sections (SG's M2): print, TOC
+// and the editor canvas all show the sections in the same shown-number order, one heading per major.
+describe.each(DROP_BUILDER_CASES)('moving sections after deleting majors 1 and 2 (%s)', (caseKey) => {
+  it.each([
+    ['Move up on major 2\'s first section', 'Two M2 A', -1],
+    ['Move down on major 1\'s last section', 'Two M1 B', 1],
+  ] as const)('%s', async (_name, title, dir) => {
+    const deleted = await twoMajorBook(caseKey, 'both');
+    const own = (l: (string | undefined)[]) => l.filter((t) => t?.startsWith('Two '));
+    const tocOf = (b: Book) => tocAndBodyCustoms(printOf(b).html, customsOf(b)).toc;
+    const moved = moveInBook(deleted, title, dir);
+    // Books whose deleted majors' sections already sit in other majors (RO Template seed) have no
+    // sibling there to swap with; the move is refused and nothing changes.
+    const book = moved || deleted;
+    const customs = customsOf(book);
+    expect(allCustomsWithoutStep(book).map((s) => s.title)).toEqual([]);
+    const { html, printedIds } = printOf(book);
+    const heads = majorHeadings(html);
+    expect(heads.filter((n, i) => heads.indexOf(n) !== i)).toEqual([]);
+    customs.forEach((c) => expect(printedIds.has(c.id), c.title).toBe(true));
+    const { toc, body } = tocAndBodyCustoms(html, customs);
+    expect(body).toEqual(toc);
+    const tocOwn = own(toc.map((t) => t.slice(t.indexOf(' ') + 1)));
+    expect(tocOwn).toHaveLength(5);
+    // The move took effect in print (in most books the two buckets' sections now interleave:
+    // Two M1 A, Two M2 A, Two M1 B, Two M2 B).
+    if (moved) expect(toc).not.toEqual(tocOf(deleted));
+    const titleOf = new Map(customs.map((c) => [c.id, String(c.title)]));
+    const painted = await canvasCustoms(book, new Set(titleOf.keys()));
+    expect([...painted].sort()).toEqual([...titleOf.keys()].sort());
+    expect(own(painted.map((id) => titleOf.get(id)))).toEqual(tocOwn);
   }, 180_000);
 });
