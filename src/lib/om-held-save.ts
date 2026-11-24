@@ -59,8 +59,27 @@ export function holdPollOutcome(status: number, knownOnServer: boolean): HoldPol
  * (another tab or computer). Reloading would load that copy and silently drop the changes on this
  * screen, so the tab stays as it is and says so.
  */
-export const NEWER_ELSEWHERE_MESSAGE =
-  'This book was saved somewhere else (another tab or computer) after your changes here were kept in this browser. Your changes are still on this screen but not on the server. Save Draft keeps your version and replaces the newer copy; Load the newer copy drops your changes here.';
+export const NEWER_ELSEWHERE_MESSAGE = "Your changes here haven't reached the server. They're still on this screen.";
+
+/**
+ * What showed the newer-copy notice. 'save-command': a save the person or the opening page ran
+ * (Save Draft, Ctrl+S, Leave/rename saves, the sync or owed save on open). 'autosave': the AutoSave
+ * timer or the leaving-page save. 'hold-lift': the server came back while this tab held a save.
+ */
+export type NewerNoticeTrigger = 'save-command' | 'autosave' | 'hold-lift';
+
+/** Only a refused save the person (or the opening page) ran takes focus; the others are announced (role=alert) and leave the caret where it is. */
+export function newerNoticeTakesFocus(trigger: NewerNoticeTrigger): boolean {
+  return trigger === 'save-command';
+}
+
+/** Title of the newer-copy notice (both cases). */
+export const NEWER_COPY_TITLE = 'A newer version was saved in another tab or computer.';
+/** The status line after a save refused for that reason (one line; the notice says the rest). */
+export const STALE_SAVE_STATUS = 'Not saved: newer copy elsewhere';
+
+/** A save the server refused because another tab or computer saved the book after this page loaded it. */
+export const STALE_SAVE_MESSAGE = "Your changes weren't saved over it. They're still on this screen.";
 
 /**
  * One server reply's clock: its Date header (server time, whole seconds) and when this browser sent
