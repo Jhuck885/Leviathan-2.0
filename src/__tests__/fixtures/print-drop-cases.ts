@@ -4,7 +4,7 @@
 // Built from the template bundles and the RO Template preset only (9999997 test job, no database book).
 import type { CustomSection } from '@/components/OmSectionInsert';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
-import { addCustomEdit, builderEditState, changeLevelEdit, hideSectionsEdit, zipBuilderEdit, type BuilderEdit } from '@/lib/om-builder-edits';
+import { addCustomEdit, builderEditState, changeLevelEdit, hideSectionsEdit, moveCustomEdit, zipBuilderEdit, type BuilderEdit } from '@/lib/om-builder-edits';
 import { compareSectionNums } from '@/lib/om-section-numbering';
 import { idsForMajor } from '@/lib/om-hide-sections';
 import { displayDensifiedFromState, majorEmitStepsFromState } from '@/lib/om-major-headings';
@@ -219,4 +219,22 @@ export async function twoMajorBook(caseKey: string, deleted: 'both' | 'two', raw
 /** Every bucket's added sections without a heading step (customsWithoutStep over all buckets). */
 export function allCustomsWithoutStep(book: PrintBook): CustomSection[] {
   return Object.keys(book.customSections || {}).flatMap((k) => (Number(k) > 0 ? customsWithoutStep(book, Number(k)) : []));
+}
+
+/** The book after Move up (-1) or Move down (1) on the added section titled `title`, as the builder's move does (null: it cannot move). */
+export function moveInBook(book: PrintBook, title: string, dir: -1 | 1): PrintBook | null {
+  const tpl = tplOf(book);
+  const so = book.sectionOverrides || ({} as NonNullable<PrintBook['sectionOverrides']>);
+  const buckets = (book.customSections || {}) as Record<number, CustomSection[]>;
+  const target = Object.values(buckets).flat().find((c) => c.title === title);
+  if (!target) throw new Error(`no section ${title}`);
+  const e = moveCustomEdit(tpl.fixed, builderEditState(buckets, { numbers: so.numbers || {}, hidden: so.hidden || [] }), { id: target.id, dir });
+  if (!e) return null;
+  const ctx = book.ctx as unknown as Record<string, unknown> & { sectionOverrides?: Record<string, unknown> };
+  return {
+    ...book,
+    customSections: zipBuilderEdit(buckets, e, tpl.fixed),
+    sectionOverrides: { ...so, numbers: e.numbers, hidden: e.hidden },
+    ctx: { ...ctx, ...(ctx.sectionOverrides ? { sectionOverrides: { ...ctx.sectionOverrides, numbers: e.numbers, hidden: e.hidden } } : {}) } as PrintBook['ctx'],
+  } as PrintBook;
 }

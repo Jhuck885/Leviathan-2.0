@@ -6,7 +6,7 @@ import { SessionEmailContext } from '@/lib/session-email-context';
 import { masterDisplayTitle } from '@/lib/om-unnumbered';
 import type { SaveTone } from '@/lib/om-save-status-tone';
 import { psBannerLabel } from '@/lib/om-ps-banner';
-import { Fragment, useCallback, useContext, useLayoutEffect, useMemo, useState, type CSSProperties, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
+import { useCallback, useContext, useLayoutEffect, useMemo, useState, type CSSProperties, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import { OmSectionInsert, soloPagesOf, type CustomSection, type AddSectionPayload } from './OmSectionInsert';
 import { RichTextArea } from './RichTextArea';
 import { XREF_TOKEN, plainTitleReadsAsRich, richAllBold, visibleRichText } from '@/lib/om-rich-text';
@@ -767,15 +767,27 @@ export function OmBuilderCanvas(props: {
             customOnly,
           }));
 
-          // A custom-only block: bucket `major`'s sections shown under `shown`.
-          const customOnlyBlock = (major: number, shown: number) => {
-            // Filter on the same densified numbers the steps (and nav/TOC) use; keep stored rows.
-            const shownIds = new Set(
-              customsForCustomOnlyStep(densifiedCustoms[major] || [], shown).map((s) => s.id)
-            );
-            const onlySections = customsForCustomOnlyStep(customSections[major] || []).filter((s) =>
-              shownIds.has(s.id)
-            );
+          // A custom-only block: the sections shown under major `shown` from bucket `major` and from any
+          // `also` buckets, as one list in shown-number order (the order print and the TOC use). Each row
+          // keeps its own bucket's handlers.
+          const customOnlyBlock = (major: number, shown: number, also: number[] = []) => {
+            const bucketOf = new Map<string, number>();
+            const slices = [major, ...also].map((bucket) => {
+              // Filter on the same densified numbers the steps (and nav/TOC) use; keep stored rows.
+              const shownIds = new Set(
+                customsForCustomOnlyStep(densifiedCustoms[bucket] || [], shown).map((s) => s.id)
+              );
+              const list = customsForCustomOnlyStep(customSections[bucket] || []).filter((s) => shownIds.has(s.id));
+              list.forEach((s) => bucketOf.set(s.id, bucket));
+              return { bucket, list };
+            });
+            const onlySections = slices.flatMap((x) => x.list);
+            const own = (id: string) => bucketOf.get(id) ?? major;
+            const ownOfAdd = (data: AddSectionPayload) => {
+              const ref = String(data.insertBefore || data.insertAfter || '');
+              const hit = bucketOf.has(ref) ? ref : onlySections.find((s) => (displayNums[s.id] ?? s.sectionNum) === ref)?.id;
+              return hit ? own(hit) : major;
+            };
             return (
               <div key={'extra-' + major + '-' + (shown ?? 'x')}>
                 <CustomSectionsBlock
@@ -789,16 +801,24 @@ export function OmBuilderCanvas(props: {
                   onToggleLandscape={toggleLandscape}
                   landscapeFrom={landscapeFrom}
                   sections={onlySections}
-                  onChange={(next) => patchSlice(major, onlySections, next)}
-                  onDeleteCustom={(id) => handleDeleteCustom(major, id)}
-                  onMoveCustom={(id, dir) => handleMoveCustom(major, id, dir)}
-                  onChangeLevel={(id, level) => handleChangeLevel(major, id, level)}
-                  canMoveCustom={(id, dir) => canMove(major, id, dir)}
+                  onChange={(next) =>
+                    slices.forEach(({ bucket, list }) =>
+                      patchSlice(
+                        bucket,
+                        list,
+                        next.filter((s) => (bucketOf.has(s.id) ? own(s.id) === bucket : bucket === major))
+                      )
+                    )
+                  }
+                  onDeleteCustom={(id) => handleDeleteCustom(own(id), id)}
+                  onMoveCustom={(id, dir) => handleMoveCustom(own(id), id, dir)}
+                  onChangeLevel={(id, level) => handleChangeLevel(own(id), id, level)}
+                  canMoveCustom={(id, dir) => canMove(own(id), id, dir)}
                   mediaMap={viewMediaMap}
                   onMediaChange={onMediaChange}
                   projectType={ctx.projectType}
                   brandType={brandType}
-                  onAddSection={(data) => handleAddSection(major, data)}
+                  onAddSection={(data) => handleAddSection(ownOfAdd(data), data)}
                   previewFrom={insertPreviewFrom}
                   afterSection={pagesAt}
                   beforeSection={pagesBefore}
@@ -815,19 +835,12 @@ export function OmBuilderCanvas(props: {
               </div>
             );
           };
-          // Sections of other buckets numbered under the same major paint right after its block.
+          // Under a template major (a saved book whose deleted major's sections were never refiled), the
+          // other buckets' sections paint after its block; any edit refiles them into the template bucket.
           const alsoBlocks = (also: number[], shown: number) => also.map((b) => customOnlyBlock(b, shown));
 
           return ordered.map(({ major, shown, subs, also, customOnly: onlyCustom }) => {
-            if (onlyCustom) {
-              if (!also.length) return customOnlyBlock(major, shown);
-              return (
-                <Fragment key={'extra-group-' + major + '-' + shown}>
-                  {customOnlyBlock(major, shown)}
-                  {alsoBlocks(also, shown)}
-                </Fragment>
-              );
-            }
+            if (onlyCustom) return customOnlyBlock(major, shown, also);
             const majorId = majorBodyFieldId(major);
           const isPackSection = tpl.isPackMajor(major);
           const majorTitle = resolveSectionTitle(
