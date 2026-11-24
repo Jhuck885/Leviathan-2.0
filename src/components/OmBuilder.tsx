@@ -53,6 +53,7 @@ import {
   builderEditState,
 } from '@/lib/om-builder-edits';
 import { localCopyWins, resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
+import { markUnsent, resetUnsent } from '@/lib/om-unsent-guard';
 import {
   BASE_VERSION_PREFIX,
   clearBlankUnsaved,
@@ -216,10 +217,15 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   const [syncOnOpen, setSyncOnOpen] = useState(false);
   // The server refused the save because this revision is superseded: its message, shown in full.
   // The book opened as a superseded revision (the register said so on open): read-only from the
-  // first paint. Nothing on this page saves, AutoSaves or keeps a copy in this browser.
+  // first paint. Nothing on this page saves or AutoSaves, and this browser's copy of the book is left as
+  // it is (it may hold edits this revision never got: they are shown again on open, see boot).
   const [readOnlySuperseded, setReadOnlySuperseded] = useState<SupersededInfo | null>(null);
-  // Superseded mid-session while this page had unsaved edits (they stay on screen, unsent).
-  const [supersededWithUnsent, setSupersededWithUnsent] = useState(false);
+  // Edits this page could not save (superseded mid-session, or kept here and shown on open) live in
+  // om-unsent-guard: the bar, the Leave dialog and the unload prompt share it. A new page starts clean.
+  useEffect(() => {
+    resetUnsent();
+    return () => resetUnsent();
+  }, []);
   const unsavedRef = useRef(unsaved);
   unsavedRef.current = unsaved;
   const [lastSaveManual, setLastSaveManual] = useState(false);
@@ -238,9 +244,14 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
    * register's Current revision in the bar (asked once; the bar names no revision if that fails).
    */
   const becomeSuperseded = useCallback((documentNumber: string) => {
+    if (unsavedRef.current && !readOnlyRef.current) {
+      // Edits on this page that never reached the server: keep them in this browser's copy of the book
+      // first (the same copy main keeps for a refused save), so Open REV, Copy or a reload don't lose
+      // them; then the bar says so, offers Export, and leaving asks first (S9, M2).
+      persistLocalRef.current(true);
+      markUnsent();
+    }
     readOnlyRef.current = true;
-    // Edits on this page that never reached the server: the bar says so and offers Export (S9).
-    if (unsavedRef.current) setSupersededWithUnsent(true);
     setReadOnlySuperseded((prev) => prev || { currentRevision: '', currentNumber: '' });
     void fetch('/api/drafts/' + encodeURIComponent(documentNumber), { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
@@ -1228,9 +1239,21 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         // A Blank document not saved yet is shown as it is: nothing of the old server copy is filled back in.
         const blankWins = blankPendingRef.current && localCopyWins(serverDraft, localDraft, shift);
         // A superseded revision shows the stored copy: nothing on this page can save a newer one.
-        if (openSuperseded && !cancelled) setReadOnlySuperseded(openSuperseded);
+        // Except when this browser's copy wins (the same localCopyWins rule as any book) and holds edits
+        // the stored copy lacks: they were made here before the revision was superseded and never
+        // reached the server. That copy is shown, read-only, and the bar offers Export (M2 backstop).
+        const resolved = resolveDraftForLoad(serverDraft, localDraft, shift) as LoadedDraft | null;
+        const recoveredUnsent =
+          !!openSuperseded && !!serverDraft && !!localDraft && !!resolved &&
+          localCopyWins(serverDraft, localDraft, shift) &&
+          openedFingerprint(parsed, resolved) !== openedFingerprint(parsed, serverDraft as LoadedDraft);
+        if (openSuperseded && !cancelled) {
+          readOnlyRef.current = true;
+          setReadOnlySuperseded(openSuperseded);
+          if (recoveredUnsent) markUnsent();
+        }
         const draft = (
-          openSuperseded && serverDraft ? serverDraft : blankWins ? localDraft : resolveDraftForLoad(serverDraft, localDraft, shift)
+          openSuperseded && serverDraft && !recoveredUnsent ? serverDraft : blankWins ? localDraft : resolved
         ) as LoadedDraft | null;
         if (blankPendingRef.current && serverDraft && !localCopyWins(serverDraft, localDraft, shift)) {
           // The server copy is newer than the blank: it is the one shown, so nothing is left unsaved.
@@ -1822,7 +1845,6 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       <OmSupersededBar
         documentNumber={ctx.documentNumber}
         info={readOnlySuperseded}
-        onExportUnsent={supersededWithUnsent ? () => void downloadOfficialSnapshot(readOpenBuilderDraft()) : undefined}
       />
     ) : null}
     {ctx && bookRole(ctx.documentNumber, ctx) === 'master' && !isOwner(emailRef.current) ? (
