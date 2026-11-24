@@ -88,7 +88,7 @@ import { OM_SNAPSHOT_EVENT, type LiveCartaDraft } from '@/lib/om-official-snapsh
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
 import { answerOpenBookProbes, createSaveNowResponder, markBookOpenedHere, requestSave } from '@/lib/om-open-book-save';
-import { createSaveOverlayStore, saveOverlayOutcome, saveOverlaySubline } from '@/lib/om-save-overlay';
+import { createSaveOverlayStore, saveOverlayOutcome } from '@/lib/om-save-overlay';
 import { createSaveToneController, SAVE_FAILED_STATUS, type SaveTone } from '@/lib/om-save-status-tone';
 import { OmSaveOverlayHost } from './OmSaveOverlay';
 import {
@@ -746,7 +746,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     } finally {
       saveRunningRef.current = false;
       setSaveBusy(false);
-      if (overlayId !== undefined) saveOverlay.controller.finish(saveOverlayOutcome(result), overlayId, saveOverlaySubline(result));
+      if (overlayId !== undefined) saveOverlay.controller.finish(saveOverlayOutcome(result), overlayId);
       window.dispatchEvent(new CustomEvent(OM_SAVE_RESULT_EVENT, { detail: result }));
     }
   };
