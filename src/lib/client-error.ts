@@ -3,7 +3,7 @@
  * writes one structured console.error line, kept by the host's runtime logs. Nothing is stored.
  *
  * Privacy: the line never carries an email, an error message, stack text, or a book number. Only
- * the error's type, code locations (file:line:col from the stack frames), the digest, and the
+ * the error's type, Next bundle locations (file:line:col, allowlisted), the digest, and the
  * route with ids redacted. No imports, so client code can use it.
  */
 export const CLIENT_ERROR_PATH = '/api/client-error';
@@ -48,17 +48,39 @@ export function cleanErrorPath(raw: unknown): string {
 }
 
 /**
- * A code location: the script's path (an origin and a query such as ?dpl= are dropped), line and
- * column, and nothing else. The whole string must be the location. A path with "@" (an email) or
- * any character a bundled script path does not use is refused.
+ * A code location, allowlisted: only a Next bundle file is kept, either a browser chunk under
+ * /_next/static/ or a server bundle under .next/server/. Its origin, any folders before .next and any
+ * query such as ?dpl= are dropped, and the line and column are kept. Every folder must be a lower-case
+ * route word, a [param] or a (group), and the file must be a lower-case chunk name. Anything else is
+ * dropped entirely: app routes, a book number, an email, source paths. The whole string must be the
+ * location.
  */
-const LOCATION = /^(?:https?:\/\/[A-Za-z0-9.-]+(?::\d+)?)?(\/[A-Za-z0-9_./[\]~-]*\.(?:m?js|tsx?|jsx?))(?:\?[^\s()@]*)?:(\d+):(\d+)$/;
+const LOCATION = /^(?:https?:\/\/[A-Za-z0-9.-]+(?::\d+)?)?(\/[^\s()?:@]+)(?:\?[^\s()@]*)?:(\d+):(\d+)$/;
+const BUNDLE_DIR = /^(?:[a-z0-9][a-z0-9_-]*|\[{1,2}(?:\.\.\.)?[a-zA-Z]+\]{1,2}|\([a-z0-9-]+\))$/;
+const BUNDLE_FILE = /^[a-z0-9][a-z0-9_-]*(?:\.[a-z0-9_-]+)*\.m?js$/;
+
+function bundlePath(path: string): string {
+  let rest: string;
+  if (path.startsWith('/_next/static/')) rest = path;
+  else {
+    const at = path.indexOf('/.next/server/');
+    if (at < 0) return '';
+    rest = path.slice(at + 1);
+  }
+  const segs = rest.split('/').filter((s, i) => !(i === 0 && s === ''));
+  const file = segs.pop() || '';
+  // segs now starts with "_next","static" or ".next","server"; check the folders after those two.
+  if (!BUNDLE_FILE.test(file) || segs.length < 2 || !segs.slice(2).every((d) => BUNDLE_DIR.test(d))) return '';
+  return (rest.startsWith('/') ? '/' : '') + [...segs, file].join('/');
+}
 
 export function cleanFrame(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   const m = raw.trim().match(LOCATION);
   if (!m) return '';
-  return `${m[1]}:${m[2]}:${m[3]}`.slice(0, CLIENT_ERROR_LIMITS.frame);
+  const file = bundlePath(m[1]);
+  if (!file) return '';
+  return `${file}:${m[2]}:${m[3]}`.slice(0, CLIENT_ERROR_LIMITS.frame);
 }
 
 /** One V8 stack frame line: "    at fn (LOC)" or "    at LOC". Anything else is not a frame. */

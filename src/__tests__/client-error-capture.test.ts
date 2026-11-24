@@ -298,3 +298,59 @@ describe('review probes: what can never become a logged field', () => {
     expect(logged).toEqual([]);
   });
 });
+
+describe('frames are allowlisted: only Next bundle files are kept', () => {
+  const DOCPATH = '/om-builder/MCI-PS-000001.js:10:20';
+  it('(a) a message carrying "\\n    at /om-builder/MCI-PS-000001.js:10:20" logs no path', async () => {
+    const e = new Error('x');
+    e.stack = `Error: bad\n    at ${DOCPATH}`;
+    expect(framesFromStack(e.stack)).toEqual([]);
+    await onRequestError(e, { path: '/om-builder', method: 'GET' }, { routePath: '/om-builder', routeType: 'render' });
+    expect(logged).toHaveLength(1);
+    expect(JSON.parse(logged[0]).frames).toEqual([]);
+    expect(logged[0]).not.toContain('MCI-PS');
+  });
+
+  it('(b) "    at fn (https://www.mcidocs.xyz/om-builder/MCI-PS-000001.js:10:20)" logs no path', () => {
+    const r = reportFor({ name: 'Error', stack: 'Error: x\n    at fn (https://www.mcidocs.xyz' + DOCPATH + ')' }, 'page', '/om-builder');
+    expect(r.frames).toEqual([]);
+    expect(JSON.stringify(r)).not.toContain('MCI-PS');
+  });
+
+  it('(c) a posted { frames: ["/om-builder/MCI-PS-000001.js:10:20"] } logs no path', async () => {
+    expect((await post({ name: 'Error', frames: [DOCPATH] })).status).toBe(200);
+    expect(JSON.parse(logged[0]).frames).toEqual([]);
+    expect(logged[0]).not.toContain('MCI-PS');
+  });
+
+  it('other paths outside the bundles are dropped too: source files, look-alikes, ".." and upper-case names', () => {
+    for (const f of [
+      '/src/components/OmBuilder.tsx:1:2',
+      '/_next/static/chunks/MCI-PS-000001.js:1:2',
+      '/_next/static/chunks/../../om-builder/x.js:1:2',
+      '/x/_next/static/chunks/a.js:1:2',
+      '/_next/static/chunks/a.css:1:2',
+      'webpack-internal:///./src/a.js:1:2',
+      '/var/task/src/app/page.js:1:2',
+    ]) {
+      expect(cleanClientError({ frames: [f] })!.frames).toEqual([]);
+    }
+  });
+
+  it('a real Next chunk frame is kept (browser and server bundles), origin and ?dpl= dropped', () => {
+    const stack = [
+      'TypeError: x',
+      '    at a (https://www.mcidocs.xyz/_next/static/chunks/app/om-builder/page-3f2a9c.js?dpl=dpl_x:1:20455)',
+      '    at https://www.mcidocs.xyz/_next/static/chunks/4bd1b696-182b.js:1:86342',
+      '    at b (/var/task/.next/server/app/om-builder/page.js:2:30)',
+      '    at c (/var/task/.next/server/chunks/5348.js:3:40)',
+    ].join('\n');
+    expect(framesFromStack(stack)).toEqual([
+      '/_next/static/chunks/app/om-builder/page-3f2a9c.js:1:20455',
+      '/_next/static/chunks/4bd1b696-182b.js:1:86342',
+      '.next/server/app/om-builder/page.js:2:30',
+      '.next/server/chunks/5348.js:3:40',
+    ]);
+    expect(cleanClientError({ frames: ['/_next/static/chunks/a.js:1:2'] })!.frames).toEqual(['/_next/static/chunks/a.js:1:2']);
+  });
+});
