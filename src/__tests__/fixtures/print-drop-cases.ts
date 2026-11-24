@@ -4,6 +4,8 @@
 // Built from the template bundles and the RO Template preset only (9999997 test job, no database book).
 import type { CustomSection } from '@/components/OmSectionInsert';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
+import { addCustomEdit, builderEditState, changeLevelEdit, hideSectionsEdit, zipBuilderEdit, type BuilderEdit } from '@/lib/om-builder-edits';
+import { compareSectionNums } from '@/lib/om-section-numbering';
 import { idsForMajor } from '@/lib/om-hide-sections';
 import { displayDensifiedFromState, majorEmitStepsFromState } from '@/lib/om-major-headings';
 import { majorOfSectionNum } from '@/lib/om-custom-buckets';
@@ -157,4 +159,64 @@ export function tocAndBodyCustoms(html: string, customs: CustomSection[]): { toc
     })
     .filter((s) => titles.has(s.slice(s.indexOf(' ') + 1)));
   return { toc, body };
+}
+
+/**
+ * Majors 1 and 2 both with added sections, the last one in major 2 made level 1, built through the
+ * builder's own edits (addCustomEdit, changeLevelEdit, hideSectionsEdit, zipBuilderEdit). `deleted` picks
+ * which majors the Delete hides; `raw` hides them without the edit's renumber and refile, as a saved book
+ * from before the refile can hold them.
+ */
+export async function twoMajorBook(caseKey: string, deleted: 'both' | 'two', raw = false): Promise<PrintBook> {
+  const book = await printBook(PRINT_CASES[caseKey]);
+  const tpl = tplOf(book);
+  const so = book.sectionOverrides || ({} as NonNullable<PrintBook['sectionOverrides']>);
+  let buckets = { ...((book.customSections || {}) as Record<number, CustomSection[]>) };
+  let numbers: Record<string, string> = { ...(so.numbers || {}) };
+  let hidden: string[] = [...(so.hidden || [])];
+  const apply = (e: BuilderEdit | { refused: string } | null) => {
+    if (!e) return;
+    if ('refused' in e) throw new Error(`${caseKey}: ${e.refused}`);
+    buckets = zipBuilderEdit(buckets, e, tpl.fixed);
+    numbers = e.numbers;
+    hidden = e.hidden;
+  };
+  const state = () => builderEditState(buckets, { numbers, hidden });
+  const byTitle = (t: string) => Object.values(buckets).flat().find((c) => c.title === t) as CustomSection;
+  const lastOf = (m: number) => {
+    const own = Object.values(buckets).flat().filter((c) => !c.box && !c.page && majorOfSectionNum(c.sectionNum, 0) === m && c.level > 1);
+    const fixedNums = tpl.fixed.filter(([id, , num]) => !hidden.includes(id) && num.startsWith(m + '.')).map(([, , num]) => num);
+    const all = [...fixedNums, ...own.map((c) => c.sectionNum)].sort((a, b) => compareSectionNums(a, b));
+    return all[all.length - 1] || String(m);
+  };
+  const add = (major: number, contextNum: string, title: string) => {
+    // New section ids are 'c' + Date.now() + a 0-999 random: let the clock tick so two adds can't share one.
+    const t = Date.now();
+    while (Date.now() === t) {
+      /* wait for the next millisecond */
+    }
+    apply(addCustomEdit(tpl.fixed, state(), { major, contextNum, level: 2, title, content: 'Text of ' + title }));
+  };
+  add(1, lastOf(1), 'Two M1 A');
+  add(1, byTitle('Two M1 A').sectionNum, 'Two M1 B');
+  add(2, lastOf(2), 'Two M2 A');
+  add(2, byTitle('Two M2 A').sectionNum, 'Two M2 B');
+  add(2, byTitle('Two M2 B').sectionNum, 'Two M2 Late L1');
+  apply(changeLevelEdit(tpl.fixed, state(), { major: majorOfSectionNum(byTitle('Two M2 Late L1').sectionNum, 2), id: byTitle('Two M2 Late L1').id, level: 1 }));
+  const ids = deleted === 'both' ? [...idsForMajor(tpl.fixed, 1), ...idsForMajor(tpl.fixed, 2)] : idsForMajor(tpl.fixed, 2);
+  if (raw) hidden = [...hidden, ...ids];
+  else apply(hideSectionsEdit(tpl, state(), ids));
+  const nextSo = { ...so, numbers, hidden };
+  const ctx = book.ctx as unknown as Record<string, unknown> & { sectionOverrides?: Record<string, unknown> };
+  return {
+    ...book,
+    customSections: buckets,
+    sectionOverrides: nextSo,
+    ctx: { ...ctx, ...(ctx.sectionOverrides ? { sectionOverrides: { ...ctx.sectionOverrides, numbers, hidden } } : {}) } as PrintBook['ctx'],
+  } as PrintBook;
+}
+
+/** Every bucket's added sections without a heading step (customsWithoutStep over all buckets). */
+export function allCustomsWithoutStep(book: PrintBook): CustomSection[] {
+  return Object.keys(book.customSections || {}).flatMap((k) => (Number(k) > 0 ? customsWithoutStep(book, Number(k)) : []));
 }

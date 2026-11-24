@@ -1036,9 +1036,9 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
    * that shown major so an intercalated L1 in a shared template bucket still prints
    * (SECTION 4.0) even after the template bucket was already rendered.
    */
-  const emitExtraMajor = (n: number, shown?: number) => {
+  const emitExtraMajor = (n: number, shown?: number, also: number[] = []) => {
     const list = customsForCustomOnlyStep(
-      (customSections[n] || []).filter((s) => !isSoloPage(s)),
+      [n, ...also].flatMap((b) => customSections[b] || []).filter((s) => !isSoloPage(s)),
       shown
     )
       .slice()
@@ -1087,7 +1087,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     const l1 = list.find((s) => s.level === 1 && !s.box && !s.page);
     if (l1 && emittedCustomL1.has(l1.id)) return;
     if (l1) emittedCustomL1.add(l1.id);
-    if (l1 || !renderedMajors.has(step.bucket)) emitExtraMajor(step.bucket, step.shown);
+    if (l1 || !renderedMajors.has(step.bucket)) emitExtraMajor(step.bucket, step.shown, step.also);
   });
 
   closeLandscape();

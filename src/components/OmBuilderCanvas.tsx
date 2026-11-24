@@ -6,7 +6,7 @@ import { SessionEmailContext } from '@/lib/session-email-context';
 import { masterDisplayTitle } from '@/lib/om-unnumbered';
 import type { SaveTone } from '@/lib/om-save-status-tone';
 import { psBannerLabel } from '@/lib/om-ps-banner';
-import { useCallback, useContext, useLayoutEffect, useMemo, useState, type CSSProperties, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
+import { Fragment, useCallback, useContext, useLayoutEffect, useMemo, useState, type CSSProperties, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import { OmSectionInsert, soloPagesOf, type CustomSection, type AddSectionPayload } from './OmSectionInsert';
 import { RichTextArea } from './RichTextArea';
 import { XREF_TOKEN, plainTitleReadsAsRich, richAllBold, visibleRichText } from '@/lib/om-rich-text';
@@ -759,59 +759,73 @@ export function OmBuilderCanvas(props: {
             tpl,
             customSections,
             sectionOverrides,
-          }).map(({ major, customOnly, shown }) => ({
+          }).map(({ major, customOnly, shown, also }) => ({
             major,
             shown,
+            also: also || [],
             subs: customOnly ? [] : groupSubs.get(major) || [],
             customOnly,
           }));
 
-          return ordered.map(({ major, shown, subs, customOnly: onlyCustom }) => {
+          // A custom-only block: bucket `major`'s sections shown under `shown`.
+          const customOnlyBlock = (major: number, shown: number) => {
+            // Filter on the same densified numbers the steps (and nav/TOC) use; keep stored rows.
+            const shownIds = new Set(
+              customsForCustomOnlyStep(densifiedCustoms[major] || [], shown).map((s) => s.id)
+            );
+            const onlySections = customsForCustomOnlyStep(customSections[major] || []).filter((s) =>
+              shownIds.has(s.id)
+            );
+            return (
+              <div key={'extra-' + major + '-' + (shown ?? 'x')}>
+                <CustomSectionsBlock
+                  templateLegendIds={templateLegendIds}
+                  legendDroppedIds={legendDroppedIds}
+                  major={shown && shown > 0 ? shown : major}
+                  fixedNums={[]}
+                  fixed={tpl.fixed}
+                  hiddenIds={sectionOverrides.hidden}
+                  landscapeIds={sectionOverrides.landscape}
+                  onToggleLandscape={toggleLandscape}
+                  landscapeFrom={landscapeFrom}
+                  sections={onlySections}
+                  onChange={(next) => patchSlice(major, onlySections, next)}
+                  onDeleteCustom={(id) => handleDeleteCustom(major, id)}
+                  onMoveCustom={(id, dir) => handleMoveCustom(major, id, dir)}
+                  onChangeLevel={(id, level) => handleChangeLevel(major, id, level)}
+                  canMoveCustom={(id, dir) => canMove(major, id, dir)}
+                  mediaMap={viewMediaMap}
+                  onMediaChange={onMediaChange}
+                  projectType={ctx.projectType}
+                  brandType={brandType}
+                  onAddSection={(data) => handleAddSection(major, data)}
+                  previewFrom={insertPreviewFrom}
+                  afterSection={pagesAt}
+                  beforeSection={pagesBefore}
+                  displayNums={displayNums}
+                />
+                <OmSectionInsert
+                  major={shown && shown > 0 ? shown : major}
+                  contextNum={String(shown && shown > 0 ? shown : major)}
+                  fixedNums={[]}
+                  existing={onlySections}
+                  previewFrom={insertPreviewFrom}
+                  onAdd={(data) => handleAddSection(major, data)}
+                />
+              </div>
+            );
+          };
+          // Sections of other buckets numbered under the same major paint right after its block.
+          const alsoBlocks = (also: number[], shown: number) => also.map((b) => customOnlyBlock(b, shown));
+
+          return ordered.map(({ major, shown, subs, also, customOnly: onlyCustom }) => {
             if (onlyCustom) {
-              // Filter on the same densified numbers the steps (and nav/TOC) use; keep stored rows.
-              const shownIds = new Set(
-                customsForCustomOnlyStep(densifiedCustoms[major] || [], shown).map((s) => s.id)
-              );
-              const onlySections = customsForCustomOnlyStep(customSections[major] || []).filter((s) =>
-                shownIds.has(s.id)
-              );
+              if (!also.length) return customOnlyBlock(major, shown);
               return (
-                <div key={'extra-' + major + '-' + (shown ?? 'x')}>
-                  <CustomSectionsBlock
-                    templateLegendIds={templateLegendIds}
-                    legendDroppedIds={legendDroppedIds}
-                    major={shown && shown > 0 ? shown : major}
-                    fixedNums={[]}
-                    fixed={tpl.fixed}
-                    hiddenIds={sectionOverrides.hidden}
-                    landscapeIds={sectionOverrides.landscape}
-                    onToggleLandscape={toggleLandscape}
-                    landscapeFrom={landscapeFrom}
-                    sections={onlySections}
-                    onChange={(next) => patchSlice(major, onlySections, next)}
-                    onDeleteCustom={(id) => handleDeleteCustom(major, id)}
-                    onMoveCustom={(id, dir) => handleMoveCustom(major, id, dir)}
-                    onChangeLevel={(id, level) => handleChangeLevel(major, id, level)}
-                    canMoveCustom={(id, dir) => canMove(major, id, dir)}
-                    mediaMap={viewMediaMap}
-                    onMediaChange={onMediaChange}
-                    projectType={ctx.projectType}
-                    brandType={brandType}
-                    onAddSection={(data) => handleAddSection(major, data)}
-                    previewFrom={insertPreviewFrom}
-                    afterSection={pagesAt}
-                    beforeSection={pagesBefore}
-                    displayNums={displayNums}
-                  />
-                  <OmSectionInsert
-                    major={shown && shown > 0 ? shown : major}
-                    contextNum={String(shown && shown > 0 ? shown : major)}
-                    fixedNums={[]}
-                    existing={onlySections}
-                    previewFrom={insertPreviewFrom}
-                    onAdd={(data) => handleAddSection(major, data)}
-                  />
-                </div>
+                <Fragment key={'extra-group-' + major + '-' + shown}>
+                  {customOnlyBlock(major, shown)}
+                  {alsoBlocks(also, shown)}
+                </Fragment>
               );
             }
             const majorId = majorBodyFieldId(major);
@@ -1170,6 +1184,7 @@ export function OmBuilderCanvas(props: {
                 previewFrom={insertPreviewFrom}
                 onAdd={(data) => handleAddSection(major, data)}
               />
+              {alsoBlocks(also, shown)}
             </div>
             );
           });
