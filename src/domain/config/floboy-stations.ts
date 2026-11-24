@@ -1,6 +1,6 @@
 /**
  * FloBoy packaged documents.
- * Cortex is one fixed-name doc: FLOBOY-CORTEX-OMM-REV<XX> (VERT 2026-10-28 20:26 CT all-caps).
+ * Cortex is one fixed-name doc: FLOBOY-CORTEX-OMM-REV<XX>.
  * No FP-CTX / per-project numbers. Only the REV segment changes.
  *
  * Legacy FB-CTX-OMM-REV… (pre-packaged form, same baseKey FB|Cortex|OMM) still parses and

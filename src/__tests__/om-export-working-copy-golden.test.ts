@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// "Download official snapshot" is renamed "Export working copy (.json)" (VERT 2026-10-21). The file's
+// "Download official snapshot" is renamed "Export working copy (.json)". The file's
 // name and bytes must not change: this golden was produced by main 5079abf's downloadOfficialSnapshot
 // and its bottom-bar button, and the same file passes on main and on this branch. It finds the
 // button by role only, so it runs unchanged against either label.

@@ -1,6 +1,6 @@
 /**
  * Outline inclusion parity: canvas TOC, nav, print TOC, and print body share one rule.
- * VERT: every section heading shows in the body — an empty fixed section still emits
+ * Every section heading shows in the body — an empty fixed section still emits
  * its heading (normal style/spacing). TOC/nav list the same numbers.
  * Also pins: nav never shows the same section number twice (pre-#150 dup 1.7 regression).
  *

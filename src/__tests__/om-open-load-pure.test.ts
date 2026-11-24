@@ -3,7 +3,7 @@
  * (AutoSave would otherwise POST the densified map). Prod-audit fixtures:
  * - MCI-TRT-0000486 partial map (63 keys; densify touches s2_1_8 / s3_6_1 / s5_11..13)
  * - TRT/WET MNT book with numbers:{} (densify would fill majors 1,2,4,6,8)
- * Synthetic text only; map + section-structure shapes from /workspace/lev2-open-renumber-audit/.
+ * Synthetic text only; map + section-structure shapes from a local audit.
  *
  * Also: mid-L1 body≡TOC; insert-after-open persists numbers; {} open across builders.
  *

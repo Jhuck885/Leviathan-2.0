@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Save overlay (Designer spec rev1, save-overlay/spec-rev1.md): only a save the user asked for
+// Save overlay: only a save the user asked for
 // (Save Draft, Ctrl/Cmd+S, Retry) opens it; AutoSave and the other saves never do. Nothing shows
 // for 300 ms; once shown "Saving…" stays at least 600 ms; after 10 s a subline asks to keep the page
 // open; Saved holds 800 ms then fades 150 ms (none with reduced motion) and focus goes back;

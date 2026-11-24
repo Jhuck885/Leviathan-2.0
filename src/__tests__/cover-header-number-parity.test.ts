@@ -4,7 +4,7 @@ import { pageHeaderHtml, renderCoverPageHtml, emptyCover } from '@/lib/om-front-
 import { coverJobTitle } from '@/lib/om-cover-title';
 import { defaultCoverJobTitleFor, SHARED_DEFAULT_COVER_JOB_TITLE } from '@/domain/config/project-types';
 
-/** Builders / doc shapes VERT listed for parity. */
+/** Builders / doc shapes listed for parity. */
 const CASES: { name: string; projectType: string; documentNumber: string; docType?: string }[] = [
   { name: 'PS OMM', projectType: 'PS', documentNumber: 'MCI-PS-9999997-OMM-REV0' },
   { name: 'PS WSP', projectType: 'PS', documentNumber: 'MCI-PS-9999997-WSP-REV0', docType: 'WSP' },

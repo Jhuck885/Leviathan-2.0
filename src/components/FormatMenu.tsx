@@ -622,7 +622,7 @@ export function FormatMenu({
         ? BULLET_OPTIONS.map((opt) => ({
             key: opt.mark,
             label: opt.label,
-            // Designer: Bullet glyph is • (U+2022).
+            // Bullet glyph is • (U+2022).
             glyph: (opt.label === 'Bullet' ? '\u2022' : opt.mark) as ReactNode,
             checked: frozenActive.current.listMark === opt.mark,
             onSelect: () => run({ bullet: opt.mark }),

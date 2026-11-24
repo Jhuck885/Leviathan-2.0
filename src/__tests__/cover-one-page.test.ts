@@ -44,7 +44,7 @@ describe('cover always fits on one page', () => {
     const html = longCoverHtml();
     expect(html).toContain('om-cover');
     expect(html).toMatch(/MCI–TRT-9999997/);
-    // VERT: numberLineAbove/Below fields set in JSON must not appear on the printed cover.
+    // numberLineAbove/Below fields set in JSON must not appear on the printed cover.
     expect(html).not.toContain('SHOULD-NOT-PRINT-ABOVE');
     expect(html).not.toContain('SHOULD-NOT-PRINT-BELOW');
     const bytes = await writeOmPdfBytes(html, 'CoverOnePage', {

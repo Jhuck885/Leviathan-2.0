@@ -1,6 +1,6 @@
 // Restore removed: the custom sections a removed section owned (sectionOverrides.removedUnder) come
-// back with it, in their own places, with whatever was nested under them meanwhile (SuperGrok r2
-// M1-M3). Each case runs with the record and without it (old drafts). These run the builder's own
+// back with it, in their own places, with whatever was nested under them meanwhile.
+// Each case runs with the record and without it (old drafts). These run the builder's own
 // calls: reflow + record + zip for a remove, restore + zip for a restore.
 import { describe, it, expect } from 'vitest';
 import type { CustomSection } from '@/components/OmSectionInsert';
@@ -108,7 +108,7 @@ const shuffle = <T,>(a: T[], rnd: () => number) => {
   return out;
 };
 
-describe('Restore removed: own customs come back with what is nested under them (SuperGrok r2 M1)', () => {
+describe('Restore removed: own customs come back with what is nested under them', () => {
   const tpl = tplOf(PS);
   /** PS: custom 5.2 with child 5.2.1, Remove Section 5, add a level-3 under the old 5.2 (now 4.8, so 4.8.1). */
   const setup = () => {
@@ -136,7 +136,7 @@ describe('Restore removed: own customs come back with what is nested under them 
   });
 });
 
-describe('Restore removed: a re-levelled own custom stays where the user put it (SuperGrok r2 M2)', () => {
+describe('Restore removed: a re-levelled own custom stays where the user put it', () => {
   const tpl = tplOf(PS);
   const setup = () => {
     const st = add(tpl, empty(), '5.1', 2, 'U52');
@@ -156,7 +156,7 @@ describe('Restore removed: a re-levelled own custom stays where the user put it 
   }
 });
 
-describe('Restore removed: a level change or move while removed drops the record (SuperGrok r2 M2, S2)', () => {
+describe('Restore removed: a level change or move while removed drops the record', () => {
   const tpl = tplOf(PS);
   it('builder level change: the custom and its subsection leave the record; Restore 5 leaves them at 4.7.1 / 4.7.1.1', () => {
     let st = add(tpl, empty(), '5.1', 2, 'U52');
@@ -196,7 +196,7 @@ describe('Restore removed: a level change or move while removed drops the record
   });
 });
 
-describe('Restore removed: one-by-one restores after nested removals give the start book back (SuperGrok r2 M3)', () => {
+describe('Restore removed: one-by-one restores after nested removals give the start book back', () => {
   const tpl = tplOf(PS);
   /** PS: custom 4.3.1 under 4.3 and a custom after 4.7 (4.8); delete 4.3, then Remove Section 4. */
   const setup = () => {
@@ -278,7 +278,7 @@ describe('Restore removed: property, random books and removals restored one by o
   }
 });
 
-describe('Restore removed: a custom owned by another removed section does not strand the customs after it (SuperGrok r4 M5)', () => {
+describe('Restore removed: a custom owned by another removed section does not strand the customs after it', () => {
   for (const c of [PS, TRT] as const) {
     const tpl = tplOf(c);
     const lastOf = (st: State, maj: number, depth = 2) =>
@@ -308,7 +308,7 @@ describe('Restore removed: a custom owned by another removed section does not st
       const { d } = setup();
       wellFormed(tpl, restore(tpl, d, d.overrides.hidden.slice(), false));
     });
-    it(`${c.projectType}: D (level 4) added under B while B rides under A: Restore all takes D with B and C stays right under A (SuperGrok r5 S2)`, () => {
+    it(`${c.projectType}: D (level 4) added under B while B rides under A: Restore all takes D with B and C stays right under A`, () => {
       const { st, d } = setup();
       const dd = add(tpl, d, custom(d, 'B').sectionNum, 4, 'D');
       expect(view(tpl, dd, /=[ABCD]$/)).toEqual(['1.1=A', '1.1.1=B', '1.1.1.1=D', '1.1.2=C']);
@@ -322,7 +322,8 @@ describe('Restore removed: a custom owned by another removed section does not st
       expect(all.overrides.removedAfter).toBeUndefined();
       expect(all.overrides.removedUnder).toBeUndefined();
     });
-    it(`${c.projectType}: one-by-one in template, reverse and 60 random orders is well-formed every step`, { timeout: 30_000 }, () => {
+    // About 14 s for TRT on one free core and over 40 s on a shared CI runner: a long sweep, not a hang.
+    it(`${c.projectType}: one-by-one in template, reverse and 60 random orders is well-formed every step`, { timeout: 120_000 }, () => {
       const { d } = setup();
       const ids = d.overrides.hidden.slice();
       const rnd = seeded(c === PS ? 11 : 13);

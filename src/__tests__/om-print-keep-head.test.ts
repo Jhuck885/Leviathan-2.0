@@ -30,7 +30,7 @@ describe('glueHeadingToFollowingContent', () => {
     ]);
   });
 
-  it('glues a heading to the table that follows it (Designer 5.13 case)', () => {
+  it('glues a heading to the table that follows it', () => {
     const h = el('h3', { class: 'om-sub-heading', 'data-sec': '5.13' }, 'Section 5.13 Log');
     const table = el('div', { class: 'om-table-block' });
     table.appendChild(el('table', { class: 'om-grid' }));

@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The save overlay (Designer spec rev1): a scrim and a centred card while a manual save runs.
+ * The save overlay: a scrim and a centred card while a manual save runs.
  * Timing lives in om-save-overlay; this draws the view it is given and handles focus and keys.
  * Editor only: print and PDF output never include it.
  */

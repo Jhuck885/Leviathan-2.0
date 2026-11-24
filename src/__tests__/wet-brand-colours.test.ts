@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// VERT 2026-11-12: "ship has the standard color for wet wrong." The WET master (saved PS) printed the
+// 2026-11-12: the WET standard colour printed wrong. The WET master (saved PS) printed the
 // WET logo (#116) but Flowtronex navy table headers, headings and links. Brand (logo, colours, rules,
 // WET print CSS) now follows brandProjectType everywhere; the outline stays on the saved division.
 import { readFileSync, readdirSync, statSync } from 'node:fs';

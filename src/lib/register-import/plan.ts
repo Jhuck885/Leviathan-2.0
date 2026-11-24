@@ -1,6 +1,6 @@
 /**
  * Lev1 -> Lev2 register import planner. Pure: takes Lev1 rows, Lev2 rows, Lev2 book numbers and
- * VERT's rulings, returns one disposition per Lev1 row. The plan is serialized canonically so the
+ * the reviewer's rulings, returns one disposition per Lev1 row. The plan is serialized canonically so the
  * apply step can demand a byte-equal re-plan of live data (scope NOTES §3).
  */
 import { createHash } from 'node:crypto';
@@ -20,7 +20,7 @@ export type Ruling = 'skip' | 'insert';
 export type Rulings = Record<string, Ruling>;
 
 /**
- * Blocking reasons VERT may rule in with 'insert'. Clashes, twins and a second Current never: they
+ * Blocking reasons a reviewer may rule in with 'insert'. Clashes, twins and a second Current never: they
  * break @unique or make revise ambiguous, so those rows can only be skipped.
  */
 export const RULABLE_REASONS: readonly string[] = [

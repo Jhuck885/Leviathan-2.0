@@ -41,7 +41,7 @@ describe('cell serialize/parse keeps consecutive empty lines', () => {
   });
 });
 
-describe('formatRichText blank runs (SG CLEAR)', () => {
+describe('formatRichText blank runs', () => {
   const PARA =
     '<div class="om-blank" style="height:4px;margin:0;padding:0;line-height:0;"></div>';
   const LINE =
@@ -83,7 +83,7 @@ describe('formatRichText blank runs (SG CLEAR)', () => {
     expect(three).toBe(one);
   });
 
-  it('cell with 2 empty lines: one 4px spacer + one 1.2em line (Designer)', () => {
+  it('cell with 2 empty lines: one 4px spacer + one 1.2em line', () => {
     // 3 Enters between text → 2 empty lines. keepBlankRuns from cell render path.
     const html = formatRichText('Line one\n\n\nLine two', { keepBlankRuns: true });
     expect(html).toContain(PARA);
@@ -92,7 +92,7 @@ describe('formatRichText blank runs (SG CLEAR)', () => {
     expect(html.indexOf(PARA)).toBeLessThan(html.indexOf(LINE));
   });
 
-  it('cell with 3 empty lines: one 4px spacer + two 1.2em lines (Designer)', () => {
+  it('cell with 3 empty lines: one 4px spacer + two 1.2em lines', () => {
     const html = formatRichText('A\n\n\n\nB', { keepBlankRuns: true });
     expect(html.split(PARA).length - 1).toBe(1);
     expect((html.match(/om-blank-line/g) || []).length).toBe(2);

@@ -1,5 +1,5 @@
 // @vitest-environment node
-// PR #84 round 3 (SuperGrok r2 M1-M3):
+// PR #84 round 3:
 //  M1 a page at a custom section stores the custom's id once the custom's number changes, so a
 //     custom major renumbered onto a template major's number (delete Section 1: CMAJ 13 -> 12)
 //     keeps its pages; print puts them at CMAJ, not at template major 12 (shown 11.0).
