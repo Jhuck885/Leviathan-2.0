@@ -78,7 +78,8 @@ afterEach(() => {
 });
 
 const MAJOR = 1;
-const KEEP9 = '\n\nYour 9 added sections stay in the book. They print under a heading named "Section 1", which the Table of Contents does not list.';
+// No chapter before them: they move into the next chapter, which becomes 1.0 (System Description in this preset).
+const KEEP9 = '\n\nYour 9 added sections stay in the book and move into Section 1.0 "System Description", starting at 1.1.';
 const majorIds = idsForMajor(tpl.fixed, MAJOR);
 const bar = () => host.querySelector<HTMLElement>(`[data-om-major-bar][data-om-bar-for="${majorIds[0]}"]`) || host.querySelector<HTMLElement>('[data-om-major-bar]')!;
 const shown = () => majorIds.filter((id) => host.querySelector(`[data-om-section="${id}"]`));
@@ -102,7 +103,7 @@ describe("a template major's \u22ef Delete", () => {
     expect(subs).toBe(tplSubs);
     expect(subs).toBeGreaterThan(0);
     expect(confirm.mock.calls[0][0]).toMatch(new RegExp(`^Delete Section 1\\.0 and its ${subs} subsections\\?\n\nIt will drop from the body`));
-    // Its 9 added sections stay: print heads them with the "Section 1" placeholder, which the TOC does not list.
+    // Its 9 added sections stay: they move into the next chapter, named with the numbers print gives them.
     expect(String(confirm.mock.calls[0][0]).endsWith(KEEP9)).toBe(true);
     expect(shown()).toEqual(before);
     expect(bar()).not.toBeNull();
@@ -151,14 +152,14 @@ describe("a search hit on a template major's title", () => {
     expect(String(confirm.mock.calls[0][0]).endsWith(KEEP9)).toBe(true);
   });
 
-  it('real canvas: with a late added level-1, the confirm says 9 of the 10 print under the "Section 1" stand-in', async () => {
+  it('real canvas: with a late added level-1, the 9 before it move into it (it is the next chapter)', async () => {
     const list = draft.customSections[MAJOR];
     customs = { ...draft.customSections, [MAJOR]: [...list, { ...list.find((c) => !c.box)!, id: 'late-l1', title: 'Late L1', level: 1, sectionNum: '1.6' } as CustomSection] };
     await renderCanvas();
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     await deleteFromBar();
     expect(confirm).toHaveBeenCalledOnce();
-    expect(String(confirm.mock.calls[0][0]).endsWith('\n\nYour 10 added sections stay in the book. 9 of them print under a heading named "Section 1", which the Table of Contents does not list.')).toBe(true);
+    expect(String(confirm.mock.calls[0][0]).endsWith('\n\nYour 9 added sections stay in the book and move into Section 1.0 "Late L1", starting at 1.1.')).toBe(true);
   });
 
   it('the moves-into sentence (a deleted major with no added level-1 prints its sections in the major before it): N=1 with its new number, N>1, and K of N', () => {

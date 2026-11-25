@@ -45,6 +45,8 @@ export type RemovedItem = {
   depth: number;
   /** A parent heading with no body ('parent:1.3'), off the page because all its subsections are removed. Its Restore brings them all back. */
   heading?: boolean;
+  /** The row's full text when it says more than number and title (a major whose Delete promoted an added section). */
+  label?: string;
 };
 
 /** The template number of a template section or of a reserved parent heading ('parent:5.12'). */
@@ -186,7 +188,9 @@ export function restoreRemoved(
   hiddenIds: string[],
   ids: string[],
   removedAfter?: RemovedAfter,
-  removedUnder?: RemovedUnder
+  removedUnder?: RemovedUnder,
+  /** Removed ids that stay removed even inside a restored section (removed before the Delete being undone). */
+  stayRemoved: string[] = []
 ): {
   customs: CustomSection[];
   numberOverrides: NumberOverrides;
@@ -196,7 +200,8 @@ export function restoreRemoved(
   restored: string[];
 } {
   const { fixed, customs, numberOverrides, parentTitles } = layout;
-  const restored = restoreClosure(ids, hiddenIds, fixed);
+  const stay = new Set(stayRemoved);
+  const restored = restoreClosure(ids, hiddenIds, fixed).filter((id) => !stay.has(id));
   const restoredSet = new Set(restored);
   const hidden = hiddenIds.filter((id) => !restoredSet.has(id));
   const current = sectionRowsInOrder(fixed, customs, numberOverrides, hiddenIds, parentTitles);

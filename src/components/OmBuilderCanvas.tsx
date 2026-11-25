@@ -52,6 +52,7 @@ import { WET_DEEP_BLUE } from '@/lib/brand-logos';
 import { brandProjectType } from '@/lib/om-brand-resolve';
 import { displaySectionNum } from '@/lib/om-section-numbering';
 import { displayDensifiedFromState, canvasStepsFromState, majorDeleteKeeps } from '@/lib/om-major-headings';
+import { majorDeleteJoin } from '@/lib/om-delete-keeps';
 import { absorbOutlineGapMedia } from '@/lib/om-outline-gap-media';
 import {
   type SectionOverrides,
@@ -317,7 +318,7 @@ export function OmBuilderCanvas(props: {
   setOpenSubs: Dispatch<SetStateAction<Record<string, boolean>>>;
   toggleMajor: (n: number) => void;
   toggleSub: (key: string) => void;
-  hideIds: (ids: string[]) => void;
+  hideIds: (ids: string[], opts?: { joinNext?: boolean }) => void;
   renameSection: (id: string, title: string) => void;
   deleteSection: (id: string) => void;
   removedItems?: RemovedItem[];
@@ -1020,8 +1021,10 @@ export function OmBuilderCanvas(props: {
                     const ids = idsForMajor(tpl.fixed, major);
                     const subs = majorSubsectionCount(tpl.fixed, major, sectionOverrides);
                     // Its added sections stay (Delete hides template sections only): the confirm says so.
-                    const kept = majorDeleteKeeps({ tpl, customSections, sectionOverrides }, major, ids);
-                    if (confirmRemoveTemplateSection(displaySectionNum((displayNumbers[majorId] || '').trim() || String(major)), majorTitle, subs, kept)) hideIds(ids);
+                    const book = { tpl, customSections, sectionOverrides };
+                    // With no chapter before them they join the next one: the confirm names print's numbers.
+                    const kept = { ...majorDeleteKeeps(book, major, ids), join: majorDeleteJoin(book, ids) };
+                    if (confirmRemoveTemplateSection(displaySectionNum((displayNumbers[majorId] || '').trim() || String(major)), majorTitle, subs, kept)) hideIds(ids, { joinNext: true });
                   }}
                   trailing={<span aria-hidden className={`text-sm opacity-70 ${openMajors[major] ? 'rotate-180' : ''}`}>▾</span>}
                 />

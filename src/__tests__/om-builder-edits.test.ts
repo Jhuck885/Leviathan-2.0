@@ -104,7 +104,6 @@ describe('OmBuilder wiring', () => {
   };
   it.each([
     ['deleteSection', 'hideSectionsEdit'],
-    ['hideIds', 'hideSectionsEdit'],
     ['handleAddSection', 'addCustomShownEdit'],
     ['handleChangeLevel', 'changeLevelEdit'],
     ['handleDeleteCustom', 'deleteCustomEdit'],
@@ -113,6 +112,14 @@ describe('OmBuilder wiring', () => {
     const b = body(name);
     expect(b).toContain(`${edit}(`);
     expect(b).toContain('zipBuilderEdit(');
+  });
+  it('hideIds runs the shared hideSectionsBookEdit, which runs hideSectionsEdit and zipBuilderEdit', () => {
+    expect(body('hideIds')).toContain('hideSectionsBookEdit(');
+    const lib = readFileSync(join(__dirname, '..', 'lib', 'om-delete-keeps.ts'), 'utf8');
+    const i = lib.indexOf('export function hideSectionsBookEdit(');
+    const fn = lib.slice(i, lib.indexOf('\n}\n', i));
+    expect(fn).toContain('hideSectionsEdit(');
+    expect(fn).toContain('zipBuilderEdit(');
   });
   it('no handler zips custom sections without the state before the edit', () => {
     expect(src).not.toMatch(/zipCustomSections\(/);
