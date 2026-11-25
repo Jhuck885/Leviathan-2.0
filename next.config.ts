@@ -27,6 +27,11 @@ const SECURITY_HEADERS = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // The GitHub check runs `eslint .` (the same eslint.config.mjs, over every file, src included) in
+  // its Lint step before Build, so next build's own lint pass there is the same check a second time.
+  // Skipped only on GitHub Actions; Vercel and local builds still lint. Type checking is kept: next
+  // build also checks the route types it generates (.next/types), which the earlier tsc step cannot see.
+  eslint: { ignoreDuringBuilds: process.env.GITHUB_ACTIONS === 'true' },
   serverExternalPackages: ['@sparticuz/chromium', 'puppeteer-core'],
   outputFileTracingIncludes: {
     '/api/om/publish-attach': [
