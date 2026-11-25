@@ -13,9 +13,10 @@ export type SafetyLegendText = { label?: string; definition?: string };
 
 /**
  * Per-manual changes to the safety legend. Only values that differ from the
- * current defaults (and are not a frozen legacy default) are kept, so a manual
- * with no custom edits stores nothing and renders the current defaults.
- * A stored `order` is kept in the data but is not used for rendering (order is locked).
+ * current defaults are kept, so a manual with no custom edits stores nothing
+ * and renders the current defaults. A typed-back legacy default is a custom
+ * edit and is kept. A stored `order` is kept in the data but is not used for
+ * rendering (order is locked).
  */
 export type SafetyLegendOverrides = {
   items?: Partial<Record<SafetyLegendType, SafetyLegendText>>;
@@ -77,8 +78,8 @@ export function normalizeSafetyLegend(raw: unknown): SafetyLegendOverrides | und
 }
 
 /**
- * Legend rows as printed: overrides applied, blank or legacy-stock text falls back
- * to the current default. Stored order is ignored; print order is locked.
+ * Legend rows as printed: overrides applied, blank text falls back to the
+ * current default. Stored order is ignored; print order is locked.
  */
 export function resolveSafetyLegend(raw?: unknown): SafetyLegendRow[] {
   const o = normalizeSafetyLegend(raw);
@@ -139,9 +140,15 @@ export function resetLegendItem(raw: unknown, type: SafetyLegendType): SafetyLeg
   return normalizeSafetyLegend({ ...o, items });
 }
 
+/** Reset every label and definition to the defaults. A stored custom order is kept. */
+export function resetLegendAll(raw: unknown): SafetyLegendOverrides | undefined {
+  const o = normalizeSafetyLegend(raw) || {};
+  return normalizeSafetyLegend({ order: o.order });
+}
+
 /**
  * What an inline alert of `type` should print instead of the stock text, or null when the
- * manual's legend leaves that alert as stock (blank values and legacy stock count as stock).
+ * manual's legend leaves that alert as stock (blank values and current defaults count as stock).
  */
 export function legendOverrideFor(
   raw: unknown,

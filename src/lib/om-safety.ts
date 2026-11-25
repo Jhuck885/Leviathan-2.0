@@ -11,7 +11,7 @@ import { bodyFontSizeCss } from './om-body-typo';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from './om-safety-icons';
 import { escHtml, formatInlineMarks, formatRichText } from './om-rich-text';
 import { legendOverrideFor, resolveSafetyLegend } from './om-safety-legend';
-import { isSafetyLegendType, isStockLegendDefinition } from './om-safety-legend-defaults';
+import { isSafetyLegendType, isStockLegendDefinition, LEGACY_STOCK_DEFINITIONS } from './om-safety-legend-defaults';
 import {
   SAFETY_ALERT_SYMBOL_PX,
   isZ535Level,
@@ -254,17 +254,21 @@ export type EffectiveAlertText = {
   definitionFromLegend: boolean;
 };
 
-function isStockAlertMessage(type: SafetyAlertType, stored: string): boolean {
+export function isStockAlertMessage(type: SafetyAlertType, stored: string): boolean {
+  // Only the four Z535 legend types follow the legend. An empty message is not stock.
+  if (!isSafetyLegendType(type)) return false;
   const n = normalizeSafetyAlertMessage(stored || '');
-  if (!n) return true;
+  if (!n) return false;
   if (n === normalizeSafetyAlertMessage(SAFETY_ALERT_DEFS[type].definition)) return true;
-  return isSafetyLegendType(type) && isStockLegendDefinition(type, n);
+  if (isStockLegendDefinition(type, n)) return true;
+  return n === normalizeSafetyAlertMessage(LEGACY_STOCK_DEFINITIONS[type]);
 }
 
 /**
  * What an alert box shows for the manual's legend. The label follows the legend for its type; a stored
- * message that is still the stock definition (current or a frozen legacy default) follows the legend's
- * definition. A typed message is kept. Nothing stored is changed.
+ * message on a Z535 type that is still the stock definition (current or a frozen legacy default) follows
+ * the legend's definition. An empty message stays blank (prints "—"). CHECK, DONT and ATTENTION never
+ * follow the legend. A typed message is kept. Nothing stored is changed.
  */
 export function effectiveAlertText(
   alert: Pick<SectionSafetyAlert, 'type' | 'message'>,

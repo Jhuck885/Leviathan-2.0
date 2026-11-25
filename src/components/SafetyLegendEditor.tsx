@@ -5,6 +5,7 @@ import {
   defaultLegendText,
   legendEditText,
   normalizeSafetyLegend,
+  resetLegendAll,
   resetLegendItem,
   resolveSafetyLegend,
   setLegendText,
@@ -44,7 +45,7 @@ export function SafetyLegendEditor({
           {changed && <span className="ml-1 text-[10px] font-normal text-gray-500">(edited)</span>}
         </button>
         {open && changed && (
-          <button type="button" className={btn} onClick={() => onChange(undefined)}>
+          <button type="button" className={btn} onClick={() => onChange(resetLegendAll(value))}>
             Reset all to default
           </button>
         )}

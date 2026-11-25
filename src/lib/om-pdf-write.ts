@@ -1013,7 +1013,7 @@ async function renderPdf(
       if (side.beside && y < MARGIN + Math.max(side.beside.h, FONT_SIZE)) newPage();
       const fill = inkOf(b.panel);
       if (fill) {
-        const textW = lines[0] ? lineWidth(lines[0], used, FONT_SIZE) : 0;
+        const textW = lines.reduce((w, ln) => Math.max(w, lineWidth(ln, used, FONT_SIZE)), 0);
         const iconW = side.beside ? side.beside.w + LINE_ICON_GAP : 0;
         const boxH = Math.max(side.beside?.h ?? 0, Math.max(1, lines.length) * LINE) + 3;
         if (y - boxH < MARGIN) newPage();

@@ -43,9 +43,11 @@ export const SAFETY_LEGEND_DEFAULTS: readonly SafetyLegendDefault[] = [
 
 /**
  * Stock definitions from main 08de0f1 (om-media.ts SAFETY_ALERT_DEFS).
- * A stored message or legend definition equal to one of these is treated as
- * stock, the same as the current default, so the new wording prints and the
- * value is not kept as a custom edit. Nothing stored is rewritten on open.
+ * Used only when matching stored *alert messages* (isStockAlertMessage).
+ * A message equal to one of these is treated as stock, so the new wording
+ * prints. Legend label and definition overrides are never matched against
+ * these; a writer can type them back and they persist. Nothing stored is
+ * rewritten on open.
  */
 export const LEGACY_STOCK_DEFINITIONS: Record<SafetyLegendType, string> = {
   WARNING:
@@ -55,12 +57,6 @@ export const LEGACY_STOCK_DEFINITIONS: Record<SafetyLegendType, string> = {
   NOTE: 'An operation, procedure or condition which is essential to observe for proper operation of equipment.',
   DANGER: 'Dangerous or energized machine or equipment.',
 };
-
-/** Pre-rename default label for type NOTE. Treated as stock, same as NOTICE. */
-export const LEGACY_STOCK_LABELS: Partial<Record<SafetyLegendType, string>> = {
-  NOTE: 'NOTE',
-};
-
 const BY_TYPE: Record<SafetyLegendType, SafetyLegendDefault> = Object.fromEntries(
   SAFETY_LEGEND_DEFAULTS.map((d) => [d.type, d])
 ) as Record<SafetyLegendType, SafetyLegendDefault>;
@@ -81,18 +77,16 @@ function norm(s: string): string {
   return String(s || '').replace(/\r\n|\r/g, '\n').trim();
 }
 
-/** True when `value` is the current default or a frozen legacy default for that field. */
+/** True when `value` is the current default definition (legacy text is not stock here). */
 export function isStockLegendDefinition(type: SafetyLegendType, value: string): boolean {
   const n = norm(value);
   if (!n) return false;
-  if (n === norm(BY_TYPE[type].definition)) return true;
-  return n === norm(LEGACY_STOCK_DEFINITIONS[type]);
+  return n === norm(BY_TYPE[type].definition);
 }
 
+/** True when `value` is the current default label (legacy 'NOTE' is not stock here). */
 export function isStockLegendLabel(type: SafetyLegendType, value: string): boolean {
   const n = norm(value);
   if (!n) return false;
-  if (n === norm(BY_TYPE[type].label)) return true;
-  const legacy = LEGACY_STOCK_LABELS[type];
-  return legacy !== undefined && n === norm(legacy);
+  return n === norm(BY_TYPE[type].label);
 }
