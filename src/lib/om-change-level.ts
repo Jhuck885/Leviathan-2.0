@@ -40,8 +40,8 @@ export function customSubsections(target: CustomSection, customs: CustomSection[
  * Confirm copy for a planned level change. Both the builder and the section-row
  * handler use this, and both pass `placed` from the edit already planned
  * (`changeCustomLevel` / `changeLevelEdit`), so the question names the level
- * that will actually be applied. A cap (requested L3, placed L2) says so and
- * names the resulting number. The heading drops the section number (the card
+ * that will actually be applied. A cap (requested L3, placed L2) says so.
+ * Every level-1 demote names the resulting number ('It becomes 1.1.'). The heading drops the section number (the card
  * already shows the number) so a stored "2" is not quoted when the card says 2.0.
  */
 export function levelChangeConfirmText(
@@ -51,12 +51,13 @@ export function levelChangeConfirmText(
   placed: LevelPlacement
 ): string {
   const head = `Change "${target.title}" to Level ${placed.level}?`;
+  const becomes = target.level === 1 ? ` It becomes ${placed.num}.` : '';
   if (placed.level !== requestedLevel) {
     return `${head} It can't go to Level ${requestedLevel} here: there's no Level ${requestedLevel - 1} section above it in this chapter. It becomes ${placed.num}. TOC and numbering will update.`;
   }
-  if (!subsectionCount) return `${head} TOC and numbering will update.`;
+  if (!subsectionCount) return `${head}${becomes} TOC and numbering will update.`;
   const dir = placed.level < target.level ? 'up' : 'down';
-  return `${head} Its ${subsectionCount} subsection(s) move with it, one level ${dir} each, and keep their text. TOC and numbering will update.`;
+  return `${head} Its ${subsectionCount} subsection(s) move with it, one level ${dir} each, and keep their text.${becomes} TOC and numbering will update.`;
 }
 
 /** The section printed just before `num` (fixed, template parent or custom), skipping `skip`. */
@@ -164,23 +165,11 @@ export function changeCustomLevel(opts: {
       }
       contextNum = prev;
     } else {
-      if (!prev) {
-        const maj = parseInt(String(oldNum).replace(/\.0$/, '').split('.')[0], 10) || 0;
-        if (maj > 1) prev = String(maj - 1);
-      }
-      if (!prev) {
-        return unchanged(
-          `Can't change ${label} to Level ${nextLevel}: there is no section above it to put it under.`
-        );
-      }
-      // An L3 can only sit under an L2 in the same chapter; cap at L2 when none exists.
-      while (placeLevel > 1 && depthOf(prev) < placeLevel - 1) placeLevel -= 1;
-      if (placeLevel <= curDepth) {
-        return unchanged(
-          `Can't change ${label} to Level ${nextLevel}: there is no section above it to put it under.`
-        );
-      }
-      contextNum = prev;
+      // Stay in the chapter that prints before this L1. If nothing does, keep the
+      // prior placement after its own number and cap at L2 (so "1" becomes 1.1).
+      // Never refuse a level-1 demote for want of a section above it.
+      contextNum = prev || oldNum;
+      while (placeLevel > 2 && depthOf(contextNum) < placeLevel - 1) placeLevel -= 1;
     }
   }
 
