@@ -4,9 +4,8 @@
 // re-files a moved section (it joins the chapter shown before it) keeps that section's record, so the next Restore
 // still takes it home with its own anchor.
 import { describe, expect, it } from 'vitest';
-import { printBook, PRINT_CASES } from './fixtures/builder-print-cases';
 import { DROP_BUILDER_CASES } from './fixtures/print-drop-cases';
-import { bookWith, del, html, orders, reopen, restore, storedDiff, tplOf, withState, type Add } from './fixtures/keeps-book';
+import { baseBook, bookWith, del, html, orders, reopen, restore, storedDiff, tplOf, withState, type Add } from './fixtures/keeps-book';
 
 const VARIANTS: [string, Add[]][] = [
   ['a section with a subsection under the first chapter', [{ major: 1, title: 'K0' }, { major: 1, title: 'K0s', level: 3, after: 'K0' }]],
@@ -17,7 +16,7 @@ describe('Three Deletes: every Delete order and every Restore order is exact, st
   for (const key of DROP_BUILDER_CASES) {
     for (const [name, adds0] of VARIANTS) {
       it(`${key}: ${name}`, async () => {
-        const probe = await printBook(PRINT_CASES[key]);
+        const probe = await baseBook(key);
         const tpl = tplOf(probe);
         const hidden0 = (probe.sectionOverrides?.hidden || []) as string[];
         const three = tpl.sectionGroups.map((g) => g.major).filter((m) => !hidden0.includes(`s${m}`)).slice(0, 3);

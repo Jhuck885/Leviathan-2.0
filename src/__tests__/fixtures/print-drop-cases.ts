@@ -78,18 +78,25 @@ export const DROP_BUILDER_CASES = [
   'unnumbered-wet-outline',
 ] as const;
 
+const baseBooks = new Map<string, Promise<PrintBook>>();
+/** The fixture book for `caseKey`, built once per test file (callers spread it, never change it). */
+function baseBook(caseKey: string): Promise<PrintBook> {
+  if (!baseBooks.has(caseKey)) baseBooks.set(caseKey, printBook(PRINT_CASES[caseKey]));
+  return baseBooks.get(caseKey)!;
+}
+
 let roList: Promise<CustomSection[]> | null = null;
 /** The RO Template preset's 9 added sections under 1.0 (Purpose, Disclaimer, 7 safety sections). */
 function roBucketOne(): Promise<CustomSection[]> {
   if (!roList) {
-    roList = printBook(PRINT_CASES['trt-ro-preset']).then((b) => ((b.customSections || {})[DROP_MAJOR] || []) as CustomSection[]);
+    roList = baseBook('trt-ro-preset').then((b) => ((b.customSections || {})[DROP_MAJOR] || []) as CustomSection[]);
   }
   return roList;
 }
 
 /** The book for `caseKey` with major 1.0's added sections set by `mut` (the RO list; retitled outside RO books). */
 export async function dropBook(caseKey: string, mut: Mut): Promise<PrintBook> {
-  const book = await printBook(PRINT_CASES[caseKey]);
+  const book = await baseBook(caseKey);
   const own = ((book.customSections || {})[DROP_MAJOR] || []) as CustomSection[];
   const list = own.length ? own : (await roBucketOne()).map((c) => ({ ...c, id: 'x' + c.id, title: 'Added ' + c.title }));
   return { ...book, customSections: { ...(book.customSections || {}), [DROP_MAJOR]: mut(list) } } as PrintBook;
@@ -117,10 +124,28 @@ export function deleteMajor(book: PrintBook, major = DROP_MAJOR): { book: PrintB
 }
 
 /** Printed body and ids for a book. */
+const UNDEFINED = '\u0000undefined';
+const NONE = {};
+const prints = new WeakMap<object, WeakMap<object, Map<string, { html: string; printedIds: string[] }>>>();
 export function printOf(book: PrintBook): { html: string; printedIds: Set<string> } {
-  const printedIds = new Set<string>();
-  const html = buildOmDocumentHtml({ ...book, printedIds } as never);
-  return { html, printedIds };
+  // Print is a pure function of its input: the same input (same fields and media objects, same everything else)
+  // is printed once per test file and reused.
+  const { fields, mediaMap, ...rest } = book as unknown as Record<string, unknown>;
+  const f = (fields as object) || NONE;
+  const m = (mediaMap as object) || NONE;
+  if (!prints.has(f)) prints.set(f, new WeakMap());
+  const byMedia = prints.get(f)!;
+  if (!byMedia.has(m)) byMedia.set(m, new Map());
+  const memo = byMedia.get(m)!;
+  const key = JSON.stringify(rest, (_k, v) => (v === undefined ? UNDEFINED : v));
+  let out = memo.get(key);
+  if (!out) {
+    const printedIds = new Set<string>();
+    const html = buildOmDocumentHtml({ ...book, printedIds } as never);
+    out = { html, printedIds: [...printedIds] };
+    memo.set(key, out);
+  }
+  return { html: out.html, printedIds: new Set(out.printedIds) };
 }
 
 /** Added sections the emit steps give no heading step (the drop predicate, on print's own steps). */
@@ -175,7 +200,7 @@ export async function deletedMajorsBook(
   caseKey: string,
   spec: { majors: readonly number[]; lateL1In?: number; deleted: readonly number[]; raw?: boolean; then?: AfterDelete }
 ): Promise<PrintBook> {
-  const book = await printBook(PRINT_CASES[caseKey]);
+  const book = await baseBook(caseKey);
   const tpl = tplOf(book);
   const so = book.sectionOverrides || ({} as NonNullable<PrintBook['sectionOverrides']>);
   let buckets = { ...((book.customSections || {}) as Record<number, CustomSection[]>) };

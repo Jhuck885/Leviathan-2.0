@@ -15,10 +15,10 @@ import { depthOf } from '@/lib/om-section-numbering';
 import { majorHeadingsFromState } from '@/lib/om-major-headings';
 import { listXrefTargets } from '@/lib/om-xref';
 import { type SectionOverrides } from '@/lib/om-section-overrides';
-import { PRINT_CASES, printBook, type PrintBook } from './fixtures/builder-print-cases';
+import { type PrintBook } from './fixtures/builder-print-cases';
 import { DROP_BUILDER_CASES } from './fixtures/print-drop-cases';
 
-import { bookWith, clean, del, html, orders, reopen, restore, storedDiff, tplOf, withState, type Add } from './fixtures/keeps-book';
+import { baseBook, bookWith, clean, del, html, orders, reopen, restore, storedDiff, tplOf, withState, type Add } from './fixtures/keeps-book';
 
 export type { Add };
 
@@ -69,7 +69,7 @@ describe('Delete keeps added sections in the next chapter when none is before th
   for (const key of DROP_BUILDER_CASES) {
     for (const sc of SCENARIOS) {
       it(`${key}: ${sc.name}`, async () => {
-        const probe = await printBook(PRINT_CASES[key]);
+        const probe = await baseBook(key);
         const groups = tplOf(probe).sectionGroups;
         // Single-chapter books have no 2.0 to add under or delete.
         if (![...sc.del, ...sc.adds.map((a) => a.major)].every((m) => groups.some((g) => g.major === m))) return;
@@ -83,7 +83,7 @@ describe('Delete keeps added sections in the next chapter when none is before th
         const afterHtml = html(withState(book, after.customSections, after.sectionOverrides));
         const o = outline(afterHtml);
         // The same book with none of these added sections, after the same Delete: its chapters are the ones it should have.
-        const bare = await printBook(PRINT_CASES[key]);
+        const bare = await baseBook(key);
         const bareK: KeepsBook = { tpl: keeps.tpl, customSections: (bare.customSections || {}) as Record<number, CustomSection[]>, sectionOverrides: bare.sectionOverrides as SectionOverrides };
         const bareAfter = del(bareK, sc.del);
         const bareMajors = majorsOf(html(withState(bare, bareAfter.customSections, bareAfter.sectionOverrides)));
@@ -151,7 +151,7 @@ const multi = (probe: PrintBook) => tplOf(probe).sectionGroups.some((g) => g.maj
 describe('Delete 1.0: the edge cases', () => {
   for (const key of DROP_BUILDER_CASES) {
     it(`${key}: a level-3 first, with no level 2 before it, joins as 1.1 (no level skipped)`, async () => {
-      const probe = await printBook(PRINT_CASES[key]);
+      const probe = await baseBook(key);
       const tpl = tplOf(probe);
       const hidden = ((probe.sectionOverrides?.hidden || []) as string[]);
       const sub = tpl.fixed.find(([id, , num]) => num === '1.1' && !hidden.includes(id));
@@ -166,7 +166,7 @@ describe('Delete 1.0: the edge cases', () => {
     }, 60000);
 
     it(`${key}: the first kept section is already a level 1: nothing changes`, async () => {
-      const probe = await printBook(PRINT_CASES[key]);
+      const probe = await baseBook(key);
       if (!multi(probe)) return;
       const { book, keeps } = await bookWith(key, [{ major: 1, title: 'KL', level: 1 }]);
       const plain = del(keeps, [1], false);
@@ -177,7 +177,7 @@ describe('Delete 1.0: the edge cases', () => {
     }, 60000);
 
     it(`${key}: the confirm and the Restore row name the numbers print gives`, async () => {
-      const probe = await printBook(PRINT_CASES[key]);
+      const probe = await baseBook(key);
       if (!multi(probe)) return;
       const cases: [Add[], (n: string[], ch: string) => string][] = [
         [[{ major: 1, title: 'KA' }], (n, ch) => `Your added section "KA" stays in the book and moves into Section 1.0 "${ch}" as ${n[0]}.`],
@@ -207,7 +207,7 @@ describe('Delete 1.0 with an added level 1 after 2.0: print, TOC, canvas and the
   for (const key of DROP_BUILDER_CASES) {
     for (const withKa of [false, true]) {
       it(`${key}: ${withKa ? 'an added section under 1.0 and ' : ''}a late level 1 at the end of 2.0, then Delete 1.0`, async () => {
-        const probe = await printBook(PRINT_CASES[key]);
+        const probe = await baseBook(key);
         if (!multi(probe)) return;
         const adds: Add[] = [...(withKa ? [{ major: 1, title: 'KA' }] : []), { major: 2, title: 'KL', level: 1 }];
         const { book, keeps } = await bookWith(key, adds);
@@ -282,7 +282,7 @@ describe('Two Deletes, and Delete all: every Restore order is exact, stored and 
   for (const key of DROP_BUILDER_CASES) {
     for (const c of CASES) {
       it(`${key}: ${c.name}`, async () => {
-        const probe = await printBook(PRINT_CASES[key]);
+        const probe = await baseBook(key);
         if (!multi(probe)) return;
         const tpl = tplOf(probe);
         const hidden0 = (probe.sectionOverrides?.hidden || []) as string[];
@@ -312,7 +312,7 @@ describe('Two Deletes, and Delete all: every Restore order is exact, stored and 
 describe('Delete 1.0 with an older-style text box (anchored by its number only)', () => {
   for (const key of DROP_BUILDER_CASES) {
     it(`${key}: the box on an added section, and one on the major itself, go with them; Restore is exact`, async () => {
-      const probe = await printBook(PRINT_CASES[key]);
+      const probe = await baseBook(key);
       if (!multi(probe)) return;
       const { book: b0, keeps: k0 } = await bookWith(key, [{ major: 1, title: 'KA' }]);
       const ka = Object.values(k0.customSections).flat().find((c) => c.title === 'KA')!;
@@ -365,7 +365,7 @@ describe('Books saved with a stand-in before this change', () => {
 
   for (const key of DROP_BUILDER_CASES) {
     it(`${key}: opening never changes it (no repair on open)`, async () => {
-      const probe = await printBook(PRINT_CASES[key]);
+      const probe = await baseBook(key);
       if (!multi(probe)) return;
       const { book, keeps } = await bookWith(key, [{ major: 1, title: 'KA' }, { major: 1, title: 'KB' }]);
       const old = del(keeps, [1], false); // saved by the old Delete: KA and KB under a "Section 1" stand-in

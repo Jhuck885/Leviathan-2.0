@@ -6,9 +6,9 @@
 import { describe, expect, it } from 'vitest';
 import { getMedia, type MediaMap } from '@/lib/om-media';
 import { blocksFromHtmlForTests } from '@/lib/om-pdf-write';
-import { printBook, PRINT_CASES, type PrintBook } from './fixtures/builder-print-cases';
+import { type PrintBook } from './fixtures/builder-print-cases';
 import { DROP_BUILDER_CASES } from './fixtures/print-drop-cases';
-import { bookWith, del, html, restore, tplOf, withState } from './fixtures/keeps-book';
+import { baseBook, bookWith, del, html, restore, tplOf, withState } from './fixtures/keeps-book';
 import type { KeepsBook } from '@/lib/om-delete-keeps';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -40,7 +40,7 @@ const inOrder = (figs: string[]) => numbersOf(figs).every((n, i) => n === i + 1)
 describe('Figure numbers follow print order after Delete 1.0 and Restore (every builder)', () => {
   for (const key of DROP_BUILDER_CASES) {
     it(`${key}: figures on the moved sections and the chapters around them number 1, 2, 3 … down the page`, async () => {
-      const probe = await printBook(PRINT_CASES[key]);
+      const probe = await baseBook(key);
       const tpl = tplOf(probe);
       const hidden0 = (probe.sectionOverrides?.hidden || []) as string[];
       const shown = tpl.sectionGroups.map((g) => g.major).filter((m) => !hidden0.includes(`s${m}`));

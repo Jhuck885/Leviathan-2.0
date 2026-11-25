@@ -18,9 +18,23 @@ export const tplOf = (b: PrintBook) => {
 };
 export const clean = (e: Element) => (e.textContent || '').replace(/\s+/g, ' ').trim();
 
-/** The fixture book with `adds` made through the builder's own add and level edits. */
-export async function bookWith(caseKey: string, adds: Add[]): Promise<{ book: PrintBook; keeps: KeepsBook }> {
-  const book = await printBook(PRINT_CASES[caseKey]);
+const baseBooks = new Map<string, Promise<PrintBook>>();
+/** The fixture book for `caseKey`, built once per test file (shared: callers never change it, they spread it). */
+export function baseBook(caseKey: string): Promise<PrintBook> {
+  if (!baseBooks.has(caseKey)) baseBooks.set(caseKey, printBook(PRINT_CASES[caseKey]));
+  return baseBooks.get(caseKey)!;
+}
+
+const booksWith = new Map<string, Promise<{ book: PrintBook; keeps: KeepsBook }>>();
+/** The fixture book with `adds` made through the builder's own add and level edits (made once per file and shared). */
+export function bookWith(caseKey: string, adds: Add[]): Promise<{ book: PrintBook; keeps: KeepsBook }> {
+  const key = `${caseKey}\u0000${JSON.stringify(adds)}`;
+  if (!booksWith.has(key)) booksWith.set(key, makeBookWith(caseKey, adds));
+  return booksWith.get(key)!;
+}
+
+async function makeBookWith(caseKey: string, adds: Add[]): Promise<{ book: PrintBook; keeps: KeepsBook }> {
+  const book = await baseBook(caseKey);
   const tpl = tplOf(book);
   const so0 = { ...(book.sectionOverrides as SectionOverrides) };
   let buckets = { ...((book.customSections || {}) as Record<number, CustomSection[]>) };
@@ -41,10 +55,6 @@ export async function bookWith(caseKey: string, adds: Add[]): Promise<{ book: Pr
     return all[all.length - 1] || String(m);
   };
   for (const a of adds) {
-    const t = Date.now();
-    while (Date.now() === t) {
-      /* new ids are 'c' + Date.now(): let the clock tick */
-    }
     const sub = a.level === 3 && !!a.after;
     const ctxNum = a.after ? byTitle(a.after)?.sectionNum ?? a.after : lastOf(a.major);
     apply(addCustomEdit(tpl.fixed, state(), { major: a.major, contextNum: ctxNum, level: sub ? 3 : 2, title: a.title, content: 'Text of ' + a.title }));
@@ -67,21 +77,64 @@ export function withState(book: PrintBook, customSections: Record<number, Custom
   } as PrintBook;
 }
 
-export const html = (b: PrintBook) => buildOmDocumentHtml({ ...b } as never);
+const UNDEFINED = '\u0000undefined';
+const NONE = {};
+const prints = new WeakMap<object, WeakMap<object, Map<string, string>>>();
+/**
+ * Print HTML of a book. Print is a pure function of its input, so the same input (the same fields and media objects,
+ * and the same everything else, undefined values included) is printed once per test file and the result reused.
+ */
+export const html = (b: PrintBook): string => {
+  const { fields, mediaMap, ...rest } = b as unknown as Record<string, unknown>;
+  const f = (fields as object) || NONE;
+  const m = (mediaMap as object) || NONE;
+  if (!prints.has(f)) prints.set(f, new WeakMap());
+  const byMedia = prints.get(f)!;
+  if (!byMedia.has(m)) byMedia.set(m, new Map());
+  const memo = byMedia.get(m)!;
+  const key = JSON.stringify(rest, (_k, v) => (v === undefined ? UNDEFINED : v));
+  let out = memo.get(key);
+  if (out === undefined) {
+    out = buildOmDocumentHtml({ ...b } as never);
+    memo.set(key, out);
+  }
+  return out;
+};
+
+// Delete, Restore and reopen are pure: each step from the same state object is made once per file and reused, so
+// the many orders that share a prefix (delete 1 then 2, delete 1 then 3 …) do not redo it.
+const steps = new WeakMap<KeepsBook, Map<string, KeepsBook>>();
+function step(k: KeepsBook, key: string, make: () => KeepsBook): KeepsBook {
+  if (!steps.has(k)) steps.set(k, new Map());
+  const memo = steps.get(k)!;
+  let out = memo.get(key);
+  if (!out) {
+    out = make();
+    memo.set(key, out);
+  }
+  return out;
+}
 
 /** Delete `majors` as the major bar's Delete does (one shared edit), and the state after it. */
 export function del(k: KeepsBook, majors: number[], joinNext = true): KeepsBook {
   let cur = k;
-  for (const m of majors) cur = { ...cur, ...hideSectionsBookEdit(cur, idsForMajor(cur.tpl.fixed, m), { joinNext }) };
+  for (const m of majors) {
+    const at = cur;
+    cur = step(at, `del ${m} ${joinNext}`, () => ({ ...at, ...hideSectionsBookEdit(at, idsForMajor(at.tpl.fixed, m), { joinNext }) }));
+  }
   return cur;
 }
 export const restore = (k: KeepsBook, majors: number[]): KeepsBook => {
   let cur = k;
-  for (const m of majors) cur = { ...cur, ...restoreSectionsBookEdit(cur, [`s${m}`]) };
+  for (const m of majors) {
+    const at = cur;
+    cur = step(at, `restore ${m}`, () => ({ ...at, ...restoreSectionsBookEdit(at, [`s${m}`]) }));
+  }
   return cur;
 };
 /** Saved and reopened: the overrides go through the same normalize the load uses. */
-export const reopen = (k: KeepsBook): KeepsBook => ({ ...k, sectionOverrides: normalizeSectionOverrides(JSON.parse(JSON.stringify(k.sectionOverrides))) });
+export const reopen = (k: KeepsBook): KeepsBook =>
+  step(k, 'reopen', () => ({ ...k, sectionOverrides: normalizeSectionOverrides(JSON.parse(JSON.stringify(k.sectionOverrides))) }));
 
 /** Every order of `xs`. */
 export function orders<T>(xs: T[]): T[][] {
