@@ -3,9 +3,16 @@
 // Delete 1.0 adds a copy of each kept section in one go; with the clock and Math.random pinned it used to make the
 // same id twice and throw. Now it runs and gives the same book as with a free clock.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { newCustomId } from '@/lib/om-new-id';
+import { bookIds, newCustomId } from '@/lib/om-new-id';
+import { migrateCustoms } from '@/lib/om-builder-model';
 import { addCustomEdit, builderEditState } from '@/lib/om-builder-edits';
-import { bookWith, del, html, restore, storedDiff, withState } from './fixtures/keeps-book';
+import { bookWith, html, restore, storedDiff, withState } from './fixtures/keeps-book';
+import { hideSectionsBookEdit, type KeepsBook } from '@/lib/om-delete-keeps';
+import { idsForMajor } from '@/lib/om-hide-sections';
+
+// The shared fixture's del reuses a step already made; here each Delete must really run (clock pinned or free).
+const del = (k: KeepsBook, majors: number[]): KeepsBook =>
+  majors.reduce((cur, m) => ({ ...cur, ...hideSectionsBookEdit(cur, idsForMajor(cur.tpl.fixed, m), { joinNext: true }) }), k);
 
 afterEach(() => vi.restoreAllMocks());
 const pin = () => {
@@ -49,4 +56,33 @@ describe('new custom ids', () => {
       expect(html(withState(book, back.customSections, back.sectionOverrides))).toBe(html(book));
     }, 120000);
   }
+
+  // With the clock and Math.random pinned there are 10000 possible ids per prefix (the counter); `taken` is honoured.
+  const allPinned = (prefix: string) => Array.from({ length: 10000 }, (_, i) => `${prefix}1795600000000500${String(i).padStart(4, '0')}`);
+
+  it('never returns an id in `taken`: with all but one pinned id taken it returns the free one', () => {
+    pin();
+    const all = allPinned('tb');
+    const free = all[4321];
+    expect(newCustomId('tb', all.filter((id) => id !== free))).toBe(free);
+  });
+
+  it('bookIds lists the added sections, pages and every media item of the book', () => {
+    const ids = bookIds(
+      { 1: [{ id: 'c1' }], 0: [{ id: 'pg1' }] },
+      { s1_1: { textBoxes: [{ id: 'tb1' }], tables: [{ id: 't1' }], images: [{ id: 'i1' }], textBox: { id: 'tb0' }, alerts: [] }, c1: { pdfs: [{ id: 'p1' }] } }
+    );
+    expect(new Set(ids)).toEqual(new Set(['c1', 'pg1', 's1_1', 'tb1', 't1', 'i1', 'tb0', 'p1']));
+    expect(bookIds([{ id: 'c2' }], null)).toEqual(['c2']);
+  });
+
+  it('a stored section with no id loads with an id no other stored section has (pinned clock)', () => {
+    pin();
+    const all = allPinned('c');
+    const stored = all.slice(0, 9998).map((id, i) => ({ id, sectionNum: `1.${i + 1}`, title: 'S', content: '', level: 2 }));
+    const loaded = migrateCustoms({ 1: [...stored, { sectionNum: '1.9999', title: 'A', content: '', level: 2 }, { sectionNum: '1.10000', title: 'B', content: '', level: 2 }] });
+    const ids = loaded[1].map((c) => c.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(new Set(ids.slice(-2))).toEqual(new Set(all.slice(9998)));
+  });
 });

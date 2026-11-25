@@ -33,7 +33,7 @@ import { isFlowtronexFamily } from '@/lib/om-presets/hmi-touchscreen';
 import { isWetBoilerplate } from '@/lib/om-replace-wet-leak';
 import { displaySectionNum } from '@/lib/om-section-numbering';
 import { isPackMajor } from '@/lib/om-template';
-import { newCustomId } from '@/lib/om-new-id';
+import { bookIds, newCustomId } from '@/lib/om-new-id';
 
 interface Props {
   id: string;
@@ -278,7 +278,7 @@ export function OmFieldBlock({
 
   const addTextBox = (border = true) => {
     const box = {
-      id: newCustomId('tb'),
+      id: newCustomId('tb', bookIds(existingCustoms, mediaMap)),
       content: '',
       align: 'left' as const,
       border,
