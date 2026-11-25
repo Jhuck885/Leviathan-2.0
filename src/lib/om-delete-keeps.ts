@@ -330,7 +330,20 @@ export function hideSectionsBookEdit(book: KeepsBook, ids: string[], opts: { joi
     const n = m.slice(1);
     removedWith[m] = took.filter((id) => id === m || templateNumOfId(id, tpl.fixed).startsWith(n + '.'));
   });
-  next = { ...next, removedWith };
+  // The numbering before this Delete (one that moves nothing too: a later one may), so Restore can give back these
+  // exact stored numbers once the outline is the same.
+  const before: NumberedBefore = {
+    numbers: { ...(so.numbers || {}) },
+    nums: Object.fromEntries(Object.values(customSections).flat().map((c) => [c.id, c.sectionNum])),
+    anchors: Object.fromEntries(Object.values(customSections).flat().filter((c) => c.insertAfter !== undefined).map((c) => [c.id, c.insertAfter as string])),
+    lists: Object.keys(customSections).map(Number),
+  };
+  // Oldest first (a major deleted again goes last): Restore tries the oldest, the book as it was before them all.
+  const beforeDelete: Record<string, NumberedBefore> = {
+    ...Object.fromEntries(Object.entries(so.beforeDelete || {}).filter(([m]) => !majors.includes(m))),
+    ...Object.fromEntries(majors.map((m) => [m, before])),
+  };
+  next = { ...next, removedWith, beforeDelete };
   const j = joinNextChapter({ tpl, customSections: buckets, sectionOverrides: next });
   if (!j) return { customSections: buckets, sectionOverrides: next };
   // This Delete's moves stack on the earlier ones (a list moved again keeps both moves, in order).
@@ -342,15 +355,7 @@ export function hideSectionsBookEdit(book: KeepsBook, ids: string[], opts: { joi
   Object.entries(j.moved).forEach(([k, r]) => {
     movedOnDelete[k] = { items: [...(prev[k]?.items || []), ...r.items.map((it) => ({ ...it, seq }))] };
   });
-  // The numbering before this Delete, so Restore can give back these exact stored numbers once the outline is the same.
-  const before: NumberedBefore = {
-    numbers: { ...(so.numbers || {}) },
-    nums: Object.fromEntries(Object.values(customSections).flat().map((c) => [c.id, c.sectionNum])),
-    anchors: Object.fromEntries(Object.values(customSections).flat().filter((c) => c.insertAfter !== undefined).map((c) => [c.id, c.insertAfter as string])),
-    lists: Object.keys(customSections).map(Number),
-  };
-  const beforeDelete = { ...(so.beforeDelete || {}), ...Object.fromEntries(majors.map((m) => [m, before])) };
-  next = { ...next, numbers: j.numbers, movedOnDelete, beforeDelete };
+  next = { ...next, numbers: j.numbers, movedOnDelete };
   return { customSections: buckets, sectionOverrides: next };
 }
 
@@ -436,9 +441,10 @@ export function restoreSectionsBookEdit(book: KeepsBook, ids: string[]): { custo
     );
   }
   let finalNumbers = res.numberOverrides;
-  // Back to the outline of the book before a Delete that moved sections: its exact stored numbering comes back.
+  // Back to the outline of the book before a Delete: its exact stored numbering comes back. The oldest Delete's
+  // first, so a book back to how it was before them all gets that numbering, not an in-between one.
   const snaps = so.beforeDelete || {};
-  for (const k of [...majorsBack.filter((m) => snaps[m]), ...Object.keys(snaps).filter((m) => !majorsBack.includes(m))]) {
+  for (const k of Object.keys(snaps)) {
     const hit = sameOutline(tpl, buckets, finalNumbers, res.hidden, snaps[k]);
     if (!hit) continue;
     buckets = hit;

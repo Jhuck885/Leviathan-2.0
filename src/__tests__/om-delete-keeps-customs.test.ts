@@ -344,6 +344,13 @@ describe('Two Deletes, and Delete all: every Restore order is exact, stored and 
       restores: (d) => orders(d),
     },
     {
+      // Deleting 2.0 first moves nothing (a level 1 is a chapter of its own); its numbering still comes back.
+      name: 'a late level 1 the only one after 2.0; Delete 1.0 and 2.0 in either order',
+      adds: [{ major: 1, title: 'KA' }, { major: 2, title: 'KL', level: 1 }],
+      dels: () => [[1, 2], [2, 1]],
+      restores: (d) => orders(d),
+    },
+    {
       name: 'sections under 2.0 only; Delete 1.0 and 2.0 in either order',
       adds: [{ major: 2, title: 'KA' }, { major: 2, title: 'KB' }],
       dels: () => [[1, 2], [2, 1]],
