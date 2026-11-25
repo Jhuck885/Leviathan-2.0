@@ -270,6 +270,41 @@ describe('Delete 1.0: the edge cases', () => {
     }, 120000);
   }
 });
+describe('Delete 1.0 with an added level 1 after 2.0: print, TOC, canvas and the confirm agree (every builder)', () => {
+  const majorsToc = (h: string) => outline(h).toc.filter((l) => /^\d+\.0 /.test(l));
+  for (const key of DROP_BUILDER_CASES) {
+    for (const withKa of [false, true]) {
+      it(`${key}: ${withKa ? 'an added section under 1.0 and ' : ''}a late level 1 at the end of 2.0, then Delete 1.0`, async () => {
+        const probe = await printBook(PRINT_CASES[key]);
+        if (!multi(probe)) return;
+        const adds: Add[] = [...(withKa ? [{ major: 1, title: 'KA' }] : []), { major: 2, title: 'KL', level: 1 }];
+        const { book, keeps } = await bookWith(key, adds);
+        const chapter2 = majorsOf(html(book)).find((l) => l.startsWith('2.0 '))!.slice(4);
+        const join = majorDeleteJoin(keeps, idsForMajor(keeps.tpl.fixed, 1));
+        const after = del(keeps, [1]);
+        const h = html(withState(book, after.customSections, after.sectionOverrides));
+        const body = majorsOf(h);
+        // The next chapter takes 1.0 under its own heading; the late level 1 prints as 2.0, after it.
+        expect(body[0]).toBe(`1.0 ${chapter2}`);
+        expect(body[1]).toBe('2.0 KL');
+        expect(majorsToc(h)).toEqual(body);
+        expect(majorHeadingsFromState(after).map((m) => `${m.num} ${m.title}`)).toEqual(body);
+        expect(standInGroups(after)).toEqual([]);
+        if (withKa) {
+          expect(join?.chapterTitle).toBe(chapter2);
+          expect(join?.chapterNum).toBe('1.0');
+          expect(kept(outline(h).body)).toEqual(['1.1 KA', '2.0 KL']);
+          expect(kept(outline(h).toc)).toEqual(['1.1 KA', '2.0 KL']);
+          const text = majorDeleteConfirmText('1', 'Introduction', 0, { count: 1, heading: null, listed: true, join });
+          expect(text).toContain(`moves into Section 1.0 "${chapter2}" as 1.1.`);
+        }
+        const back = restore(after, [1]);
+        expect(html(withState(book, back.customSections, back.sectionOverrides))).toBe(html(book));
+      }, 60000);
+    }
+  }
+});
+
 describe('Books saved with a stand-in before this change', () => {
   const ctxOf = (b: PrintBook) => b.ctx as unknown as OmBuilderContext;
   /** Open as the builder does: the draft through applyDraftToState, the state it sets. */

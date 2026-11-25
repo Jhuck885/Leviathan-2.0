@@ -199,14 +199,25 @@ export function builderExtraMajors(
   return standaloneCustomMajors(customSections, tpl.majorSectionCount, hiddenIds, tpl.sectionGroups.map((g) => g.major));
 }
 
-/** True when a custom L1 replaces its home template major (not an intercalated peer). */
+/**
+ * True when a custom L1 replaces its home template major (not an intercalated peer). An L1 still
+ * numbered as its bucket while the major prints lower counts only in a draft stored before
+ * renumbering (`unnumbered`: no stored number for the major). Once the major has a stored number,
+ * that L1 is a peer after it (a late level 1 after a deleted Section 1.0).
+ */
 export function isAbsorbedMajorCustom(
   sectionNum: string,
   bucket: number,
-  templateShown: number
+  templateShown: number,
+  unnumbered = true
 ): boolean {
   const shown = majorOfSectionNum(sectionNum, bucket);
-  return shown === templateShown || (shown === bucket && templateShown <= bucket);
+  return shown === templateShown || (unnumbered && shown === bucket && templateShown <= bucket);
+}
+
+/** True when the stored numbers have no number for template major `n` (a draft stored before renumbering). */
+export function majorUnnumbered(storedNumbers: Record<string, string> | undefined, n: number): boolean {
+  return !(storedNumbers?.['s' + n] || '').trim();
 }
 
 /** Sections for a customOnly canvas step. When `shown` is set (intercalate), keep only that major. */
@@ -221,13 +232,19 @@ export function customsForCustomOnlyStep<
 /** L1 customs absorbed as a title replacement on a template major card. */
 export function levelOneReplacementsForTemplate<
   T extends { level: number; sectionNum: string; box?: boolean; page?: boolean },
->(sections: T[], bucket: number, numberOverrides?: Record<string, string>): T[] {
+>(
+  sections: T[],
+  bucket: number,
+  numberOverrides?: Record<string, string>,
+  storedNumbers?: Record<string, string>
+): T[] {
   const tShown = majorOfSectionNum(
     (numberOverrides?.['s' + bucket] || '').trim() || String(bucket),
     bucket
   );
+  const unnumbered = majorUnnumbered(storedNumbers ?? numberOverrides, bucket);
   return sections.filter(
-    (s) => s.level === 1 && !s.box && !s.page && isAbsorbedMajorCustom(s.sectionNum, bucket, tShown)
+    (s) => s.level === 1 && !s.box && !s.page && isAbsorbedMajorCustom(s.sectionNum, bucket, tShown, unnumbered)
   );
 }
 

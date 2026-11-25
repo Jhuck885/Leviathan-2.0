@@ -52,6 +52,7 @@ import {
   isStandaloneMajorCustom,
   isSoloPage,
   majorOfSectionNum,
+  majorUnnumbered,
   rebucketCustomSections,
   refileCustomBuckets,
 } from './om-custom-buckets';
@@ -752,7 +753,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
           const customMaj = majorOfSectionNum(s.sectionNum, 0);
           return (
             customMaj === templateShownNum ||
-            (customMaj === n && templateShownNum <= n)
+            (customMaj === n && templateShownNum <= n && majorUnnumbered(opts.sectionOverrides?.numbers, n))
           );
         })()
     );

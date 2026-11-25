@@ -1066,7 +1066,8 @@ export function OmBuilderCanvas(props: {
                         const levelOne = levelOneReplacementsForTemplate(
                           customSections[major] || [],
                           major,
-                          displayNumbers
+                          displayNumbers,
+                          sectionOverrides.numbers
                         );
                         if (!levelOne.length) return null;
                         return (

@@ -10,10 +10,10 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
 import type { FixedSection, SectionLevel } from './om-template';
 import { customsForCustomOnlyStep, isSoloPage, majorOfSectionNum, zipCustomSections } from './om-custom-buckets';
-import { displayDensifiedFromState, majorEmitStepsFromState, majorHeadingsFromState, type MajorHeadingInput } from './om-major-headings';
+import { displayDensifiedFromState, majorEmitStepsFromState, majorHeadingsFromState, type MajorHeading, type MajorHeadingInput } from './om-major-headings';
 import { compareSectionNums, depthOf, reflowSectionNumbers } from './om-section-numbering';
 import { majorBodyFieldId } from './om-template';
-import { addCustomEdit, builderEditState, hideSectionsEdit, zipBuilderEdit } from './om-builder-edits';
+import { addCustomShownEdit, builderEditState, hideSectionsEdit, zipBuilderEdit } from './om-builder-edits';
 import { recordRemoved, recordRemovedUnder, restoreClosure, restoreRemoved, restoredEdit, withRemovedAfter, withRemovedUnder } from './om-restore-removed';
 import type { MovedPlace, SectionOverrides } from './om-section-overrides';
 
@@ -88,42 +88,54 @@ export function joinNextChapter(input: KeepsBook): { customSections: Buckets; nu
       return (before[before.length - 1] || g.sections[0]).id;
     };
     boxes.forEach((b) => going.add(b.id));
-    // The book without them: the stand-in is gone and the next chapter has taken its number.
-    const rest = dens.customs.filter((c) => !going.has(c.id));
-    const flowed = reflowSectionNumbers(tpl.fixed, rest, dens.numbers, hidden, tpl.parentHeadings || {});
-    const T = String(g.shown);
-    const tplTarget = tpl.fixed.find(([id, lvl, num]) => lvl === 1 && !hidden.includes(id) && ((flowed.numberOverrides[id] || '').trim() || num) === T);
-    const customTarget = flowed.customs.find((c) => c.level === 1 && isSection(c) && c.sectionNum === T);
-    if (!tplTarget && !customTarget) continue; // no chapter after it: the stand-in stays
-    const target = tplTarget ? parseInt(tplTarget[0].slice(1), 10) : home.get(customTarget!.id)!;
-    let bk: Buckets = zipCustomSections(
-      Object.fromEntries(Object.entries(cur.customSections).map(([k, l]) => [k, (l || []).filter((c) => !going.has(c.id))])),
-      flowed.customs
-    );
-    let numbers = flowed.numberOverrides;
-    // New levels: the old tree, its top at level 2 under the chapter, no level skipped.
+    // The chapter they join: the heading print emits right after the stand-in, when it is a real chapter (a
+    // template major, or an added level 1), never another stand-in. The same emit steps print and the TOC use.
+    const heads = majorHeadingsFromState(cur);
+    const at = heads.findIndex((h) => h.customOnly && h.major === g.bucket && h.shown === g.shown);
+    const next = at >= 0 ? heads[at + 1] : undefined;
+    const real = (h: MajorHeading) => !h.customOnly || dens.customs.some((c) => c.level === 1 && isSection(c) && home.get(c.id) === h.major && majorOfSectionNum(c.sectionNum, h.major) === h.shown);
+    if (!next || !real(next)) continue; // no chapter after it: the stand-in stays
+    const target = next.major;
+    // Added after that heading as the builder's own Add does, while the stand-in still holds them (shown numbers).
+    let bk: Buckets = cur.customSections;
+    let numbers = dens.numbers;
+    const copyOf = new Map<string, string>();
     const stack: { depth: number; level: number }[] = [];
-    const numOf = new Map<string, string>();
-    let prevNum = T;
+    let prevNum = String(next.shown);
     for (const c of g.sections) {
       const d = depthOfCustom(c);
       while (stack.length && stack[stack.length - 1].depth >= d) stack.pop();
       const level = Math.min(stack.length ? stack[stack.length - 1].level + 1 : 2, 4) as SectionLevel;
       stack.push({ depth: d, level });
       const before = new Set(Object.values(bk).flat().map((x) => x.id));
-      const e = addCustomEdit(tpl.fixed, builderEditState(bk, { numbers, hidden }), { major: target, contextNum: prevNum, level, title: String(c.title || ''), content: c.content });
+      const e = addCustomShownEdit({ tpl, customSections: bk, sectionOverrides: { ...cur.sectionOverrides, numbers } }, { major: target, contextNum: prevNum, level, title: String(c.title || ''), content: c.content });
       if ('refused' in e) return null;
       bk = zipBuilderEdit(bk, e, tpl.fixed);
       numbers = e.numbers;
-      const added = Object.values(bk).flat().find((x) => !before.has(x.id))!;
-      const orig = cur.customSections[home.get(c.id)!]!.find((x) => x.id === c.id)!;
-      const { insertAfter: _drop, ...keep } = orig;
-      void _drop;
-      const placed = { ...keep, level, sectionNum: added.sectionNum, ...(added.insertAfter ? { insertAfter: added.insertAfter } : {}) } as CustomSection;
-      bk = Object.fromEntries(Object.entries(bk).map(([k, l]) => [k, l.map((x) => (x.id === added.id ? placed : x))]));
-      numOf.set(c.id, added.sectionNum);
+      const added = e.customs.find((x) => !before.has(x.id))!;
+      copyOf.set(added.id, c.id);
       prevNum = added.sectionNum;
     }
+    // Then the stand-in's sections leave it: each copy takes its section's id and text.
+    const original = new Map(Object.values(cur.customSections).flat().map((c) => [c.id, c]));
+    bk = Object.fromEntries(
+      Object.entries(bk).map(([k, l]) => [
+        k,
+        (l || [])
+          .filter((x) => !going.has(x.id))
+          .map((x) => {
+            const id = copyOf.get(x.id);
+            if (!id) return x;
+            const { insertAfter: _drop, ...keep } = original.get(id)!;
+            void _drop;
+            return { ...keep, level: x.level, sectionNum: x.sectionNum, ...(x.insertAfter ? { insertAfter: x.insertAfter } : {}) } as CustomSection;
+          }),
+      ])
+    );
+    const flowed = reflowSectionNumbers(tpl.fixed, Object.values(bk).flat(), numbers, hidden, tpl.parentHeadings || {});
+    bk = zipCustomSections(bk, flowed.customs);
+    numbers = flowed.numberOverrides;
+    const numOf = new Map(Object.values(bk).flat().filter((c) => going.has(c.id)).map((c) => [c.id, c.sectionNum]));
     // Text boxes follow the section they sat on.
     boxes.forEach((b) => {
       const orig = cur.customSections[home.get(b.id)!]!.find((x) => x.id === b.id)!;

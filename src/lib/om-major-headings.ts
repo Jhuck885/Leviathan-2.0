@@ -6,7 +6,9 @@
  */
 import {
   customsForCustomOnlyStep,
+  isAbsorbedMajorCustom,
   majorOfSectionNum,
+  majorUnnumbered,
 } from '@/lib/om-custom-buckets';
 import {
   displaySectionNum,
@@ -132,7 +134,7 @@ export function majorEmitStepsFromState(input: MajorHeadingInput): MajorEmitStep
       const tShown = shownOfTemplate(bucket);
       if (
         visibleSet.has(bucket) &&
-        (shown === tShown || (shown === bucket && tShown <= bucket))
+        isAbsorbedMajorCustom(s.sectionNum, bucket, tShown, majorUnnumbered(sectionOverrides.numbers, bucket))
       ) {
         return;
       }
@@ -229,7 +231,7 @@ export function majorHeadingsFromState(input: MajorHeadingInput): MajorHeading[]
     const absorbed = (customSections[major] || []).find((s) => {
       if (s.level !== 1 || s.box || s.page) return false;
       const customMaj = parseInt(String(s.sectionNum).replace(/\.0$/, '').split('.')[0], 10) || 0;
-      return customMaj === tShown || (customMaj === major && tShown <= major);
+      return customMaj === tShown || (customMaj === major && tShown <= major && majorUnnumbered(sectionOverrides.numbers, major));
     });
     out.push({
       num: displaySectionNum(raw),
