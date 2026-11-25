@@ -145,30 +145,29 @@ export function majorEmitStepsFromState(input: MajorHeadingInput): MajorEmitStep
     .filter((n) => Number.isFinite(n) && n > 0 && !visibleSet.has(n))
     .forEach((bucket) => {
       const list = customSections[bucket] || [];
-      if (steps.some((s) => s.kind === 'custom' && s.bucket === bucket)) {
-        // Sections numbered before the bucket's first added L1 (its template major hidden) have no
-        // L1 step of their own. When another step already heads that major, they go in its block;
-        // otherwise their major gets the same untitled step a bucket with no L1 gets. Either way
-        // they print and paint under the numbers the TOC lists, under one heading per major.
-        customsForCustomOnlyStep(list.filter((s) => !isSoloPage(s))).forEach((s) => {
-          const shown = majorOfSectionNum(s.sectionNum, bucket);
-          if (steps.some((x) => x.kind === 'custom' && x.bucket === bucket && x.shown === shown)) return;
-          const holder = steps.find((x) => (x.kind === 'custom' ? x.shown : x.sort) === shown);
-          if (holder) {
-            if (!(holder.also || []).includes(bucket)) holder.also = [...(holder.also || []), bucket];
-            return;
-          }
-          steps.push({ sort: shown, tie: bucket * 2 + 1, kind: 'custom', bucket, shown });
-        });
+      if (!list.some((s) => !isSoloPage(s))) return;
+      const sections = customsForCustomOnlyStep(list.filter((s) => !isSoloPage(s)));
+      if (!sections.length) {
+        // Only text boxes or pages: the bucket keeps its own untitled step, as before.
+        if (!steps.some((s) => s.kind === 'custom' && s.bucket === bucket)) {
+          steps.push({ sort: bucket, tie: bucket * 2 + 1, kind: 'custom', bucket, shown: bucket });
+        }
         return;
       }
-      if (!list.some((s) => !isSoloPage(s))) return;
-      const shown =
-        majorOfSectionNum(
-          list.find((s) => s.level === 1 && !isSoloPage(s))?.sectionNum || String(bucket),
-          bucket
-        ) || bucket;
-      steps.push({ sort: shown, tie: bucket * 2 + 1, kind: 'custom', bucket, shown });
+      // A deleted major's sections without an L1 step of their own (before the bucket's first added L1,
+      // or all of them when it has none) go under the major they are numbered in: in the block of the
+      // step already heading that major, or else under the untitled step that major gets. They print and
+      // paint under the numbers the TOC lists, under one heading per major.
+      sections.forEach((s) => {
+        const shown = majorOfSectionNum(s.sectionNum, bucket);
+        if (steps.some((x) => x.kind === 'custom' && x.bucket === bucket && x.shown === shown)) return;
+        const holder = steps.find((x) => (x.kind === 'custom' ? x.shown : x.sort) === shown);
+        if (holder) {
+          if (!(holder.also || []).includes(bucket)) holder.also = [...(holder.also || []), bucket];
+          return;
+        }
+        steps.push({ sort: shown, tie: bucket * 2 + 1, kind: 'custom', bucket, shown });
+      });
     });
   return steps.sort(
     (a, b) => compareSectionNums(String(a.sort), String(b.sort)) || a.tie - b.tie
