@@ -72,9 +72,11 @@ function previousShownNum(
  * Changes the level of one custom section. Only the target changes level: its subsections and the
  * text boxes on it move with it and keep their content, one level up or down each, renumbered under
  * its new number. Going down, it becomes the last part of the section printed above it, so the text
- * keeps its place in the manual. The change is refused (with the subsection count) when a subsection
- * would go below level 4, when a section with subsections would become (or stop being) a level-1
- * major, or when there is no section above to put it under.
+ * keeps its place in the manual — including a level-1 section, which stays in the chapter it sits
+ * after and never moves into the next major. An L3 is only placed under an L2 in that chapter;
+ * otherwise the demote is capped at L2. The change is refused (with the subsection count) when a
+ * subsection would go below level 4, when a section with subsections would become (or stop being) a
+ * level-1 major, or when there is no section above to put it under.
  */
 export function changeCustomLevel(opts: {
   id: string;
@@ -125,16 +127,39 @@ export function changeCustomLevel(opts: {
   const boxIds = new Set(carriedBoxes.map((s) => s.id));
 
   // Going down: after the section printed just above (2.2 -> last part of 2.1; 2.1.11 -> under 2.1.10).
+  // A level-1 uses the same path so it stays in the chapter it sits after (1.1-1.4 + late L1 "2"
+  // becomes 1.5 or 1.4.1, never 2.1 under the next template major).
   let contextNum = oldNum;
-  if (nextLevel > curDepth && curDepth >= 2) {
+  let placeLevel = nextLevel;
+  if (nextLevel > curDepth) {
     const skip = new Set([target.id, ...kidIds]);
-    const prev = previousShownNum(oldNum, opts.fixed, opts.customs, opts.numberOverrides, hiddenIds, skip);
-    if (!prev || depthOf(prev) < nextLevel - 1) {
-      return unchanged(
-        `Can't change ${label} to Level ${nextLevel}: there is no Level ${nextLevel - 1} section above it to put it under.`
-      );
+    let prev = previousShownNum(oldNum, opts.fixed, opts.customs, opts.numberOverrides, hiddenIds, skip);
+    if (curDepth >= 2) {
+      if (!prev || depthOf(prev) < nextLevel - 1) {
+        return unchanged(
+          `Can't change ${label} to Level ${nextLevel}: there is no Level ${nextLevel - 1} section above it to put it under.`
+        );
+      }
+      contextNum = prev;
+    } else {
+      if (!prev) {
+        const maj = parseInt(String(oldNum).replace(/\.0$/, '').split('.')[0], 10) || 0;
+        if (maj > 1) prev = String(maj - 1);
+      }
+      if (!prev) {
+        return unchanged(
+          `Can't change ${label} to Level ${nextLevel}: there is no section above it to put it under.`
+        );
+      }
+      // An L3 can only sit under an L2 in the same chapter; cap at L2 when none exists.
+      while (placeLevel > 1 && depthOf(prev) < placeLevel - 1) placeLevel -= 1;
+      if (placeLevel <= curDepth) {
+        return unchanged(
+          `Can't change ${label} to Level ${nextLevel}: there is no section above it to put it under.`
+        );
+      }
+      contextNum = prev;
     }
-    contextNum = prev;
   }
 
   const afterRemove = deleteCustomAndResequence({
@@ -149,7 +174,7 @@ export function changeCustomLevel(opts: {
   const inserted = insertCustomAfter({
     major: opts.major,
     contextNum,
-    level: nextLevel,
+    level: placeLevel,
     title: target.title,
     content: target.content,
     fixed: opts.fixed,

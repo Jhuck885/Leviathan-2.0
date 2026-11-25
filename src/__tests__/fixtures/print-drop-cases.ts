@@ -9,7 +9,7 @@ import { compareSectionNums } from '@/lib/om-section-numbering';
 import { idsForMajor } from '@/lib/om-hide-sections';
 import { displayDensifiedFromState, majorEmitStepsFromState } from '@/lib/om-major-headings';
 import { majorOfSectionNum } from '@/lib/om-custom-buckets';
-import { getOmTemplate } from '@/lib/om-template';
+import { getOmTemplate, majorBodyFieldId, type SectionLevel } from '@/lib/om-template';
 import { PRINT_CASES, printBook, type PrintBook } from './builder-print-cases';
 
 export const DROP_MAJOR = 1;
@@ -256,5 +256,127 @@ export function moveInBook(book: PrintBook, title: string, dir: -1 | 1): PrintBo
     customSections: zipBuilderEdit(buckets, e, tpl.fixed),
     sectionOverrides: { ...so, numbers: e.numbers, hidden: e.hidden },
     ctx: { ...ctx, ...(ctx.sectionOverrides ? { sectionOverrides: { ...ctx.sectionOverrides, numbers: e.numbers, hidden: e.hidden } } : {}) } as PrintBook['ctx'],
+  } as PrintBook;
+}
+
+
+/** The book after Change level on the added section titled `title` (null: no such edit; refused is returned as-is). */
+export function changeLevelInBook(book: PrintBook, title: string, level: SectionLevel): PrintBook | { refused: string } | null {
+  const tpl = tplOf(book);
+  const so = book.sectionOverrides || ({} as NonNullable<PrintBook['sectionOverrides']>);
+  const buckets = (book.customSections || {}) as Record<number, CustomSection[]>;
+  const target = Object.values(buckets).flat().find((c) => c.title === title);
+  if (!target) throw new Error(`no section ${title}`);
+  const major = Number(Object.keys(buckets).find((k) => (buckets[Number(k)] || []).some((c) => c.id === target.id)));
+  const e = changeLevelEdit(tpl.fixed, builderEditState(buckets, { numbers: so.numbers || {}, hidden: so.hidden || [] }), { major, id: target.id, level });
+  if (!e) return null;
+  if ('refused' in e) return e;
+  const ctx = book.ctx as unknown as Record<string, unknown> & { sectionOverrides?: Record<string, unknown> };
+  return {
+    ...book,
+    customSections: zipBuilderEdit(buckets, e, tpl.fixed),
+    sectionOverrides: { ...so, numbers: e.numbers, hidden: e.hidden },
+    ctx: { ...ctx, ...(ctx.sectionOverrides ? { sectionOverrides: { ...ctx.sectionOverrides, numbers: e.numbers, hidden: e.hidden } } : {}) } as PrintBook['ctx'],
+  } as PrintBook;
+}
+
+/**
+ * Four added level-2 sections (A1–A4) under major 1, plus "Late L1" made level 1 after them,
+ * then major 1 deleted, built through the builder's own edits. When `withL2s` is false, only
+ * Late L1 is added before the Delete (the chapter it sits after has no level-2 section).
+ */
+export async function lateL1AfterDeletedMajor(caseKey: string, withL2s = true): Promise<PrintBook> {
+  const book = await printBook(PRINT_CASES[caseKey]);
+  const tpl = tplOf(book);
+  const so = book.sectionOverrides || ({} as NonNullable<PrintBook['sectionOverrides']>);
+  let buckets = { ...((book.customSections || {}) as Record<number, CustomSection[]>) };
+  let numbers: Record<string, string> = { ...(so.numbers || {}) };
+  let hidden: string[] = [...(so.hidden || [])];
+  const apply = (e: BuilderEdit | { refused: string } | null) => {
+    if (!e) throw new Error(`${caseKey}: edit returned null`);
+    if ('refused' in e) throw new Error(`${caseKey}: ${e.refused}`);
+    buckets = zipBuilderEdit(buckets, e, tpl.fixed);
+    numbers = e.numbers;
+    hidden = e.hidden;
+  };
+  const state = () => builderEditState(buckets, { numbers, hidden });
+  const byTitle = (t: string) => Object.values(buckets).flat().find((c) => c.title === t) as CustomSection;
+  const lastOf = (m: number) => {
+    const own = Object.values(buckets).flat().filter((c) => !c.box && !c.page && majorOfSectionNum(c.sectionNum, 0) === m && c.level > 1);
+    const fixedNums = tpl.fixed.filter(([id, , num]) => !hidden.includes(id) && String(num).startsWith(m + '.')).map(([, , num]) => String(num));
+    const all = [...fixedNums, ...own.map((c) => c.sectionNum)].sort((a, b) => compareSectionNums(a, b));
+    return all[all.length - 1] || String(m);
+  };
+  const add = (major: number, contextNum: string, title: string) => {
+    const t = Date.now();
+    while (Date.now() === t) {
+      /* wait for the next millisecond */
+    }
+    apply(addCustomEdit(tpl.fixed, state(), { major, contextNum, level: 2, title, content: 'Text of ' + title }));
+  };
+  if (withL2s) {
+    let ctxNum = lastOf(1);
+    for (const title of ['A1', 'A2', 'A3', 'A4'] as const) {
+      add(1, ctxNum, title);
+      ctxNum = byTitle(title).sectionNum;
+    }
+    add(1, byTitle('A4').sectionNum, 'Late L1');
+  } else {
+    add(1, lastOf(1), 'Late L1');
+  }
+  apply(changeLevelEdit(tpl.fixed, state(), { major: majorOfSectionNum(byTitle('Late L1').sectionNum, 1), id: byTitle('Late L1').id, level: 1 }));
+  apply(hideSectionsEdit(tpl, state(), idsForMajor(tpl.fixed, 1)));
+  const nextSo = { ...so, numbers, hidden };
+  const ctx = book.ctx as unknown as Record<string, unknown> & { sectionOverrides?: Record<string, unknown> };
+  return {
+    ...book,
+    customSections: buckets,
+    sectionOverrides: nextSo,
+    ctx: { ...ctx, ...(ctx.sectionOverrides ? { sectionOverrides: { ...ctx.sectionOverrides, numbers, hidden } } : {}) } as PrintBook['ctx'],
+  } as PrintBook;
+}
+
+/**
+ * A late level-1 section sitting after a template major whose level-2 (and deeper) template
+ * sections and added sections have been removed, so that chapter has no level-2 to sit under.
+ * Demoting it to L3 must cap at L2 (N.1), never invent N.1.1 under N.0.
+ */
+export async function lateL1AfterEmptyMajor(caseKey: string, major = 1): Promise<PrintBook> {
+  const book = await printBook(PRINT_CASES[caseKey]);
+  const tpl = tplOf(book);
+  const so = book.sectionOverrides || ({} as NonNullable<PrintBook['sectionOverrides']>);
+  let buckets = { ...((book.customSections || {}) as Record<number, CustomSection[]>) };
+  let numbers: Record<string, string> = { ...(so.numbers || {}) };
+  let hidden: string[] = [...(so.hidden || [])];
+  const apply = (e: BuilderEdit | { refused: string } | null) => {
+    if (!e) throw new Error(`${caseKey}: edit returned null`);
+    if ('refused' in e) throw new Error(`${caseKey}: ${e.refused}`);
+    buckets = zipBuilderEdit(buckets, e, tpl.fixed);
+    numbers = e.numbers;
+    hidden = e.hidden;
+  };
+  const state = () => builderEditState(buckets, { numbers, hidden });
+  const body = majorBodyFieldId(major);
+  const childIds = tpl.fixed.filter(([id, , num]) => id !== body && String(num).startsWith(String(major) + '.')).map(([id]) => id);
+  if (childIds.length) apply(hideSectionsEdit(tpl, state(), childIds));
+  for (const c of [...(buckets[major] || [])].filter((s) => !s.box && !s.page)) {
+    apply(deleteCustomEdit(tpl.fixed, state(), { major, id: c.id }));
+  }
+  {
+    const t0 = Date.now();
+    while (Date.now() === t0) {
+      /* wait for the next millisecond */
+    }
+    apply(addCustomEdit(tpl.fixed, state(), { major, contextNum: String(major), level: 2, title: 'Late L1', content: 'Text of Late L1' }));
+  }
+  const late = Object.values(buckets).flat().find((c) => c.title === 'Late L1') as CustomSection;
+  apply(changeLevelEdit(tpl.fixed, state(), { major: majorOfSectionNum(late.sectionNum, major), id: late.id, level: 1 }));
+  const nextSo = { ...so, numbers, hidden };
+  const ctx = book.ctx as unknown as Record<string, unknown> & { sectionOverrides?: Record<string, unknown> };
+  return {
+    ...book,
+    customSections: buckets,
+    sectionOverrides: nextSo,
+    ctx: { ...ctx, ...(ctx.sectionOverrides ? { sectionOverrides: { ...ctx.sectionOverrides, numbers, hidden } } : {}) } as PrintBook['ctx'],
   } as PrintBook;
 }
