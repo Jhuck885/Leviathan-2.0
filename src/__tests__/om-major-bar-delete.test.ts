@@ -35,6 +35,8 @@ const draft = roTemplateDraft(num, baseCtx, snap as unknown as RoTemplateSnapsho
 const tpl = getOmTemplate('TRT', { wetTemplateId: RO_TEMPLATE_ID, documentNumber: num, docType: 'OMM' } as never);
 const noop = () => {};
 
+/** Every hideIds call the canvas makes: the ids and the options (the major bar's Delete joins the next chapter). */
+let hideCalls: [string[], { joinNext?: boolean } | undefined][] = [];
 /** The custom sections the canvas renders (a test may add a text box under the major). */
 let customs: Record<number, CustomSection[]> = draft.customSections;
 const renderCanvas = async () => {
@@ -54,7 +56,10 @@ function Canvas() {
     extraMajors: [], openMajors: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i + 1, true])),
     openSubs: new Proxy({}, { get: () => true }), setOpenMajors: noop, setOpenSubs: noop,
     toggleMajor: noop, toggleSub: noop,
-    hideIds: (ids: string[]) => setOverrides((o) => ({ ...o, hidden: [...(o.hidden || []), ...ids] })),
+    hideIds: (ids: string[], opts?: { joinNext?: boolean }) => {
+      hideCalls.push([ids, opts]);
+      setOverrides((o) => ({ ...o, hidden: [...(o.hidden || []), ...ids] }));
+    },
     renameSection: noop, deleteSection: noop,
     showPreview: false, previewRef: { current: null }, buildPreviewHTML: () => '', generatePreview: noop, generatePdf: noop, saveDraft: noop,
     saveBusy: false, pdfBusy: false, draftStatus: '',
@@ -75,6 +80,7 @@ afterEach(() => {
   host.remove();
   vi.restoreAllMocks();
   customs = draft.customSections;
+  hideCalls = [];
 });
 
 const MAJOR = 1;
@@ -119,6 +125,23 @@ describe("a template major's \u22ef Delete", () => {
     await deleteFromBar();
     expect(shown()).toEqual([]);
     expect(customsShown()).toEqual(customIds);
+  });
+});
+
+describe("a template major's Delete is the bar's only (it joins the next chapter)", () => {
+  it('the major body block under the bar has no row and no Delete of its own; with an older-style text box on the major', async () => {
+    // An older-style text box: anchored by its number only (no insertAfter), on the major itself.
+    const box = { id: 'box-old-style', sectionNum: String(MAJOR), title: '', content: 'Old box text', level: 2, box: true } as CustomSection;
+    customs = { ...draft.customSections, [MAJOR]: [...(draft.customSections[MAJOR] || []), box] };
+    await renderCanvas();
+    const block = host.querySelector<HTMLElement>(`[data-om-section="${majorIds[0]}"]`)!;
+    expect(block).not.toBeNull();
+    // OmFieldBlock with rowInBar renders no section row, so the block has no More actions / Delete.
+    expect([...block.querySelectorAll('button')].filter((b) => (b.getAttribute('aria-label') || '').startsWith('More actions'))).toEqual([]);
+    expect(block.contains(bar())).toBe(false);
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await deleteFromBar();
+    expect(hideCalls).toEqual([[majorIds, { joinNext: true }]]);
   });
 });
 

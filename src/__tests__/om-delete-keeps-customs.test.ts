@@ -384,6 +384,43 @@ describe('Two Deletes, and Delete all: every Restore order is exact, stored and 
   }
 });
 
+describe('Delete 1.0 with an older-style text box (anchored by its number only)', () => {
+  for (const key of DROP_BUILDER_CASES) {
+    it(`${key}: the box on an added section, and one on the major itself, go with them; Restore is exact`, async () => {
+      const probe = await printBook(PRINT_CASES[key]);
+      if (!multi(probe)) return;
+      const { book: b0, keeps: k0 } = await bookWith(key, [{ major: 1, title: 'KA' }]);
+      const ka = Object.values(k0.customSections).flat().find((c) => c.title === 'KA')!;
+      const boxes = [
+        { id: 'box-old-ka', sectionNum: ka.sectionNum, title: '', content: 'BOXKA', level: 2, box: true },
+        { id: 'box-old-major', sectionNum: '1', title: '', content: 'BOXMAJOR', level: 2, box: true },
+      ] as CustomSection[];
+      const keeps: KeepsBook = { ...k0, customSections: { ...k0.customSections, 1: [...(k0.customSections[1] || []), ...boxes] } };
+      const book = withState(b0, keeps.customSections, keeps.sectionOverrides);
+      const before = html(book);
+      const after = del(keeps, [1]);
+      expect(standInGroups(after)).toEqual([]);
+      const h = html(withState(book, after.customSections, after.sectionOverrides));
+      expect(majorsOf(h).some((l) => /^\d+\.0 Section \d+$/.test(l))).toBe(false);
+      expect(printed(book, after)[0]).toBe('1.1 KA');
+      // Both boxes go with KA, in the same list, on its new number (the one on the major sat on the stand-in).
+      const all = Object.entries(after.customSections).flatMap(([b, l]) => l.map((c) => ({ b, c })));
+      const kaNow = all.find((x) => x.c.id === ka.id)!;
+      for (const id of ['box-old-ka', 'box-old-major']) {
+        const bx = all.find((x) => x.c.id === id)!;
+        expect(bx.b).toBe(kaNow.b);
+        expect(bx.c.sectionNum).toBe(kaNow.c.sectionNum);
+        expect(bx.c.insertAfter).toBeUndefined();
+      }
+      const moved = Object.values(after.sectionOverrides.movedOnDelete || {}).flatMap((r) => r.items.map((it) => it.id));
+      expect(moved).toEqual(expect.arrayContaining([ka.id, 'box-old-ka', 'box-old-major']));
+      const back = restore(after, [1]);
+      expect(html(withState(book, back.customSections, back.sectionOverrides))).toBe(before);
+      expect(storedDiff(back, keeps)).toBe('');
+    }, 60000);
+  }
+});
+
 describe('Books saved with a stand-in before this change', () => {
   const ctxOf = (b: PrintBook) => b.ctx as unknown as OmBuilderContext;
   /** Open as the builder does: the draft through applyDraftToState, the state it sets. */

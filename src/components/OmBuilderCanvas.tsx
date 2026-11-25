@@ -1056,7 +1056,6 @@ export function OmBuilderCanvas(props: {
                         rowInBar
                         sectionTitle={majorTitle}
                         onRename={(t) => renameSection(majorId, t)}
-                        onDelete={() => hideIds(idsForMajor(tpl.fixed, major))}
                         landscape={isLandscape(majorId, sectionOverrides)}
                         onToggleLandscape={() => toggleLandscape(majorId)}
                         landscapeFrom={landscapeFrom((displayNumbers[majorId] || '').trim() || String(major))}
