@@ -1,8 +1,9 @@
 
 
 import { type MediaMap, type SectionTextBox, type SectionTable, getMedia, sectionTextBoxes, pageFlowOf, orderedTextBoxIds } from './om-media';
-import { renderMediaHtml, buildFigureMap, figureMapInOrder, hasFigures, renderStandaloneTableHtml, buildPrintTableCaptionMap } from './om-preview-media';
-import { renderFiguresHtml, renderOneFigureHtml, mediaMapAfterFiguresOnly } from './om-figure-html';
+import { renderMediaHtml, buildFigureMap, figureMapInOrder, DeferredTableCaptions, renderStandaloneTableHtml, buildPrintTableCaptionMap } from './om-preview-media';
+import { buildTableCaptionMap } from './om-table-numbering';
+import { DeferredFigureNums, renderFiguresHtml, renderOneFigureHtml, mediaMapAfterFiguresOnly } from './om-figure-html';
 import { PAGE_BREAK_CLASS } from './om-page-break';
 import {
   type OmCoverData,
@@ -268,35 +269,10 @@ type OmDocumentOpts = {
   headingIds?: Map<string, string[]>;
   /** Filled with the keys of sections whose text prints (Check reads their cross-references). */
   printedIds?: Set<string>;
-  /** Internal: filled with the section key of each figure print emits, in print order (figure numbering's own walk). */
-  figureOrder?: string[];
+  /** Given the "Table M-N" caption of every grid table, keyed `sectionKey::tableId`, as this print numbers them. */
+  tableCaptionsOut?: (captions: Map<string, string>) => void;
 };
 
-/** A figure-number map that records the section of each figure print asks a number for, in the order it asks. */
-class FigureOrderProbe extends Map<string, number> {
-  constructor(entries: Map<string, number>, private readonly order: string[]) {
-    super(entries);
-  }
-  get(key: string): number | undefined {
-    const at = key.lastIndexOf('::');
-    if (at > 0) this.order.push(key.slice(0, at));
-    return super.get(key);
-  }
-}
-
-/**
- * The section keys whose figures print, in the order print emits them: the same walk as buildOmDocumentHtml (image
- * data left out), so figure numbers follow print whatever order the stored lists are in.
- */
-function figureKeysInPrintOrder(opts: OmDocumentOpts): string[] {
-  const order: string[] = [];
-  const mediaMap: MediaMap = {};
-  Object.entries(opts.mediaMap || {}).forEach(([k, m]) => {
-    mediaMap[k] = m && m.images?.length ? { ...m, images: m.images.map((img) => ({ ...img, dataUrl: '' })) } : m;
-  });
-  buildOmDocumentHtml({ ...opts, mediaMap, cover: emptyCover(), revisionRows: [], legendCoverage: undefined, legendDropped: undefined, headingIds: undefined, printedIds: undefined, figureOrder: order });
-  return [...new Set(order)];
-}
 
 /** Template, stored numbering, overrides and customs exactly as print/canvas show them (no open densify). */
 function printModel(opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'customSections' | 'mediaMap' | 'sectionOverrides'>) {
@@ -370,9 +346,19 @@ function printModel(opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'cus
 export function buildDocumentTableCaptions(
   opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'customSections' | 'mediaMap' | 'sectionOverrides'>
 ): Map<string, string> {
+  // The captions print gives: numbered in print's own walk (the canvas shows exactly these).
+  let out = new Map<string, string>();
+  buildOmDocumentHtml({ ...opts, cover: emptyCover(), revisionRows: [], tableCaptionsOut: (c) => (out = c) });
+  return out;
+}
+
+/** Tests only: each figure's number by the stored lists' order (what print gave before figures followed print order). */
+export function listOrderFigureNumbersForTests(
+  opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'customSections' | 'mediaMap' | 'sectionOverrides'>
+): Map<string, number> {
   const m = printModel(opts);
   const mediaMap = absorbOutlineGapMedia(opts.mediaMap, m.tpl, m.overrides.numbers);
-  return buildPrintTableCaptionMap(mediaMap, m.fixedIds, m.customSections, m.overrides.numbers);
+  return buildFigureMap(mediaMap, m.fixedIds, m.customSections, m.overrides.numbers).figureNums;
 }
 
 const NEXT_TABLE_PROBE = '__next_table__';
@@ -412,13 +398,17 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     return '';
   };
 
-  // Figures are numbered in the order print emits them (a walk of this same print); the walk itself records that order.
+  // Figures and table captions are numbered in the order print emits them: this one walk leaves a marker for each
+  // and records its section (figures and tables each in their own list); the end of the walk numbers them in that
+  // order and writes them in. No second walk.
   const listed = buildFigureMap(mediaMap, fixedIds, customSections, overrides.numbers);
-  const { figureNums, priorNums } = opts.figureOrder
-    ? { figureNums: new FigureOrderProbe(listed.figureNums, opts.figureOrder), priorNums: listed.priorNums }
-    : hasFigures(mediaMap)
-      ? figureMapInOrder(mediaMap, figureKeysInPrintOrder(opts), listed.keys)
-      : listed;
+  const listedCaptions = buildPrintTableCaptionMap(mediaMap, fixedIds, customSections, overrides.numbers);
+  const figureOrder: string[] = [];
+  const tableOrder: string[] = [];
+  const figureNums = new DeferredFigureNums(figureOrder);
+  const tableCaptions = new DeferredTableCaptions(listedCaptions, tableOrder);
+  // Stale typed "Figure – N" prefixes are matched when the markers resolve (print-order and list-order numbers).
+  const priorNums: Map<string, number> | undefined = undefined;
 
   const effectiveToc = buildEffectiveToc(
     tpl.officialToc,
@@ -600,10 +590,10 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       html += renderFiguresHtml(s.id, mediaMap, figureNums, 'before', priorNums);
       if ((s.content || '').trim()) html += bodyPara(s.content, undefined, bodyAlignOf(s.id));
       html += renderFiguresHtml(s.id, mediaMap, figureNums, 'after', priorNums);
-      html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, brandType, undefined, safetyLegend, oneTextBoxHtml, priorNums);
+      html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, brandType, tableCaptions, safetyLegend, oneTextBoxHtml, priorNums);
     });
     html += renderFiguresHtml(pid, mediaMap, figureNums, 'after', priorNums);
-    html += renderMediaHtml(pid, afterMedia(pid), figureNums, brandType, undefined, safetyLegend, oneTextBoxHtml, priorNums);
+    html += renderMediaHtml(pid, afterMedia(pid), figureNums, brandType, tableCaptions, safetyLegend, oneTextBoxHtml, priorNums);
     html += renderPdfPackNote(pid, mediaMap, majorColor, accentColor);
   };
 
@@ -625,7 +615,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       const plates = getMedia(mediaMap, id).hmiPlates || [];
       html += renderHmiPlatesHtml(plates, safetyLegend);
     }
-    html += renderMediaHtml(id, afterMedia(id), figureNums, brandType, undefined, safetyLegend, oneTextBoxHtml, priorNums);
+    html += renderMediaHtml(id, afterMedia(id), figureNums, brandType, tableCaptions, safetyLegend, oneTextBoxHtml, priorNums);
     html += renderPdfPackNote(id, mediaMap, majorColor, accentColor);
   };
 
@@ -638,7 +628,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     if (s.content.trim()) html += bodyPara(s.content, undefined, bodyAlignOf(s.id));
     emitTextBox(s.id);
     html += renderFiguresHtml(s.id, mediaMap, figureNums, 'after', priorNums);
-    html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, brandType, undefined, safetyLegend, oneTextBoxHtml, priorNums);
+    html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, brandType, tableCaptions, safetyLegend, oneTextBoxHtml, priorNums);
     html += renderPdfPackNote(s.id, mediaMap, majorColor, accentColor);
   };
 
@@ -699,7 +689,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       ...mediaMap,
       [s.id]: { ...getMedia(mediaMap, s.id), tables: [] },
     };
-    inner += renderMediaHtml(s.id, alertsOnly, figureNums, brandType, undefined, safetyLegend, undefined, priorNums);
+    inner += renderMediaHtml(s.id, alertsOnly, figureNums, brandType, tableCaptions, safetyLegend, undefined, priorNums);
     return (
       `<div class="om-solo-page${mid ? ' om-solo-page-mid' : ''}" style="page-break-before:always;break-before:page;` +
       `${mid ? 'page-break-after:always;break-after:page;' : ''}">${inner || '<p>&nbsp;</p>'}</div>`
@@ -849,7 +839,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       if (majorVal) html += bodyPara(majorVal, undefined, bodyAlignOf(majorId));
       emitTextBox(majorId);
       html += renderFiguresHtml(majorId, mediaMap, figureNums, 'after', priorNums);
-      html += renderMediaHtml(majorId, afterMedia(majorId), figureNums, brandType, undefined, safetyLegend, oneTextBoxHtml, priorNums);
+      html += renderMediaHtml(majorId, afterMedia(majorId), figureNums, brandType, tableCaptions, safetyLegend, oneTextBoxHtml, priorNums);
       html += renderPdfPackNote(majorId, mediaMap, majorColor, accentColor);
     }
 
@@ -863,7 +853,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       } else if (sectionHasMedia(mediaMap, majorCustom.id)) {
         html += renderFiguresHtml(majorCustom.id, mediaMap, figureNums, 'before', priorNums);
         html += renderFiguresHtml(majorCustom.id, mediaMap, figureNums, 'after', priorNums);
-        html += renderMediaHtml(majorCustom.id, afterMedia(majorCustom.id), figureNums, brandType, undefined, safetyLegend, oneTextBoxHtml, priorNums);
+        html += renderMediaHtml(majorCustom.id, afterMedia(majorCustom.id), figureNums, brandType, tableCaptions, safetyLegend, oneTextBoxHtml, priorNums);
       }
     }
 
@@ -931,7 +921,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       };
       html += renderFiguresHtml(fixedId, overlay, figureNums, 'before', priorNums);
       html += renderFiguresHtml(fixedId, overlay, figureNums, 'after', priorNums);
-      html += renderMediaHtml(fixedId, mediaMapAfterFiguresOnly(overlay, fixedId), figureNums, brandType, undefined, safetyLegend, oneTextBoxHtml, priorNums);
+      html += renderMediaHtml(fixedId, mediaMapAfterFiguresOnly(overlay, fixedId), figureNums, brandType, tableCaptions, safetyLegend, oneTextBoxHtml, priorNums);
     };
 
     const emittedParents = new Set<string>();
@@ -1144,6 +1134,13 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
 
   printsHere.forEach((key) => opts.printedIds?.add(key));
   html += `</div>`;
+  const inOrder = figureMapInOrder(mediaMap, [...new Set(figureOrder)], listed.keys);
+  html = figureNums.resolve(html, inOrder.figureNums, inOrder.priorNums, [listed.figureNums, listed.priorNums]);
+  const tablesFirst = [...new Set(tableOrder)];
+  const tableKeys = [...tablesFirst, ...listed.keys.filter((k) => !tablesFirst.includes(k))];
+  const captions = buildTableCaptionMap(mediaMap, tableKeys, customSections, overrides.numbers);
+  html = tableCaptions.resolve(html, captions);
+  opts.tableCaptionsOut?.(captions);
   return resolveXrefPlaceholders(html, xrefHeadings, majorColor);
 }
 

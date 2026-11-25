@@ -30,7 +30,7 @@ import {
   syncedRowPdfIds,
 } from './om-attach-index';
 import { bodyFontSizeCss, tableTitleFontSizeCss } from './om-body-typo';
-import { renderOneFigureHtml } from './om-figure-html';
+import { printMarkerTag, renderOneFigureHtml } from './om-figure-html';
 import { MAJOR_SECTION_COUNT } from './om-template';
 import { renderSafetyAlertHtml, renderSafetyLegendHtml } from './om-safety';
 import { escHtml, visibleRichText, formatRichText, formatInlineMarks, formatScriptMarks } from './om-rich-text';
@@ -288,7 +288,33 @@ export function renderPageTableHtml(tbl: SectionTable, blue: string): string {
   return renderGridTable(tbl, blue);
 }
 
-let lastTableCaptions: Map<string, string> = new Map();
+/**
+ * Table captions decided after print's walk, as figure numbers are: each numbered table's caption prints as a marker
+ * (letters and digits, so the caption's escaping leaves it whole), its section goes on the shared `order`, and
+ * `resolve` writes the "Table M-N" captions numbered in print order.
+ */
+export class DeferredTableCaptions extends Map<string, string> {
+  private readonly items: string[] = [];
+  private readonly tag = printMarkerTag('tbl');
+
+  constructor(private readonly numbered: Map<string, string>, private readonly order: string[]) {
+    super();
+  }
+
+  get(key: string): string | undefined {
+    if (!this.numbered.has(key)) return undefined;
+    this.order.push(key.slice(0, key.lastIndexOf('::')));
+    this.items.push(key);
+    return `${this.tag}z${this.items.length - 1}z`;
+  }
+
+  /** `html` with every caption marker replaced by its caption from `captions` (escaped as the caption prints). */
+  resolve(html: string, captions: Map<string, string>): string {
+    if (!this.items.length) return html;
+    const re = new RegExp(`${this.tag}z(\\d+)z`, 'g');
+    return html.replace(re, (_m, i: string) => formatScriptMarks(esc(captions.get(this.items[Number(i)]) || '')));
+  }
+}
 
 export function renderMediaHtml(
   sectionKey: string,
@@ -300,7 +326,7 @@ export function renderMediaHtml(
   renderTextBox?: (box: SectionTextBox) => string,
   priorNums?: Map<string, number>,
 ): string {
-  const captions = tableCaptions || lastTableCaptions;
+  const captions = tableCaptions || new Map<string, string>();
   const media = getMedia(mediaMap, sectionKey);
   const legendHere = media.safetyLegend === true;
   const ordered = renderTextBox ? orderedTextBoxIds(media) : new Set<string>();
@@ -464,7 +490,6 @@ export function buildFigureMap(
   numberOverrides?: Record<string, string>
 ): { figureNums: Map<string, number>; priorNums: Map<string, number>; keys: string[] } {
   const keys = includeStoredFigureKeys(orderedMediaKeys(fixedIds, customByMajor, numberOverrides), mediaMap);
-  lastTableCaptions = buildPrintTableCaptionMap(mediaMap, fixedIds, customByMajor, numberOverrides);
   return {
     figureNums: assignFigureNumbers(keys, mediaMap),
     priorNums: assignFigureNumbersByArrayOrder(keys, mediaMap),
@@ -508,15 +533,6 @@ export function buildPrintTableCaptionMap(
     customByMajor,
     numberOverrides
   );
-}
-
-export function buildTableMap(
-  mediaMap: MediaMap,
-  fixedIds: string[],
-  customByMajor: Record<number, { id: string }[]>,
-  numberOverrides?: Record<string, string>
-): Map<string, string> {
-  return buildTableCaptionMap(mediaMap, orderedMediaKeys(fixedIds, customByMajor, numberOverrides), customByMajor, numberOverrides);
 }
 
 export type { MediaMap };

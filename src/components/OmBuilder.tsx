@@ -2,7 +2,7 @@
 
 import { omBuilderHref } from '@/lib/om-draft-boot';
 import { displayDocNumber, isPlaceholderDocNumber } from '@/lib/om-unnumbered';
-import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
+import { useEffect, useState, useCallback, useRef, useMemo, useDeferredValue } from 'react';
 import Link from 'next/link';
 import { type CustomSection, type AddSectionPayload } from './OmSectionInsert';
 import { DraftsList } from './DraftsList';
@@ -155,7 +155,7 @@ import { bookRole, looksPlaceholder } from '@/lib/om-book-role';
 import { skipSilentMasterServerSave } from '@/lib/om-master-silent-save';
 import { workingOf } from '@/lib/om-master-link';
 import { stickyTopOffset } from '@/lib/om-section-text';
-import { newCustomId } from '@/lib/om-new-id';
+import { bookIds, newCustomId } from '@/lib/om-new-id';
 
 export type { OmBuilderContext };
 
@@ -1393,7 +1393,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       const contextNum = (data.insertAfter || String(major)).trim();
       if (data.page) {
         const page: CustomSection = {
-          id: newCustomId('pg'),
+          id: newCustomId('pg', bookIds(customSections, mediaMapRef.current)),
           sectionNum: '0',
           title: (data.title || '').trim(),
           content: data.content || '',
@@ -1438,7 +1438,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
             textBoxes: [
               ...boxes,
               {
-                id: newCustomId('tb'),
+                id: newCustomId('tb', bookIds(customSections, prev)),
                 content: data.content || '',
                 align,
                 border: data.border !== false,
@@ -1566,15 +1566,21 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     () => Object.values(mediaMap || {}).some((m) => (m?.tables || []).some((t) => isTableLocked(t))),
     [mediaMap]
   );
+  // Locked-table captions come from a print walk; it runs on deferred values so typing stays quick.
+  const captionFields = useDeferredValue(fields);
+  const captionMedia = useDeferredValue(mediaMap);
+  const lockedCaptions = useMemo(() => {
+    if (!ctx || !anyTableLocked) return null;
+    return buildDocumentTableCaptions({ ctx, fields: captionFields, fixed: tpl.fixed, customSections, sectionOverrides, mediaMap: captionMedia });
+  }, [ctx, anyTableLocked, captionFields, tpl.fixed, customSections, captionMedia, sectionOverrides]);
   const tablePrintValue = useMemo<TablePrintContextValue>(() => {
     if (!ctx) return {};
-    const docOpts = { ctx, fields, fixed: tpl.fixed, customSections, sectionOverrides };
     // Lazy: run only when a new table is opened, so the canvas numbers it exactly as print will.
-    const nextCaptionFor = (sectionKey: string) => nextDocumentTableCaption({ ...docOpts, mediaMap }, sectionKey);
-    if (!anyTableLocked) return { nextCaptionFor };
-    const captions = buildDocumentTableCaptions({ ...docOpts, mediaMap });
-    return { captionFor: captionLookup(captions), nextCaptionFor };
-  }, [ctx, anyTableLocked, fields, tpl.fixed, customSections, mediaMap, sectionOverrides]);
+    const nextCaptionFor = (sectionKey: string) =>
+      nextDocumentTableCaption({ ctx, fields, fixed: tpl.fixed, customSections, sectionOverrides, mediaMap }, sectionKey);
+    if (!lockedCaptions) return { nextCaptionFor };
+    return { captionFor: captionLookup(lockedCaptions), nextCaptionFor };
+  }, [ctx, lockedCaptions, fields, tpl.fixed, customSections, mediaMap, sectionOverrides]);
 
   const buildPreviewHTML = (): string => {
     if (!ctx) return '';
