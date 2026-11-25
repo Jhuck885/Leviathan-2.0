@@ -26,13 +26,16 @@ export type SectionOverrides = {
   /** Removed section id -> custom section ids that sat under it when it was removed; absent when none. Editor-only (Restore removed). */
   removedUnder?: Record<string, string[]>;
   /** Deleted major's body id -> the added sections (and their text boxes) its Delete moved into the next chapter, with their places before and after (Restore puts them back); absent when none. Editor-only. */
-  movedOnDelete?: Record<string, { items: { id: string; was: MovedPlace; now: MovedPlace }[] }>;
+  movedOnDelete?: Record<string, { items: { id: string; was: MovedPlace; now: MovedPlace; seq?: number }[] }>;
   /** Deleted major's body id -> the template ids its Delete took off the page (Restore brings back only these); absent when none. Editor-only. */
   removedWith?: Record<string, string[]>;
 };
 
-/** A section's or text box's place: the builder list it sits in, its level, number and anchor. */
-export type MovedPlace = { bucket: number; index: number; level: SectionLevel; sectionNum: string; insertAfter?: string };
+/**
+ * A section's or text box's place: the builder list it sits in, its level, number and anchor, and the ids it sat
+ * after and before in that list (so it goes back between them even when others came and went since).
+ */
+export type MovedPlace = { bucket: number; index: number; level: SectionLevel; sectionNum: string; insertAfter?: string; after?: string; before?: string };
 
 export function emptySectionOverrides(): SectionOverrides {
   return { titles: {}, hidden: [], numbers: {}, pages: {} };
@@ -116,7 +119,15 @@ export function normalizeSectionOverrides(raw: unknown): SectionOverrides {
     const place = (x: unknown): MovedPlace | null => {
       const p = x as Partial<MovedPlace> | null;
       if (!p || typeof p !== 'object' || typeof p.sectionNum !== 'string' || ![1, 2, 3, 4].includes(Number(p.level)) || !Number.isInteger(p.bucket)) return null;
-      return { bucket: Number(p.bucket), index: Number.isInteger(p.index) ? Number(p.index) : 0, level: Number(p.level) as SectionLevel, sectionNum: p.sectionNum, ...(typeof p.insertAfter === 'string' ? { insertAfter: p.insertAfter } : {}) };
+      return {
+        bucket: Number(p.bucket),
+        index: Number.isInteger(p.index) ? Number(p.index) : 0,
+        level: Number(p.level) as SectionLevel,
+        sectionNum: p.sectionNum,
+        ...(typeof p.insertAfter === 'string' ? { insertAfter: p.insertAfter } : {}),
+        ...(typeof p.after === 'string' ? { after: p.after } : {}),
+        ...(typeof p.before === 'string' ? { before: p.before } : {}),
+      };
     };
     const movedOnDelete: NonNullable<SectionOverrides['movedOnDelete']> = {};
     Object.entries(o.movedOnDelete as Record<string, unknown>).forEach(([k, v]) => {
@@ -124,12 +135,13 @@ export function normalizeSectionOverrides(raw: unknown): SectionOverrides {
       if (!/^s\d+$/.test(k) || !r || !Array.isArray(r.items)) return;
       const items = r.items
         .map((it) => {
-          const i = it as { id?: unknown; was?: unknown; now?: unknown } | null;
+          const i = it as { id?: unknown; was?: unknown; now?: unknown; seq?: unknown } | null;
           const was = place(i?.was);
           const now = place(i?.now);
-          return i && typeof i.id === 'string' && was && now ? { id: i.id, was, now } : null;
+          if (!i || typeof i.id !== 'string' || !was || !now) return null;
+          return { id: i.id, was, now, ...(Number.isInteger(i.seq) ? { seq: Number(i.seq) } : {}) };
         })
-        .filter((x): x is { id: string; was: MovedPlace; now: MovedPlace } => !!x);
+        .filter((x): x is { id: string; was: MovedPlace; now: MovedPlace; seq?: number } => !!x);
       if (items.length) movedOnDelete[k] = { items };
     });
     if (Object.keys(movedOnDelete).length) out.movedOnDelete = movedOnDelete;

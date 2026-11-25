@@ -11,15 +11,18 @@ import type { CustomSection } from '@/components/OmSectionInsert';
 import type { FixedSection, SectionLevel } from './om-template';
 import { customsForCustomOnlyStep, isSoloPage, majorOfSectionNum, zipCustomSections } from './om-custom-buckets';
 import { displayDensifiedFromState, majorEmitStepsFromState, majorHeadingsFromState, type MajorHeading, type MajorHeadingInput } from './om-major-headings';
-import { compareSectionNums, depthOf, reflowSectionNumbers } from './om-section-numbering';
+import { compareSectionNums, depthOf, numberRowsInOrder, reflowSectionNumbers, sectionRowsInOrder } from './om-section-numbering';
 import { majorBodyFieldId } from './om-template';
 import { addCustomShownEdit, builderEditState, hideSectionsEdit, zipBuilderEdit } from './om-builder-edits';
 import { recordRemoved, recordRemovedUnder, restoreClosure, restoreRemoved, restoredEdit, withRemovedAfter, withRemovedUnder } from './om-restore-removed';
 import type { MovedPlace, SectionOverrides } from './om-section-overrides';
 
-/** One section or text box the Delete moved: its place before (`was`) and after (`now`). */
-export type MovedItem = { id: string; was: MovedPlace; now: MovedPlace };
-/** Deleted major's body id ('s1') -> every section and text box its Delete moved into the next chapter. */
+/**
+ * One section or text box a Delete moved: its place before (`was`) and after (`now`), and which Delete it was (`seq`,
+ * counting up), so moves by later Deletes stack on earlier ones and any Restore order undoes them exactly.
+ */
+export type MovedItem = { id: string; was: MovedPlace; now: MovedPlace; seq?: number };
+/** Major body id ('s1') -> every section and text box of that major's list a Delete moved into the next chapter. */
 export type MovedOnDelete = Record<string, { items: MovedItem[] }>;
 /** Deleted major's body id -> the template ids that Delete took off the page (not ones removed before it). */
 export type RemovedWith = Record<string, string[]>;
@@ -33,7 +36,17 @@ const placeIn = (buckets: Buckets, id: string): MovedPlace | null => {
     const index = (list || []).findIndex((c) => c.id === id);
     if (index < 0) continue;
     const c = list[index];
-    return { bucket: parseInt(k, 10) || 0, index, level: c.level as SectionLevel, sectionNum: c.sectionNum, ...(c.insertAfter ? { insertAfter: c.insertAfter } : {}) };
+    const after = list[index - 1]?.id;
+    const before = list[index + 1]?.id;
+    return {
+      bucket: parseInt(k, 10) || 0,
+      index,
+      level: c.level as SectionLevel,
+      sectionNum: c.sectionNum,
+      ...(c.insertAfter ? { insertAfter: c.insertAfter } : {}),
+      ...(after ? { after } : {}),
+      ...(before ? { before } : {}),
+    };
   }
   return null;
 };
@@ -163,20 +176,31 @@ export function joinNextChapter(input: KeepsBook): { customSections: Buckets; nu
  * Put back what the Deletes of the majors being restored moved. A section or text box goes back to its old list,
  * place, level and number while it is still in the chapter the Delete put it in (the person's own later move wins).
  */
-export function revertMoves(buckets: Buckets, record: MovedOnDelete | undefined, majorIds: string[]): { customSections: Buckets; movedOnDelete?: MovedOnDelete } {
-  if (!record) return { customSections: buckets };
-  const go = Object.keys(record).filter((k) => majorIds.includes(k));
-  if (!go.length) return { customSections: buckets, movedOnDelete: record };
-  const back = new Map<string, MovedItem>();
-  go.forEach((k) => record[k].items.forEach((it) => back.set(it.id, it)));
+export function revertMoves(
+  buckets: Buckets,
+  record: MovedOnDelete | undefined,
+  majorIds: string[]
+): { customSections: Buckets; movedOnDelete?: MovedOnDelete; back: string[] } {
+  if (!record) return { customSections: buckets, back: [] };
+  const go = new Set(Object.keys(record).filter((k) => majorIds.includes(k)));
+  if (!go.size) return { customSections: buckets, movedOnDelete: record, back: [] };
+  // Each section's moves, Delete by Delete. Restoring a major undoes its move and every later one stacked on it.
+  const chains = new Map<string, { key: string; it: MovedItem }[]>();
+  Object.entries(record).forEach(([key, r]) => r.items.forEach((it) => chains.set(it.id, [...(chains.get(it.id) || []), { key, it }])));
+  chains.forEach((ch) => ch.sort((a, b) => (a.it.seq ?? 0) - (b.it.seq ?? 0)));
+  const undo = new Map<string, { from: MovedItem; last: MovedItem }>();
+  chains.forEach((ch, id) => {
+    const first = ch.find((x) => go.has(x.key));
+    if (first) undo.set(id, { from: first.it, last: ch[ch.length - 1].it });
+  });
   const out: Buckets = {};
   const returning: { it: MovedItem; c: CustomSection }[] = [];
   Object.entries(buckets).forEach(([k, list]) => {
     const b = parseInt(k, 10) || 0;
     out[b] = [];
     (list || []).forEach((c) => {
-      const it = back.get(c.id);
-      if (it && b === it.now.bucket && c.level === it.now.level) returning.push({ it, c });
+      const u = undo.get(c.id);
+      if (u && b === u.last.now.bucket && c.level === u.last.now.level) returning.push({ it: u.from, c });
       else out[b].push(c);
     });
   });
@@ -186,14 +210,64 @@ export function revertMoves(buckets: Buckets, record: MovedOnDelete | undefined,
       const { insertAfter: _drop, ...rest } = c;
       void _drop;
       const list = out[it.was.bucket] || (out[it.was.bucket] = []);
-      list.splice(Math.min(it.was.index, list.length), 0, { ...rest, level: it.was.level, sectionNum: it.was.sectionNum, ...(it.was.insertAfter !== undefined ? { insertAfter: it.was.insertAfter } : {}) } as CustomSection);
+      const after = it.was.after ? list.findIndex((x) => x.id === it.was.after) : -1;
+      const before = it.was.before ? list.findIndex((x) => x.id === it.was.before) : -1;
+      const at = after >= 0 ? after + 1 : before >= 0 ? before : Math.min(it.was.index, list.length);
+      list.splice(at, 0, { ...rest, level: it.was.level, sectionNum: it.was.sectionNum, ...(it.was.insertAfter !== undefined ? { insertAfter: it.was.insertAfter } : {}) } as CustomSection);
     });
   Object.keys(out).forEach((k) => {
     if (!out[Number(k)].length && !buckets[Number(k)]?.length) delete out[Number(k)];
   });
-  const left: MovedOnDelete = { ...record };
-  go.forEach((k) => delete left[k]);
-  return { customSections: out, ...(Object.keys(left).length ? { movedOnDelete: left } : {}) };
+  // The undone moves leave every record: the restored majors' and the later ones stacked on them.
+  const left: MovedOnDelete = {};
+  Object.entries(record).forEach(([key, r]) => {
+    if (go.has(key)) return;
+    const items = r.items.filter((it) => {
+      const u = undo.get(it.id);
+      return !u || (it.seq ?? 0) < (u.from.seq ?? 0);
+    });
+    if (items.length) left[key] = { items };
+  });
+  return { customSections: out, ...(Object.keys(left).length ? { movedOnDelete: left } : {}), back: returning.map((r) => r.c.id) };
+}
+
+/** The records without any move of these sections. */
+function forgetMoves(record: MovedOnDelete | undefined, ids: Set<string>): MovedOnDelete | undefined {
+  if (!record || !ids.size) return record;
+  const out: MovedOnDelete = {};
+  Object.entries(record).forEach(([k, r]) => {
+    const items = r.items.filter((it) => !ids.has(it.id));
+    if (items.length) out[k] = { items };
+  });
+  return Object.keys(out).length ? out : undefined;
+}
+
+/**
+ * The records with each section's latest move ending where it is now. A Delete or Restore that renumbers or
+ * re-files a moved section (it joins the chapter before once that chapter is back) moves it, not the person;
+ * so a later Restore still finds it and takes it back. A section the person moved since stays where they put it.
+ */
+export function followMoves(record: MovedOnDelete | undefined, before: Buckets, after: Buckets, except: Set<string> = new Set()): MovedOnDelete | undefined {
+  if (!record) return record;
+  const last = new Map<string, MovedItem>();
+  Object.values(record).forEach((r) => r.items.forEach((it) => {
+    const cur = last.get(it.id);
+    if (!cur || (it.seq ?? 0) >= (cur.seq ?? 0)) last.set(it.id, it);
+  }));
+  const out: MovedOnDelete = {};
+  Object.entries(record).forEach(([k, r]) => {
+    out[k] = {
+      items: r.items.map((it) => {
+        if (last.get(it.id) !== it || except.has(it.id)) return it;
+        const was = placeIn(before, it.id);
+        const now = placeIn(after, it.id);
+        // Only a section still where the record left it is followed.
+        if (!was || !now || was.bucket !== it.now.bucket || was.level !== it.now.level) return it;
+        return { ...it, now };
+      }),
+    };
+  });
+  return out;
 }
 
 /**
@@ -246,6 +320,7 @@ export function hideSectionsBookEdit(book: KeepsBook, ids: string[], opts: { joi
   const removedUnder = recordRemovedUnder(layout, so.hidden, e.hidden, so.removedUnder);
   let buckets = zipBuilderEdit(customSections, e, tpl.fixed);
   let next: SectionOverrides = withRemovedUnder(withRemovedAfter({ ...so, hidden: e.hidden, numbers: e.numbers }, removedAfter), removedUnder);
+  if (so.movedOnDelete) next = { ...next, movedOnDelete: followMoves(so.movedOnDelete, customSections, buckets) };
   const majors = ids.filter((id) => /^s\d+$/.test(id) && !so.hidden.includes(id));
   if (!opts.joinNext || !majors.length) return { customSections: buckets, sectionOverrides: next };
   // What this Delete took off the page, so restoring the major brings back only that.
@@ -258,8 +333,16 @@ export function hideSectionsBookEdit(book: KeepsBook, ids: string[], opts: { joi
   next = { ...next, removedWith };
   const j = joinNextChapter({ tpl, customSections: buckets, sectionOverrides: next });
   if (!j) return { customSections: buckets, sectionOverrides: next };
+  // This Delete's moves stack on the earlier ones (a list moved again keeps both moves, in order).
+  const joined = new Set(Object.values(j.moved).flatMap((r) => r.items.map((it) => it.id)));
+  const prev = followMoves(next.movedOnDelete, buckets, j.customSections, joined) || {};
   buckets = j.customSections;
-  next = { ...next, numbers: j.numbers, movedOnDelete: { ...(next.movedOnDelete || {}), ...j.moved } };
+  const seq = 1 + Math.max(0, ...Object.values(prev).flatMap((r) => r.items.map((it) => it.seq ?? 0)));
+  const movedOnDelete: MovedOnDelete = { ...prev };
+  Object.entries(j.moved).forEach(([k, r]) => {
+    movedOnDelete[k] = { items: [...(prev[k]?.items || []), ...r.items.map((it) => ({ ...it, seq }))] };
+  });
+  next = { ...next, numbers: j.numbers, movedOnDelete };
   return { customSections: buckets, sectionOverrides: next };
 }
 
@@ -269,9 +352,31 @@ export function restoreSectionsBookEdit(book: KeepsBook, ids: string[]): { custo
   const closure = restoreClosure(ids, so.hidden, tpl.fixed);
   const majorsBack = closure.filter((id) => /^s\d+$/.test(id));
   const reverted = revertMoves(customSections, so.movedOnDelete, majorsBack);
+  // Moved back, the sections are numbered as the book is now (still without the majors being restored), as a
+  // Delete that kept them in place would have left them: in their own major's place, ahead of the next chapter
+  // shown. The restore then brings each back from there.
+  let start = reverted.customSections;
+  let numbers = so.numbers || {};
+  if (reverted.back.length) {
+    const back = new Set(reverted.back);
+    const all = Object.values(start).flat();
+    const rows = sectionRowsInOrder(tpl.fixed, all.filter((c) => !back.has(c.id)), numbers, so.hidden, tpl.parentHeadings || {});
+    Object.entries(start)
+      .map(([k, l]) => [parseInt(k, 10) || 0, (l || []).filter((c) => back.has(c.id) && isSection(c))] as const)
+      .filter(([, l]) => l.length)
+      .sort((a, b) => a[0] - b[0])
+      .forEach(([major, l]) => {
+        const at = rows.findIndex((r) => r.kind !== 'custom' && (parseInt(templateNumOfId(r.id, tpl.fixed), 10) || 0) > major);
+        const mine = l.map((c) => ({ kind: 'custom' as const, id: c.id, num: c.sectionNum, depth: depthOf(c.sectionNum) || c.level }));
+        rows.splice(at < 0 ? rows.length : at, 0, ...mine);
+      });
+    const flowed = numberRowsInOrder(all, rows);
+    start = zipBuilderEdit(start, { customs: flowed.customs, numbers: { ...numbers, ...flowed.numberOverrides }, hidden: so.hidden, was: { numbers, hidden: so.hidden } }, tpl.fixed);
+    numbers = { ...numbers, ...flowed.numberOverrides };
+  }
   const stay = stayRemovedOnRestore(tpl.fixed, so.hidden, ids, so.removedWith);
   const res = restoreRemoved(
-    { fixed: tpl.fixed, customs: Object.values(reverted.customSections).flat(), numberOverrides: so.numbers || {}, parentTitles: tpl.parentHeadings },
+    { fixed: tpl.fixed, customs: Object.values(start).flat(), numberOverrides: numbers, parentTitles: tpl.parentHeadings },
     so.hidden,
     ids,
     so.removedAfter,
@@ -279,14 +384,46 @@ export function restoreSectionsBookEdit(book: KeepsBook, ids: string[]): { custo
     stay
   );
   if (!res.restored.length) return { customSections, sectionOverrides: so, restored: [] };
-  const e = restoredEdit({ numbers: so.numbers || {}, hidden: so.hidden }, res);
+  const e = restoredEdit({ numbers, hidden: so.hidden }, res);
   // The reverted places are the starting point the pages follow from.
-  const buckets = zipBuilderEdit(reverted.customSections, e, tpl.fixed);
+  const zipped = zipBuilderEdit(start, e, tpl.fixed);
+  // A list the restore emptied (its sections went home) is dropped, as it was before they came into it.
+  let buckets = Object.fromEntries(Object.entries(zipped).filter(([k, l]) => (l || []).length || !(customSections[Number(k)] || []).length)) as Buckets;
+  // A moved section a restored section takes back as its own (removedUnder) is home again: its later moves are
+  // void, it keeps the anchor it had before the first of them, and it sits in its list in number order.
+  const home = new Set(res.restored.flatMap((id) => so.removedUnder?.[id] || []));
+  const firstWas = new Map<string, MovedPlace>();
+  Object.values(reverted.movedOnDelete || {}).forEach((r) =>
+    r.items.forEach((it) => {
+      if (!home.has(it.id)) return;
+      const cur = firstWas.get(it.id) && [...Object.values(reverted.movedOnDelete || {})].flatMap((x) => x.items).find((x) => x.id === it.id && x.was === firstWas.get(it.id));
+      if (!cur || (it.seq ?? 0) < (cur.seq ?? 0)) firstWas.set(it.id, it.was);
+    })
+  );
+  if (firstWas.size) {
+    buckets = Object.fromEntries(
+      Object.entries(buckets).map(([k, l]) => {
+        let list = l.map((c) => {
+          const was = firstWas.get(c.id);
+          if (!was) return c;
+          const { insertAfter: _drop, ...rest } = c;
+          void _drop;
+          return (was.insertAfter !== undefined ? { ...rest, insertAfter: was.insertAfter } : rest) as CustomSection;
+        });
+        list.filter((c) => firstWas.has(c.id)).forEach((c) => {
+          list = list.filter((x) => x.id !== c.id);
+          const at = list.findIndex((x) => isSection(x) && compareSectionNums(x.sectionNum, c.sectionNum) > 0);
+          list.splice(at < 0 ? list.length : at, 0, c);
+        });
+        return [k, list];
+      })
+    );
+  }
   const base = withRemovedUnder(withRemovedAfter({ ...so, hidden: res.hidden, numbers: res.numberOverrides }, res.removedAfter), res.removedUnder);
   const { movedOnDelete: _m, removedWith: _w, ...rest } = base;
   void _m;
   void _w;
-  const movedOnDelete = keepRecordsFor(reverted.movedOnDelete, res.hidden);
+  const movedOnDelete = keepRecordsFor(followMoves(forgetMoves(reverted.movedOnDelete, home), start, buckets), res.hidden);
   const removedWith = keepRecordsFor(so.removedWith, res.hidden);
   return {
     customSections: buckets,

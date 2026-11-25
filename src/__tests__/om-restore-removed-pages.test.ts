@@ -80,7 +80,9 @@ describe('OmBuilder restoreSections wiring', () => {
     const lib = readFileSync(join(process.cwd(), 'src/lib/om-delete-keeps.ts'), 'utf8');
     const j = lib.indexOf('export function restoreSectionsBookEdit(');
     const fn = lib.slice(j, lib.indexOf('\n}\n', j));
-    expect(fn).toContain('restoredEdit({ numbers: so.numbers || {}, hidden: so.hidden }, res)');
-    expect(fn).toContain('zipBuilderEdit(reverted.customSections, e, tpl.fixed)');
+    // From the numbers and places after the moves are undone (the same as before the restore when none are).
+    expect(fn).toContain('let numbers = so.numbers || {};');
+    expect(fn).toContain('restoredEdit({ numbers, hidden: so.hidden }, res)');
+    expect(fn).toContain('zipBuilderEdit(start, e, tpl.fixed)');
   });
 });

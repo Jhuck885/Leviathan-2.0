@@ -239,8 +239,10 @@ export function restoreRemoved(
       if (t && compareSectionNums(t, row.num) < 0) {
         under = r.depth;
         at += 1;
-      } else if (!t && ((under >= 0 && r.depth > under) || (!atStart && r.depth > row.depth))) at += 1;
-      // At the start of the book there is no row before for deeper customs to stay under.
+      } else if (!t && ((under >= 0 && r.depth > under) || ((!atStart || under >= 0) && r.depth > row.depth))) at += 1;
+      // At the start of the book there is no row before for deeper customs to stay under; once past an
+      // earlier template row (a section recorded first while the ones before it were removed, and restored
+      // after them), the customs deeper than this row stay under that row.
       else break;
     }
     return at;

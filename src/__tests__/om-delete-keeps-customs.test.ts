@@ -305,6 +305,85 @@ describe('Delete 1.0 with an added level 1 after 2.0: print, TOC, canvas and the
   }
 });
 
+/** Every order of `xs`. */
+function orders<T>(xs: T[]): T[][] {
+  if (xs.length <= 1) return [xs];
+  return xs.flatMap((x, i) => orders([...xs.slice(0, i), ...xs.slice(i + 1)]).map((r) => [x, ...r]));
+}
+const stored = (k: KeepsBook) => JSON.stringify({ customSections: k.customSections, sectionOverrides: k.sectionOverrides });
+/** What differs between two stored states, part by part (empty when they are byte-identical). */
+function storedDiff(x: KeepsBook, y: KeepsBook): string {
+  const a = JSON.parse(stored(x));
+  const b = JSON.parse(stored(y));
+  const out: string[] = [];
+  for (const part of ['customSections', 'sectionOverrides']) {
+    new Set([...Object.keys(a[part]), ...Object.keys(b[part])]).forEach((k) => {
+      if (JSON.stringify(a[part][k]) !== JSON.stringify(b[part][k])) out.push(`${part}.${k}: ${JSON.stringify(a[part][k])} vs ${JSON.stringify(b[part][k])}`);
+    });
+    if (!out.length && JSON.stringify(a[part]) !== JSON.stringify(b[part])) out.push(`${part} key order: ${Object.keys(a[part])} vs ${Object.keys(b[part])}`);
+  }
+  return out.join('\n');
+}
+
+describe('Two Deletes, and Delete all: every Restore order is exact, stored and printed (every builder)', () => {
+  type Multi = { name: string; adds: Add[]; dels: (shown: number[]) => number[][]; restores: (deleted: number[]) => number[][] };
+  const CASES: Multi[] = [
+    {
+      name: 'sections under 1.0 and 2.0; Delete 1.0 and 2.0 in either order',
+      adds: [{ major: 1, title: 'KA' }, { major: 1, title: 'KA3', level: 3, after: 'KA' }, { major: 2, title: 'KB' }],
+      dels: () => [[1, 2], [2, 1]],
+      restores: (d) => orders(d),
+    },
+    {
+      name: 'a late level 1 too; Delete 1.0 and 2.0 in either order',
+      adds: [{ major: 1, title: 'KA' }, { major: 2, title: 'KB' }, { major: 2, title: 'KL', level: 1 }],
+      dels: () => [[1, 2], [2, 1]],
+      restores: (d) => orders(d),
+    },
+    {
+      name: 'Delete every chapter (first to last, and last to first)',
+      adds: [{ major: 1, title: 'KA' }, { major: 2, title: 'KB' }],
+      dels: (shown) => [shown, [...shown].reverse()],
+      // Every order of the chapters whose Deletes moved sections (1.0, 2.0, the last), the rest after them;
+      // and the whole book first to last and last to first.
+      restores: (d) => {
+        const key = [...new Set([1, 2, d[d.length - 1]])].filter((m) => d.includes(m));
+        const rest = d.filter((m) => !key.includes(m)).sort((a, b) => a - b);
+        const asc = [...d].sort((a, b) => a - b);
+        return [...orders(key).map((o) => [...o, ...rest]), asc, [...asc].reverse()];
+      },
+    },
+  ];
+  for (const key of DROP_BUILDER_CASES) {
+    for (const c of CASES) {
+      it(`${key}: ${c.name}`, async () => {
+        const probe = await printBook(PRINT_CASES[key]);
+        if (!multi(probe)) return;
+        const tpl = tplOf(probe);
+        const hidden0 = (probe.sectionOverrides?.hidden || []) as string[];
+        const shown = tpl.sectionGroups.map((g) => g.major).filter((m) => !hidden0.includes(`s${m}`));
+        if (!shown.includes(1) || !shown.includes(2)) return;
+        const { book, keeps } = await bookWith(key, c.adds);
+        const before = html(book);
+        for (const dels of c.dels(shown)) {
+          let after = keeps;
+          for (const m of dels) after = del(after, [m]);
+          expect(after.sectionOverrides.hidden).toEqual(expect.arrayContaining(dels.map((m) => `s${m}`)));
+          for (const order of c.restores(dels)) {
+            for (const saved of [false, true]) {
+              let back = saved ? reopen(after) : after;
+              for (const m of order) back = restore(saved ? reopen(back) : back, [m]);
+              const label = `delete ${dels.join(',')} restore ${order.join(',')}${saved ? ' (saved between)' : ''}`;
+              expect(html(withState(book, back.customSections, back.sectionOverrides)), label).toBe(before);
+              expect(storedDiff(back, saved ? reopen(keeps) : keeps), label).toBe('');
+            }
+          }
+        }
+      }, 180000);
+    }
+  }
+});
+
 describe('Books saved with a stand-in before this change', () => {
   const ctxOf = (b: PrintBook) => b.ctx as unknown as OmBuilderContext;
   /** Open as the builder does: the draft through applyDraftToState, the state it sets. */
