@@ -237,10 +237,11 @@ describe('Add Section after N uses the shown number, not the template number', (
     const book = deleteMajor(await printBook(PRINT_CASES['pcn-template'])).book;
     const labels = await canvasAddLabels(book);
     const review = labels.find((l) => /Review and Approval/i.test(l.bar));
-    expect(review?.bar).toMatch(/Section 2\.0 /);
+    // Shown number 2.0: 'Section 2.0 ' here, 'SECTION 2.0—' after #230.
+    expect(review?.bar).toMatch(/section\s+2\.0/i);
     expect(review?.after, JSON.stringify(labels)).toBe('2');
     expect(labels.filter((l) => l.after && l.bar).every((l) => {
-      const shown = /Section (\S+)/.exec(l.bar)?.[1] || '';
+      const shown = /section\s+(\d+(?:\.\d+)*)/i.exec(l.bar)?.[1] || '';
       const shownMajor = shown.replace(/\.0$/, '').split('.')[0];
       const afterMajor = l.after.replace(/\.0$/, '').split('.')[0];
       return afterMajor === shownMajor;
