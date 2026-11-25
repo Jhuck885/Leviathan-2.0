@@ -217,15 +217,25 @@ describe('WET level 1 heading teal and page rules', () => {
     teal.forEach((x) => expect(x.s.startsWith('Section ') || titles.some((t) => t.includes(x.s)), x.s).toBe(true));
     titles.forEach((t) => expect(teal.some((x) => t.startsWith(x.s)), t).toBe(true));
     expect(d.filter((x) => near(x.rgb, rgbOf(WET_DEEP_BLUE))).map((x) => x.s)).toContain('manual');
-    const z535Ink = (x: { rgb: number[]; s: string }) =>
-      near(x.rgb, rgbOf('#FFFFFF')) ||
-      near(x.rgb, rgbOf('#000000')) ||
+    const PANEL_WORDS = new Set(['DANGER', 'WARNING', 'CAUTION', 'NOTICE']);
+    const whiteOrBlack = (x: { rgb: number[] }) => near(x.rgb, rgbOf('#FFFFFF')) || near(x.rgb, rgbOf('#000000'));
+    const z535PanelFill = (x: { rgb: number[] }) =>
       near(x.rgb, rgbOf('#C8102E')) ||
       near(x.rgb, rgbOf('#FF8200')) ||
       near(x.rgb, rgbOf('#FFD100')) ||
       near(x.rgb, rgbOf('#0072CE'));
-    // Body text stays grey; level 1 headings teal; links deep blue; legend/alert panel ink is Z535.
-    expect(d.every((x) => near(x.rgb, GREY) || near(x.rgb, rgbOf(WET_HEADING_TEAL)) || near(x.rgb, rgbOf(WET_DEEP_BLUE)) || z535Ink(x) || !x.s)).toBe(true);
+    // Body text stays grey; level 1 headings teal; links deep blue.
+    // White/black (and the Z535 panel fills) are accepted only as panel ink, not on other text.
+    expect(
+      d.every(
+        (x) =>
+          !x.s ||
+          near(x.rgb, GREY) ||
+          near(x.rgb, rgbOf(WET_HEADING_TEAL)) ||
+          near(x.rgb, rgbOf(WET_DEEP_BLUE)) ||
+          (PANEL_WORDS.has(x.s) && (whiteOrBlack(x) || z535PanelFill(x)))
+      )
+    ).toBe(true);
     // Same pages and words as the writer without a heading colour: only the fill of heading lines differs.
     const plain = await writeOmPdfBytes(html, 'x', { linkColor: WET_DEEP_BLUE });
     const strip = (b: Uint8Array) => drawn(b).then((r) => r.map((x) => x.s));

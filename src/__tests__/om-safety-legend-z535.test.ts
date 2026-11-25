@@ -26,6 +26,10 @@ import {
 import { SAFETY_ICON_DATA } from '@/lib/om-safety-icons';
 import { SAFETY_ALERT_SYMBOL_PNG, Z535_PANEL } from '@/lib/om-safety-style';
 import { writeOmPdfBytes } from '@/lib/om-pdf-write';
+import { applyDraftToState, type LoadedDraft, type OmBuilderContext } from '@/lib/om-builder-model';
+import { persistableDraftFingerprint } from '@/lib/om-persist-baseline';
+import { emptyCover } from '@/lib/om-front-matter';
+import { emptySectionOverrides, normalizeSectionOverrides } from '@/lib/om-section-overrides';
 import { PRINT_CASES, printBook } from './fixtures/builder-print-cases';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 
@@ -92,32 +96,32 @@ describe('Z535.6 safety legend defaults (M1, M2)', () => {
   });
 });
 
-describe('legacy stock match (M4)', () => {
-  it('treats the old default definitions as stock, so the new defaults print', () => {
+describe('legacy stock match (M4) applies to alert messages only', () => {
+  it('treats an old default *alert message* as stock, so the new defaults print', () => {
     for (const type of SAFETY_LEGEND_DEFAULT_ORDER) {
       const legacy = LEGACY_STOCK_DEFINITIONS[type];
-      expect(isStockLegendDefinition(type, legacy)).toBe(true);
+      expect(isStockLegendDefinition(type, legacy)).toBe(false);
       expect(isStockLegendDefinition(type, safetyLegendDefault(type).definition)).toBe(true);
       const eff = effectiveAlertText({ type, message: legacy });
       expect(eff.message).toBe(safetyLegendDefault(type).definition);
       expect(eff.definitionFromLegend).toBe(true);
       expect(eff.label).toBe(safetyLegendDefault(type).label);
     }
-    expect(isStockLegendLabel('NOTE', 'NOTE')).toBe(true);
+    expect(isStockLegendLabel('NOTE', 'NOTE')).toBe(false);
     expect(isStockLegendLabel('NOTE', 'NOTICE')).toBe(true);
   });
 
-  it('a stored legend override of the old default is not kept as a custom edit', () => {
+  it('a typed-back old default on the legend is kept as a custom edit', () => {
     const raw = {
       items: {
         CAUTION: { definition: LEGACY_STOCK_DEFINITIONS.CAUTION },
         NOTE: { label: 'NOTE', definition: LEGACY_STOCK_DEFINITIONS.NOTE },
       },
     };
-    expect(normalizeSafetyLegend(raw)).toBeUndefined();
+    expect(normalizeSafetyLegend(raw)).toEqual(raw);
     const rows = resolveSafetyLegend(raw);
-    expect(rows.map((r) => r.label)).toEqual(['DANGER', 'WARNING', 'CAUTION', 'NOTICE']);
-    expect(rows.find((r) => r.type === 'CAUTION')?.definition).toBe(safetyLegendDefault('CAUTION').definition);
+    expect(rows.map((r) => r.label)).toEqual(['DANGER', 'WARNING', 'CAUTION', 'NOTE']);
+    expect(rows.find((r) => r.type === 'CAUTION')?.definition).toBe(LEGACY_STOCK_DEFINITIONS.CAUTION);
   });
 
   it('a legend definition override wins; typed body text is kept', () => {
@@ -129,13 +133,93 @@ describe('legacy stock match (M4)', () => {
     expect(typed.definitionFromLegend).toBe(false);
   });
 
-  it('opening a book does not rewrite stored JSON when only legacy stock is present', () => {
+  it('opening a book does not rewrite stored JSON', () => {
     const stored = JSON.stringify({
       items: { WARNING: { definition: LEGACY_STOCK_DEFINITIONS.WARNING } },
     });
+    const snapshot = stored;
     const normalized = normalizeSafetyLegend(JSON.parse(stored));
-    expect(normalized).toBeUndefined();
+    expect(normalized).toEqual({ items: { WARNING: { definition: LEGACY_STOCK_DEFINITIONS.WARNING } } });
+    expect(stored).toBe(snapshot);
     expect(JSON.parse(stored).items.WARNING.definition).toBe(LEGACY_STOCK_DEFINITIONS.WARNING);
+  });
+
+  it('opening does not trip AutoSave: in-memory legend normalize leaves the persistable fingerprint unchanged', () => {
+    const ctx = {
+      documentNumber: 'MCI-TRT-9999997-OMM-REV0',
+      projectType: 'TRT',
+      docType: 'OMM',
+      wetTemplateId: 'plh-goby',
+      client: 'Test Client',
+      description: 'open fingerprint',
+    } as OmBuilderContext;
+    const legends: Array<unknown> = [
+      undefined,
+      { items: { NOTE: { label: 'NOTICE' } } },
+      { items: { NOTE: { label: 'NOTE' } } },
+      { items: { DANGER: { definition: LEGACY_STOCK_DEFINITIONS.DANGER } } },
+      { order: ['NOTE', 'DANGER', 'WARNING', 'CAUTION'] },
+    ];
+    const open = (legend: unknown) => {
+      const sectionOverrides = {
+        ...emptySectionOverrides(),
+        ...(legend ? { safetyLegend: legend } : {}),
+      };
+      const draft = {
+        fields: { s1_3_1: 'Follow the site safety plan.' },
+        sectionOverrides,
+        cover: emptyCover(),
+        revisionRows: [{ rev: '0', date: '2026-01-01', description: 'seed', by: 'test' }],
+        mediaMap: {},
+        customSections: {},
+        ctx,
+      } as unknown as LoadedDraft;
+      const opened = applyDraftToState(ctx, draft, {
+        setFields: () => {},
+        setMediaMap: () => {},
+        setCustomSections: () => {},
+        setCover: () => {},
+        setRevisionRows: () => {},
+        setCtx: () => {},
+        setSectionOverrides: () => {},
+      });
+      return { draft, opened, baseline: persistableDraftFingerprint(opened) };
+    };
+    for (const legend of legends) {
+      const { opened, baseline } = open(legend);
+      // AutoSave compares this tick's fingerprint to the post-open baseline; a re-normalize must not POST.
+      const again = persistableDraftFingerprint({
+        ...opened,
+        sectionOverrides: normalizeSectionOverrides(opened.sectionOverrides),
+      });
+      expect(again, JSON.stringify(legend)).toBe(baseline);
+      const reopened = applyDraftToState(ctx, {
+        fields: opened.fields,
+        customSections: opened.customSections,
+        sectionOverrides: opened.sectionOverrides,
+        mediaMap: opened.mediaMap,
+        cover: opened.cover,
+        revisionRows: opened.revisionRows,
+        ctx,
+      } as unknown as LoadedDraft, {
+        setFields: () => {},
+        setMediaMap: () => {},
+        setCustomSections: () => {},
+        setCover: () => {},
+        setRevisionRows: () => {},
+        setCtx: () => {},
+        setSectionOverrides: () => {},
+      });
+      expect(persistableDraftFingerprint(reopened), 'reopen ' + JSON.stringify(legend)).toBe(baseline);
+    }
+    // A typed edit does change the fingerprint (the gate can still save a real change).
+    const { opened, baseline } = open(undefined);
+    const edited = setLegendText(opened.sectionOverrides.safetyLegend, 'NOTE', 'label', 'NOTE');
+    const dirty = persistableDraftFingerprint({
+      ...opened,
+      sectionOverrides: { ...opened.sectionOverrides, safetyLegend: edited },
+    });
+    expect(dirty).not.toBe(baseline);
   });
 });
 
