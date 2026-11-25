@@ -282,12 +282,13 @@ export function changeLevelInBook(book: PrintBook, title: string, level: Section
 
 /**
  * Four added level-2 sections (A1–A4) plus "Late L1" made level 1 after them, then major 1
- * deleted with hideSectionsEdit (the #237 Delete: template ids of major 1 only). By default
- * (`host: 'next'`) they are added under the first template major after 1 that the book shows,
- * so after the Delete that chapter prints before Late L1. With `host: 'deleted'` they are
- * added under major 1 itself (the existing layout: A1–A4 stay visible because this Delete
- * does not stash added sections). When `withL2s` is false, only Late L1 is added before the
- * Delete. When the book shows no other major, host 'next' falls back to major 1.
+ * deleted with hideSectionsEdit (the #237 Delete: template ids of major 1 only; raw hide,
+ * not majorDeleteEdit — switch when #238 lands). By default (`host: 'next'`) they are added
+ * under the first template major after 1 that the book shows, so after the Delete that
+ * chapter prints before Late L1. With `host: 'deleted'` they are added under major 1 itself
+ * (the existing layout: A1–A4 stay visible because this Delete does not stash added
+ * sections). When `withL2s` is false, only Late L1 is added before the Delete. When the
+ * book shows no other major, host 'next' falls back to major 1.
  */
 export async function lateL1AfterDeletedMajor(caseKey: string, withL2s = true, host: 'next' | 'deleted' = 'next'): Promise<PrintBook> {
   const book = await printBook(PRINT_CASES[caseKey]);
@@ -347,6 +348,56 @@ export async function lateL1AfterDeletedMajor(caseKey: string, withL2s = true, h
  * sections and added sections have been removed, so that chapter has no level-2 to sit under.
  * Demoting it to L3 must cap at L2 (N.1), never invent N.1.1 under N.0.
  */
+
+/**
+ * L2 "E1" added after the first level-2 in chapter 1, then "Late L1" added at the end of
+ * chapter 1 and made level 1 (it shows as 2.0). No major is deleted. On ps-go-by, demoting
+ * Late L1 with previousShownNum is 1.9 / 1.8.3 / 1.8.2.1; placing after the last custom
+ * (E1) wrongly makes it 1.3 and moves the stock headings that were already before it.
+ */
+export async function e1ThenLateL1AtChapterEnd(caseKey: string): Promise<PrintBook> {
+  const book = await printBook(PRINT_CASES[caseKey]);
+  const tpl = tplOf(book);
+  const so = book.sectionOverrides || ({} as NonNullable<PrintBook['sectionOverrides']>);
+  let buckets = { ...((book.customSections || {}) as Record<number, CustomSection[]>) };
+  let numbers: Record<string, string> = { ...(so.numbers || {}) };
+  let hidden: string[] = [...(so.hidden || [])];
+  const apply = (e: BuilderEdit | { refused: string } | null) => {
+    if (!e) throw new Error(`${caseKey}: edit returned null`);
+    if ('refused' in e) throw new Error(`${caseKey}: ${e.refused}`);
+    buckets = zipBuilderEdit(buckets, e, tpl.fixed);
+    numbers = e.numbers;
+    hidden = e.hidden;
+  };
+  const state = () => builderEditState(buckets, { numbers, hidden });
+  const byTitle = (t: string) => Object.values(buckets).flat().find((c) => c.title === t) as CustomSection;
+  const numsOf = (m: number) => {
+    const own = Object.values(buckets).flat().filter((c) => !c.box && !c.page && majorOfSectionNum(c.sectionNum, 0) === m && c.level > 1);
+    const fixedNums = tpl.fixed.filter(([id, , num]) => !hidden.includes(id) && String(num).startsWith(m + '.')).map(([, , num]) => String(num));
+    return [...fixedNums, ...own.map((c) => c.sectionNum)].sort((a, b) => compareSectionNums(a, b));
+  };
+  const add = (major: number, contextNum: string, title: string) => {
+    const t = Date.now();
+    while (Date.now() === t) {
+      /* wait for the next millisecond */
+    }
+    apply(addCustomEdit(tpl.fixed, state(), { major, contextNum, level: 2, title, content: 'Text of ' + title }));
+  };
+  const start = numsOf(1);
+  add(1, start[0] || '1', 'E1');
+  const end = numsOf(1);
+  add(1, end[end.length - 1] || '1', 'Late L1');
+  apply(changeLevelEdit(tpl.fixed, state(), { major: majorOfSectionNum(byTitle('Late L1').sectionNum, 1), id: byTitle('Late L1').id, level: 1 }));
+  const nextSo = { ...so, numbers, hidden };
+  const ctx = book.ctx as unknown as Record<string, unknown> & { sectionOverrides?: Record<string, unknown> };
+  return {
+    ...book,
+    customSections: buckets,
+    sectionOverrides: nextSo,
+    ctx: { ...ctx, ...(ctx.sectionOverrides ? { sectionOverrides: { ...ctx.sectionOverrides, numbers, hidden } } : {}) } as PrintBook['ctx'],
+  } as PrintBook;
+}
+
 export async function lateL1AfterEmptyMajor(caseKey: string, major = 1): Promise<PrintBook> {
   const book = await printBook(PRINT_CASES[caseKey]);
   const tpl = tplOf(book);

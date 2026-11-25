@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { OmBuilderCanvas } from '@/components/OmBuilderCanvas';
 import { listXrefTargets } from '@/lib/om-xref';
 import { getOmTemplate } from '@/lib/om-template';
-import { parentOf, depthOf } from '@/lib/om-section-numbering';
+import { parentOf, depthOf, compareSectionNums } from '@/lib/om-section-numbering';
 import { deleteSectionConfirmText, levelChangeConfirmText } from '@/lib/om-change-level';
 import { builderEditState, changeLevelEdit } from '@/lib/om-builder-edits';
 import type { CustomSection } from '@/components/OmSectionInsert';
@@ -17,6 +17,7 @@ import {
   changeLevelInBook,
   lateL1AfterDeletedMajor,
   lateL1AfterEmptyMajor,
+  e1ThenLateL1AtChapterEnd,
   loneL1AfterHidingMajors,
   deleteMajor,
   printOf,
@@ -46,30 +47,64 @@ const bodyHeadings = (html: string) =>
     .filter((m): m is RegExpExecArray => !!m)
     .map((m) => ({ num: m[1], title: m[2] }));
 
-/** Last integer digit of a shown number; lettered suffixes (1.2b) are not a new integer. */
-const integerTail = (num: string) => {
-  const last = num.replace(/\.0$/, '').split('.').pop() || '';
-  return parseInt(last, 10);
-};
+/**
+ * A demote must not move the target relative to anything printed before it.
+ * The printed order of every heading is identical before and after, except the
+ * target's own number and level. Headings after the target may renumber when a
+ * level-1 is folded into the previous chapter.
+ *
+ * When densify prints a late L1 first (stored "2" shown as 1.0), nothing appears
+ * before it in the HTML. In that case the headings of the chapter it sits after
+ * (shown major 1) must still print before it after the demote, in the same order
+ * and with the same numbers — otherwise stock sections of that chapter would be
+ * dragged behind it.
+ */
+const titlesOf = (hs: { num: string; title: string }[]) => hs.map((h) => h.title);
 
-/** Next integer sibling after a shown number (1.9 → 1.10; 1.9.1 is not used here). */
-const nextIntegerNum = (num: string) => {
-  const parts = num.replace(/\.0$/, '').split('.');
-  parts[parts.length - 1] = String(integerTail(num) + 1);
-  return parts.join('.');
-};
-
-/** Headings printed after `fromTitle` and before `toTitle` that are not descendants of `fromTitle`. */
-const interlopersBetween = (html: string, fromTitle: string, toTitle: string): string[] => {
-  const heads = bodyHeadings(html);
-  const i = heads.findIndex((h) => h.title === fromTitle);
-  const j = heads.findIndex((h) => h.title === toTitle);
-  if (i < 0 || j < 0 || j <= i) return i < 0 || j < 0 ? [`missing:${fromTitle}/${toTitle}`] : [];
-  const parent = heads[i].num.replace(/\.0$/, '');
-  return heads.slice(i + 1, j)
-    .filter((h) => h.num !== parent && !h.num.startsWith(parent + '.'))
-    .map((h) => `${h.num} ${h.title}`);
-};
+function expectDemoteKeepsPlace(beforeHtml: string, afterHtml: string, targetTitle: string) {
+  const before = bodyHeadings(beforeHtml);
+  const after = bodyHeadings(afterHtml);
+  const bi = before.findIndex((h) => h.title === targetTitle);
+  const ai = after.findIndex((h) => h.title === targetTitle);
+  expect(bi, `not printed before demote: ${targetTitle}`).toBeGreaterThanOrEqual(0);
+  expect(ai, `not printed after demote: ${targetTitle}`).toBeGreaterThanOrEqual(0);
+  const targetAfter = after[ai];
+  const afterByTitle = new Map(after.filter((h) => h.title !== targetTitle).map((h) => [h.title, h]));
+  // A heading that printed before the target and then changed number has been
+  // shifted as a sibling — it must still print before the target. A heading
+  // that kept its number and already sorts after the target's new number (a
+  // later hole such as 1.7 Warranty while the target is inserted at 1.2) may
+  // appear after it; previousShownNum does not always count those holes.
+  const mustStayBefore = (pre: { num: string; title: string }[]) =>
+    pre.filter((h) => {
+      const n = afterByTitle.get(h.title);
+      if (!n) return true;
+      if (n.num === h.num && compareSectionNums(n.num, targetAfter.num) > 0) return false;
+      return true;
+    });
+  const pre = before.slice(0, bi);
+  if (pre.length) {
+    const stay = mustStayBefore(pre);
+    expect(after.slice(0, ai)).toEqual(stay);
+    const skip = new Set(pre.filter((h) => !stay.some((s) => s.title === h.title)).map((h) => h.title));
+    expect(titlesOf(after.filter((h) => !skip.has(h.title))), 'heading order').toEqual(
+      titlesOf(before.filter((h) => !skip.has(h.title)))
+    );
+    return;
+  }
+  const priorChapter = before.filter((h) => h.title !== targetTitle && chapterOf(h.num) === '1');
+  const stay = mustStayBefore(priorChapter);
+  const afterPre = after.slice(0, ai);
+  for (const h of stay) {
+    expect(afterPre.map((x) => x.title), `moved after ${targetTitle}: ${h.num} ${h.title}`).toContain(h.title);
+  }
+  stay.forEach((h, i) => {
+    if (i === 0) return;
+    const prev = afterPre.find((x) => x.title === stay[i - 1].title);
+    const cur = afterPre.find((x) => x.title === h.title);
+    expect(afterPre.indexOf(cur!), `${h.title} left the chapter-1 order`).toBeGreaterThan(afterPre.indexOf(prev!));
+  });
+}
 
 /** A level-3 (or deeper) heading whose parent number is not also a heading — a skipped level. */
 const skippedLevels = (html: string): string[] => {
@@ -203,10 +238,10 @@ function expectSurfacesAgree(book: Book, own: (t: string) => boolean) {
 
 describe.each(DROP_BUILDER_CASES)('demoting a late L1 after deleting major 1 stays in the chapter (%s)', (caseKey) => {
   it.each([
-    ['host next, to level 2, becomes the next level-2 in that chapter (never 2.1)', 2, 'next'],
-    ['host next, to level 3, sits under the last level-2 in that chapter (never 2.1.1)', 3, 'next'],
-    ['host deleted, to level 2, becomes the next level-2 in that chapter (1.5, never 2.1)', 2, 'deleted'],
-    ['host deleted, to level 3, sits under the last level-2 in that chapter (1.4.1, never 2.1.1)', 3, 'deleted'],
+    ['host next, to level 2, stays in that chapter (never 2.1)', 2, 'next'],
+    ['host next, to level 3, stays in that chapter (never 2.1.1)', 3, 'next'],
+    ['host deleted, to level 2, stays in that chapter (never 2.1)', 2, 'deleted'],
+    ['host deleted, to level 3, stays in that chapter (never 2.1.1)', 3, 'deleted'],
   ] as const)('%s', async (_name, level, host) => {
     const start = await lateL1AfterDeletedMajor(caseKey, true, host);
     const a4 = byTitle(start, 'A4');
@@ -215,15 +250,11 @@ describe.each(DROP_BUILDER_CASES)('demoting a late L1 after deleting major 1 sta
     expect(late0.level).toBe(1);
     expect(chapterOf(late0.sectionNum)).not.toBe(chapter);
 
+    const html0 = printOf(start).html;
     const book = applyDemote(start, level);
     const late = byTitle(book, 'Late L1');
     expect(chapterOf(late.sectionNum), late.sectionNum).toBe(chapter);
-    if (level === 2) {
-      expect(late).toMatchObject({ level: 2, sectionNum: nextIntegerNum(a4.sectionNum) });
-    } else {
-      expect(late).toMatchObject({ level: 3, sectionNum: `${a4.sectionNum}.1` });
-    }
-    expect(interlopersBetween(printOf(book).html, 'A4', 'Late L1')).toEqual([]);
+    expectDemoteKeepsPlace(html0, printOf(book).html, 'Late L1');
 
     const own = (t: string) => ownTitle(t);
     const { html, ownToc } = expectSurfacesAgree(book, own);
@@ -488,7 +519,40 @@ describe('changeLevelEdit does not return a placement when the level does not ch
   }, 180_000);
 });
 
-describe.each(DROP_BUILDER_CASES)('demote placement matches print, with no numbering gaps (%s)', (caseKey) => {
+describe('ps-go-by: E1 after 1.1, Late at the end of chapter 1, then demote', () => {
+  it.each([
+    [2, '1.9'],
+    [3, '1.8.3'],
+    [4, '1.8.2.1'],
+  ] as const)('to L%s becomes %s and does not move past headings printed before it', async (level, num) => {
+    const start = await e1ThenLateL1AtChapterEnd('ps-go-by');
+    const late0 = byTitle(start, 'Late L1');
+    expect(late0.level).toBe(1);
+    const html0 = printOf(start).html;
+    const heads0 = bodyHeadings(html0);
+    const lateH = heads0.find((h) => h.title === 'Late L1');
+    expect(lateH?.num.replace(/\.0$/, '')).toBe('2');
+    expect(heads0.some((h) => h.title === 'E1')).toBe(true);
+    const book = applyDemote(start, level);
+    const printed = bodyHeadings(printOf(book).html).find((h) => h.title === 'Late L1');
+    expect(printed?.num).toBe(num);
+    expectDemoteKeepsPlace(html0, printOf(book).html, 'Late L1');
+    const tpl = getOmTemplate(String((start.ctx as { projectType?: string }).projectType || ''), start.ctx as never);
+    const so = start.sectionOverrides || { numbers: {}, hidden: [] };
+    const buckets = (start.customSections || {}) as Record<number, CustomSection[]>;
+    const major = Number(Object.keys(buckets).find((k) => (buckets[Number(k)] || []).some((c) => c.id === late0.id)));
+    const e = changeLevelEdit(tpl.fixed, builderEditState(buckets, { numbers: so.numbers || {}, hidden: so.hidden || [] }), {
+      major,
+      id: late0.id,
+      level,
+    });
+    if (!e || 'refused' in e) throw new Error(`demote to L${level} refused: ${!e ? 'null' : e.refused}`);
+    expect(e.placedNum).toBe(printed?.num);
+    expect(levelChangeConfirmText(late0, level, 0, { level: e.placedLevel, num: e.placedNum })).toContain(`It becomes ${printed?.num}.`);
+  }, 180_000);
+});
+
+describe.each(DROP_BUILDER_CASES)('demote keeps heading order and confirm equals print (%s)', (caseKey) => {
   it.each([
     ['next', 2],
     ['next', 3],
@@ -496,9 +560,13 @@ describe.each(DROP_BUILDER_CASES)('demote placement matches print, with no numbe
     ['deleted', 2],
     ['deleted', 3],
     ['deleted', 4],
-  ] as const)('host %s to L%s: confirm It becomes N equals print, and refuse stays refused', async (host, level) => {
-    const start = await lateL1AfterDeletedMajor(caseKey, true, host);
+    ['e1', 2],
+    ['e1', 3],
+    ['e1', 4],
+  ] as const)('shape %s to L%s: confirm It becomes N equals print, and refuse stays refused', async (shape, level) => {
+    const start = shape === 'e1' ? await e1ThenLateL1AtChapterEnd(caseKey) : await lateL1AfterDeletedMajor(caseKey, true, shape);
     const draft0 = draftSnapshot(start);
+    const html0 = printOf(start).html;
     const tpl = getOmTemplate(String((start.ctx as { projectType?: string }).projectType || ''), start.ctx as never);
     const so = start.sectionOverrides || { numbers: {}, hidden: [] };
     const buckets = (start.customSections || {}) as Record<number, CustomSection[]>;
@@ -519,14 +587,11 @@ describe.each(DROP_BUILDER_CASES)('demote placement matches print, with no numbe
       return;
     }
     if (!e || !next || 'refused' in next) throw new Error(`demote to L${level} refused: ${!next ? 'null' : 'refused' in next ? next.refused : 'edit missing'}`);
-    const printed = bodyHeadings(printOf(next).html).find((h) => h.title === 'Late L1')?.num;
+    const html1 = printOf(next).html;
+    const printed = bodyHeadings(html1).find((h) => h.title === 'Late L1')?.num;
     expect(printed).toBe(e.placedNum);
     expect(levelChangeConfirmText(late0, level, 0, { level: e.placedLevel, num: e.placedNum })).toContain(`It becomes ${printed}.`);
-    expect(interlopersBetween(printOf(next).html, 'A4', 'Late L1')).toEqual([]);
-    const a4 = byTitle(next, 'A4');
-    if (a4 && e.placedLevel === 2) {
-      expect(byTitle(next, 'Late L1').sectionNum).toBe(nextIntegerNum(a4.sectionNum));
-    }
-    expectSurfacesAgree(next, ownTitle);
+    expectDemoteKeepsPlace(html0, html1, 'Late L1');
+    expectSurfacesAgree(next, (t) => t === 'Late L1' || t === 'E1' || ownTitle(t));
   }, 180_000);
 });
