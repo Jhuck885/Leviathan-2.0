@@ -15,17 +15,48 @@ export function formatTableNumber(major: number, index: number): string {
   return `Table ${major}-${index}`;
 }
 
-const TABLE_PREFIX_RE = /^table\s+\d+\s*[-–—]\s*\d+\b/i;
+const TABLE_PREFIX_RE = /^table\s+(\d+)\s*[-–—]\s*(\d+)\b/i;
 
-export function stripTableNumberPrefix(title: string): string {
+/**
+ * Titles the stock preset tables are made with. Each carries the number it had in its preset book, which is not
+ * always the number it prints with, so it is taken off whatever the number (as before).
+ */
+export const STOCK_TABLE_TITLES: ReadonlySet<string> = new Set([
+  'Table 1-1 – Pump Station Housing Unit Overview',
+  'Table 1-1 – Variable Speed Pump Station Overview',
+  'Table 3-1 – MPC Start Up Operations',
+  'Table 3-2 – Door Switch Operation Description',
+  'Table 4-1 – Maintenance Schedule',
+  'Table 4-2 – Maintenance Type Definitions',
+  'Table 5-1 – Preventive Maintenance',
+  'Table 5-1 – Troubleshooting Common Faults',
+]);
+
+/**
+ * `title` without a typed "Table M-N" at its start. With `nums` (the "M-N" numbers this table prints with now or
+ * printed with before), the prefix is taken off only when it is one of them, so a typed number that is the user's
+ * own text ("Table 9-9 STBL KA") is kept; a stock preset title loses its number either way. Without `nums` (an
+ * unnumbered table) any such prefix is taken off.
+ */
+export function stripTableNumberPrefix(title: string, nums?: readonly string[]): string {
   const t = (title || '').trim();
   const m = t.match(TABLE_PREFIX_RE);
   if (!m) return t;
+  if (nums && !nums.includes(`${Number(m[1])}-${Number(m[2])}`) && !STOCK_TABLE_TITLES.has(t)) return t;
+  // "Table 1-1.5 …" or "Table 1-1/2 …": the number goes on, so it is not this table's number.
+  if (nums && /^[.,/]\d/.test(t.slice(m[0].length))) return t;
   return t.slice(m[0].length).replace(/^\s*[-–—:]\s*/, '').trim();
 }
 
-export function applyTableNumber(title: string, major: number, index: number): string {
-  const rest = stripTableNumberPrefix(title);
+/** The "M-N" of a caption that starts with "Table M-N", or undefined. */
+export function tableNumberOf(caption: string | undefined): string | undefined {
+  const m = (caption || '').trim().match(TABLE_PREFIX_RE);
+  return m ? `${Number(m[1])}-${Number(m[2])}` : undefined;
+}
+
+/** `title` numbered "Table major-index"; a typed prefix goes only when it is that number or one in `alsoNums`. */
+export function applyTableNumber(title: string, major: number, index: number, alsoNums: readonly string[] = []): string {
+  const rest = stripTableNumberPrefix(title, [`${major}-${index}`, ...alsoNums]);
   const num = formatTableNumber(major, index);
   return rest ? `${num} – ${rest}` : num;
 }
@@ -141,7 +172,9 @@ export function buildTableCaptionMap(
   mediaMap: MediaMap,
   orderedKeys: string[],
   customByMajor: Record<number, { id: string }[]>,
-  numberOverrides?: Record<string, string>
+  numberOverrides?: Record<string, string>,
+  /** Captions the tables had in list order: a typed prefix with that number is also taken off. */
+  listedCaptions?: Map<string, string>
 ): Map<string, string> {
   const counters = new Map<number, number>();
   const out = new Map<string, string>();
@@ -152,7 +185,9 @@ export function buildTableCaptionMap(
       if (!isNumberedTable(tbl)) return;
       const next = (counters.get(major) || 0) + 1;
       counters.set(major, next);
-      out.set(`${sectionKey}::${tbl.id}`, applyTableNumber(tbl.title || '', major, next));
+      const key = `${sectionKey}::${tbl.id}`;
+      const listed = tableNumberOf(listedCaptions?.get(key));
+      out.set(key, applyTableNumber(tbl.title || '', major, next, listed ? [listed] : []));
     });
   });
   return out;

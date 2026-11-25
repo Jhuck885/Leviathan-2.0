@@ -361,6 +361,15 @@ export function listOrderFigureNumbersForTests(
   return buildFigureMap(mediaMap, m.fixedIds, m.customSections, m.overrides.numbers).figureNums;
 }
 
+/** Tests only: the table captions list order gives (the numbers tables printed with before print order). */
+export function listOrderTableCaptionsForTests(
+  opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'customSections' | 'mediaMap' | 'sectionOverrides'>
+): Map<string, string> {
+  const m = printModel(opts);
+  const mediaMap = absorbOutlineGapMedia(opts.mediaMap, m.tpl, m.overrides.numbers);
+  return buildPrintTableCaptionMap(mediaMap, m.fixedIds, m.customSections, m.overrides.numbers);
+}
+
 const NEXT_TABLE_PROBE = '__next_table__';
 
 /** The caption print gives a new grid table appended to `sectionKey`: buildDocumentTableCaptions with that table in place. */
@@ -1138,7 +1147,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
   html = figureNums.resolve(html, inOrder.figureNums, inOrder.priorNums, [listed.figureNums, listed.priorNums]);
   const tablesFirst = [...new Set(tableOrder)];
   const tableKeys = [...tablesFirst, ...listed.keys.filter((k) => !tablesFirst.includes(k))];
-  const captions = buildTableCaptionMap(mediaMap, tableKeys, customSections, overrides.numbers);
+  const captions = buildTableCaptionMap(mediaMap, tableKeys, customSections, overrides.numbers, listedCaptions);
   html = tableCaptions.resolve(html, captions);
   opts.tableCaptionsOut?.(captions);
   return resolveXrefPlaceholders(html, xrefHeadings, majorColor);
