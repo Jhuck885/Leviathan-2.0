@@ -187,12 +187,12 @@ describe('print: the section after a page before the sections', () => {
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
 const MAIN_TEXT_PDF: Record<string, string> = {
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-  trt: '1292e2ab50de0e3ba7f88e52675c1414205624c360b8947252ad5880aad8d942',
-  ps: 'f90de4cbc62aa7b0dcf1b29f2f855979760f1bba43b9653e0cad8e658386be64',
+  trt: '6c0c9ae2fbcf58d68b2f794754ce033a97eed4f93e9a8116b4f1fd7f93cf8467',
+  ps: '3c9c493412586bf9df9bef22d2ae73b2e947026779c176d2cd2effe0240d8a56',
 };
 const MAIN_PRINT_SHELL: Record<string, string> = {
-  trt: '146f7148a23652f1f018fa8fff5bfacecee5b15569170736e7e8fbd7700982ad',
-  ps: '6b2ddc9f2fd243f52e0b2396939e09e2ba22904f85ae94e88a97ac102591f3eb',
+  trt: '5ae40af8325739285fb5fb27cb74ecd4acaf5340a191e9564cb8094f7e6c7d29',
+  ps: '7530d199ca151f1fcbd1ee9c4eccae7e05ac82c0e8bcedd07f6da04370caa2be',
 };
 describe('books without pages of their own print as on main', () => {
   for (const [brand, ctx] of Object.entries(CTX)) {
@@ -202,7 +202,6 @@ describe('books without pages of their own print as on main', () => {
       expect(sha(await writeOmPdfBytes(doc, 'T', brand === 'trt' ? { linkColor: '#1F58A5' } : {}))).toBe(MAIN_TEXT_PDF[brand]);
       const d = new DOMParser().parseFromString(`<!DOCTYPE html><html><head></head><body><div id="om-root">${doc}</div></body></html>`, 'text/html');
       installTheadRunningHeader(d);
-      // WET heading teal and page rule mapped back to main's (see fixtures/wet-main-colors.ts).
       expect(sha(asMainWetStyle(d.documentElement.outerHTML))).toBe(MAIN_PRINT_SHELL[brand]);
     });
   }

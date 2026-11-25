@@ -4,8 +4,8 @@
  *
  * Chrome CDP measures:
  *   - icon bottom <= first text line bottom + 2px
- *   - wrapped line 2 left == WARNING: label left (hanging indent)
- * This fails on main a4fd963 (26px icon) and passes after the 1.2em bare sizing.
+ *   - message wraps to >=2 lines beside the WARNING chip
+ * The hanging "WARNING:" indent was replaced by a compact Z535 panel chip.
  */
 /** @vitest-environment node */
 import { spawn } from 'node:child_process';
@@ -26,7 +26,7 @@ const TWO_LINE_MSG =
   'Risk of injury from rotating fan blades. Remove all power to the fans before opening the fan grill and wait until all motion stops.';
 
 describe('bare alert icon beside line 1 (Chrome)', () => {
-  it('icon fits in line 1 (bottom ≤ line-1 bottom + 2px) and line 2 hangs under WARNING:', async () => {
+  it('chip symbol stays on line 1 and the message wraps beside the WARNING chip', async () => {
     if (!CHROME) {
       if (process.env.CI) throw new Error('No Chrome found (set CHROME_BIN)');
       return;
@@ -108,17 +108,16 @@ describe('bare alert icon beside line 1 (Chrome)', () => {
         {
           expression: `(() => {
             const icon = document.querySelector('.om-safety-icon img');
-            const label = document.querySelector('.om-safety-label');
-            const text = document.querySelector('.om-safety-text');
-            if (!icon || !label || !text) return { ok: false, why: 'missing nodes' };
+            const chip = document.querySelector('.om-safety-chip') || document.querySelector('.om-safety-label');
+            const msg = document.querySelector('.om-safety-msg');
+            if (!icon || !chip || !msg) return { ok: false, why: 'missing nodes' };
             const ir = icon.getBoundingClientRect();
-            const lr = label.getBoundingClientRect();
-            // Line boxes of the hanging text block (label + message).
+            const cr = chip.getBoundingClientRect();
             const range = document.createRange();
-            range.selectNodeContents(text);
+            range.selectNodeContents(msg);
             const lineRects = [...range.getClientRects()].filter((r) => r.width > 2 && r.height > 2);
             if (lineRects.length < 2) {
-              return { ok: false, why: 'expected >=2 line boxes', lineCount: lineRects.length, textH: text.getBoundingClientRect().height };
+              return { ok: false, why: 'expected >=2 message line boxes', lineCount: lineRects.length, msgH: msg.getBoundingClientRect().height };
             }
             const line1 = lineRects[0];
             const line2 = lineRects[1];
@@ -126,10 +125,12 @@ describe('bare alert icon beside line 1 (Chrome)', () => {
               ok: true,
               iconH: ir.height,
               iconBottom: ir.bottom,
-              line1Bottom: line1.bottom,
-              overshoot: ir.bottom - line1.bottom,
-              labelLeft: lr.left,
+              chipBottom: cr.bottom,
+              overshoot: ir.bottom - cr.bottom,
+              msgLine1Left: line1.left,
               line2Left: line2.left,
+              chipRight: cr.right,
+              msgLeft: msg.getBoundingClientRect().left,
               lineCount: lineRects.length,
             };
           })()`,
@@ -156,13 +157,14 @@ describe('bare alert icon beside line 1 (Chrome)', () => {
       const v = result.value;
       expect(v.ok, v.why || 'measure failed').toBe(true);
       expect(v.lineCount!, 'body should wrap to ≥2 lines').toBeGreaterThanOrEqual(2);
-      // Icon ~one line: must not extend past line 1 by more than 2px (fails on 26px main icon).
+      // Symbol stays inside the chip (one line), not a 26px block on the message.
       expect(
         v.overshoot!,
-        `iconBottom(${v.iconBottom}) - line1Bottom(${v.line1Bottom}) = ${v.overshoot}; iconH=${v.iconH}`,
+        `iconBottom(${v.iconBottom}) - chipBottom(${(v as { chipBottom?: number }).chipBottom}) = ${v.overshoot}; iconH=${v.iconH}`,
       ).toBeLessThanOrEqual(2);
-      // Hanging wrap: line 2 starts under WARNING: (label left), not under the icon.
-      expect(Math.abs(v.line2Left! - v.labelLeft!), `line2Left=${v.line2Left} labelLeft=${v.labelLeft}`).toBeLessThanOrEqual(2);
+      // Message wraps under itself, to the right of the chip.
+      expect(Math.abs(v.line2Left! - (v as { msgLine1Left?: number }).msgLine1Left!), `line2Left=${v.line2Left} msgLine1Left=${(v as { msgLine1Left?: number }).msgLine1Left}`).toBeLessThanOrEqual(2);
+      expect((v as { chipRight?: number }).chipRight!, 'chip should sit left of the message').toBeLessThanOrEqual(((v as { msgLeft?: number }).msgLeft || 0) + 2);
     } finally {
       if (chrome.exitCode === null && chrome.signalCode === null) {
         chrome.kill('SIGKILL');
