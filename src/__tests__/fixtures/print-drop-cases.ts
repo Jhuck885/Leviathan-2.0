@@ -4,7 +4,7 @@
 // Built from the template bundles and the RO Template preset only (9999997 test job, no database book).
 import type { CustomSection } from '@/components/OmSectionInsert';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
-import { addCustomEdit, builderEditState, changeLevelEdit, hideSectionsEdit, moveCustomEdit, zipBuilderEdit, type BuilderEdit } from '@/lib/om-builder-edits';
+import { addCustomEdit, builderEditState, changeLevelEdit, deleteCustomEdit, hideSectionsEdit, moveCustomEdit, zipBuilderEdit, type BuilderEdit } from '@/lib/om-builder-edits';
 import { compareSectionNums } from '@/lib/om-section-numbering';
 import { idsForMajor } from '@/lib/om-hide-sections';
 import { displayDensifiedFromState, majorEmitStepsFromState } from '@/lib/om-major-headings';
@@ -161,13 +161,20 @@ export function tocAndBodyCustoms(html: string, customs: CustomSection[]): { toc
   return { toc, body };
 }
 
+/** After the Delete: delete the late L1, or change it to level 2 or 3 (as the builder's row actions do). */
+export type AfterDelete = 'delete-l1' | 'level-2' | 'level-3';
+
 /**
- * Majors 1 and 2 both with added sections, the last one in major 2 made level 1, built through the
- * builder's own edits (addCustomEdit, changeLevelEdit, hideSectionsEdit, zipBuilderEdit). `deleted` picks
- * which majors the Delete hides; `raw` hides them without the edit's renumber and refile, as a saved book
- * from before the refile can hold them.
+ * Two added sections ("Two M<n> A", "Two M<n> B") under each of `majors`, plus "Two M<n> Late L1" made
+ * level 1 under `lateL1In`, built through the builder's own edits (addCustomEdit, changeLevelEdit,
+ * hideSectionsEdit, zipBuilderEdit, deleteCustomEdit). `deleted` are the majors the Delete hides; `raw` hides
+ * them without the edit's renumber and refile, as a saved book from before the refile can hold them; `then`
+ * is one more edit on the late L1 after the Delete.
  */
-export async function twoMajorBook(caseKey: string, deleted: 'both' | 'two', raw = false): Promise<PrintBook> {
+export async function deletedMajorsBook(
+  caseKey: string,
+  spec: { majors: readonly number[]; lateL1In?: number; deleted: readonly number[]; raw?: boolean; then?: AfterDelete }
+): Promise<PrintBook> {
   const book = await printBook(PRINT_CASES[caseKey]);
   const tpl = tplOf(book);
   const so = book.sectionOverrides || ({} as NonNullable<PrintBook['sectionOverrides']>);
@@ -183,6 +190,7 @@ export async function twoMajorBook(caseKey: string, deleted: 'both' | 'two', raw
   };
   const state = () => builderEditState(buckets, { numbers, hidden });
   const byTitle = (t: string) => Object.values(buckets).flat().find((c) => c.title === t) as CustomSection;
+  const bucketOf = (id: string) => Number(Object.keys(buckets).find((k) => (buckets[Number(k)] || []).some((c) => c.id === id)));
   const lastOf = (m: number) => {
     const own = Object.values(buckets).flat().filter((c) => !c.box && !c.page && majorOfSectionNum(c.sectionNum, 0) === m && c.level > 1);
     const fixedNums = tpl.fixed.filter(([id, , num]) => !hidden.includes(id) && num.startsWith(m + '.')).map(([, , num]) => num);
@@ -197,15 +205,22 @@ export async function twoMajorBook(caseKey: string, deleted: 'both' | 'two', raw
     }
     apply(addCustomEdit(tpl.fixed, state(), { major, contextNum, level: 2, title, content: 'Text of ' + title }));
   };
-  add(1, lastOf(1), 'Two M1 A');
-  add(1, byTitle('Two M1 A').sectionNum, 'Two M1 B');
-  add(2, lastOf(2), 'Two M2 A');
-  add(2, byTitle('Two M2 A').sectionNum, 'Two M2 B');
-  add(2, byTitle('Two M2 B').sectionNum, 'Two M2 Late L1');
-  apply(changeLevelEdit(tpl.fixed, state(), { major: majorOfSectionNum(byTitle('Two M2 Late L1').sectionNum, 2), id: byTitle('Two M2 Late L1').id, level: 1 }));
-  const ids = deleted === 'both' ? [...idsForMajor(tpl.fixed, 1), ...idsForMajor(tpl.fixed, 2)] : idsForMajor(tpl.fixed, 2);
-  if (raw) hidden = [...hidden, ...ids];
+  const late = (m: number) => `Two M${m} Late L1`;
+  spec.majors.forEach((m) => {
+    add(m, lastOf(m), `Two M${m} A`);
+    add(m, byTitle(`Two M${m} A`).sectionNum, `Two M${m} B`);
+    if (m !== spec.lateL1In) return;
+    add(m, byTitle(`Two M${m} B`).sectionNum, late(m));
+    apply(changeLevelEdit(tpl.fixed, state(), { major: majorOfSectionNum(byTitle(late(m)).sectionNum, m), id: byTitle(late(m)).id, level: 1 }));
+  });
+  const ids = spec.deleted.flatMap((m) => idsForMajor(tpl.fixed, m));
+  if (spec.raw) hidden = [...hidden, ...ids];
   else apply(hideSectionsEdit(tpl, state(), ids));
+  if (spec.then && spec.lateL1In) {
+    const l1 = byTitle(late(spec.lateL1In));
+    if (spec.then === 'delete-l1') apply(deleteCustomEdit(tpl.fixed, state(), { major: bucketOf(l1.id), id: l1.id }));
+    else apply(changeLevelEdit(tpl.fixed, state(), { major: bucketOf(l1.id), id: l1.id, level: spec.then === 'level-2' ? 2 : 3 }));
+  }
   const nextSo = { ...so, numbers, hidden };
   const ctx = book.ctx as unknown as Record<string, unknown> & { sectionOverrides?: Record<string, unknown> };
   return {
@@ -214,6 +229,11 @@ export async function twoMajorBook(caseKey: string, deleted: 'both' | 'two', raw
     sectionOverrides: nextSo,
     ctx: { ...ctx, ...(ctx.sectionOverrides ? { sectionOverrides: { ...ctx.sectionOverrides, numbers, hidden } } : {}) } as PrintBook['ctx'],
   } as PrintBook;
+}
+
+/** Majors 1 and 2 with added sections and a late L1 in major 2; `deleted` picks the majors the Delete hides. */
+export function twoMajorBook(caseKey: string, deleted: 'both' | 'two', raw = false): Promise<PrintBook> {
+  return deletedMajorsBook(caseKey, { majors: [1, 2], lateL1In: 2, deleted: deleted === 'both' ? [1, 2] : [2], raw });
 }
 
 /** Every bucket's added sections without a heading step (customsWithoutStep over all buckets). */

@@ -1095,7 +1095,11 @@ export function OmBuilderCanvas(props: {
                           />
                         );
                       })()}
-                      {renderSlice(String(major), firstFieldNum)}
+                      {/* Added sections before the first template section, by the number the major shows
+                          (a template major shown under an earlier number once a major before it is deleted).
+                          Text boxes anchored at the template number still paint here. */}
+                      {renderSlice(String(shown), firstFieldNum)}
+                      {shown !== major ? renderSlice(String(major), firstFieldNum) : null}
                     </div>
                     {filteredSubs.map((sub) => {
                       const parentId = fieldIdFromSectionNum(sub.key);

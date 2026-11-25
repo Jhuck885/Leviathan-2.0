@@ -7,6 +7,8 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
 import { OmBuilderCanvas } from '@/components/OmBuilderCanvas';
+import { listXrefTargets } from '@/lib/om-xref';
+import { getOmTemplate } from '@/lib/om-template';
 import type { CustomSection } from '@/components/OmSectionInsert';
 import {
   DROP_BUILDER_CASES,
@@ -16,6 +18,7 @@ import {
   allCustomsWithoutStep,
   customsWithoutStep,
   deleteMajor,
+  deletedMajorsBook,
   dropBook,
   moveInBook,
   printOf,
@@ -151,5 +154,52 @@ describe.each(DROP_BUILDER_CASES)('moving sections after deleting majors 1 and 2
     const painted = await canvasCustoms(book, new Set(titleOf.keys()));
     expect([...painted].sort()).toEqual([...titleOf.keys()].sort());
     expect(own(painted.map((id) => titleOf.get(id)))).toEqual(tocOwn);
+  }, 180_000);
+});
+
+// Deleted majors whose own added sections have no level-1 section (SG's M3): their sections are numbered
+// under another major (1.3, 1.4, ...). They print, paint and list in the nav under the numbers the TOC
+// shows, under one heading per major, whether the bucket never had an L1 or lost it after the Delete.
+const navCustoms = (book: Book, ids: Set<string>) => {
+  const ctx = book.ctx as unknown as Record<string, unknown>;
+  const tpl = getOmTemplate(String(ctx.projectType || ''), ctx as never);
+  return listXrefTargets({
+    fixed: tpl.fixed,
+    customSections: (book.customSections || {}) as Record<number, CustomSection[]>,
+    overrides: book.sectionOverrides as never,
+    parentHeadings: tpl.parentHeadings,
+  })
+    .filter((t) => ids.has(t.id))
+    .map((t) => `${t.num} ${t.title}`);
+};
+describe.each(DROP_BUILDER_CASES)('deleted majors without an added level-1 section (%s)', (caseKey) => {
+  it.each([
+    ['(a) majors 1 and 2 deleted, no added L1', { majors: [1, 2], deleted: [1, 2] }, 4],
+    ['(b) majors 1 and 2 deleted, then the L1 deleted', { majors: [1, 2], lateL1In: 2, deleted: [1, 2], then: 'delete-l1' }, 4],
+    ['(b) majors 1 and 2 deleted, then the L1 changed to L2', { majors: [1, 2], lateL1In: 2, deleted: [1, 2], then: 'level-2' }, 5],
+    ['(b) majors 1 and 2 deleted, then the L1 changed to L3', { majors: [1, 2], lateL1In: 2, deleted: [1, 2], then: 'level-3' }, 5],
+    ['(c) majors 1, 2 and 3 deleted, only major 3 has an L1', { majors: [1, 2, 3], lateL1In: 3, deleted: [1, 2, 3] }, 7],
+  ] as const)('%s', async (_name, spec, count) => {
+    const book = await deletedMajorsBook(caseKey, spec);
+    const customs = customsOf(book);
+    expect(allCustomsWithoutStep(book).map((s) => s.title)).toEqual([]);
+    const { html, printedIds } = printOf(book);
+    const heads = majorHeadings(html);
+    expect(heads.filter((n, i) => heads.indexOf(n) !== i)).toEqual([]);
+    customs.forEach((c) => expect(printedIds.has(c.id), c.title).toBe(true));
+    const { toc, body } = tocAndBodyCustoms(html, customs);
+    expect(body).toEqual(toc);
+    const ownOf = (l: string[]) => l.filter((t) => t.slice(t.indexOf(' ') + 1).startsWith('Two '));
+    const tocOwn = ownOf(toc);
+    expect(tocOwn).toHaveLength(count);
+    // The nav pane lists them under the same numbers, in the same order.
+    // (The nav labels a major "2" where the TOC prints "2.0".)
+    const major0 = (l: string[]) => l.map((t) => t.replace(/^(\d+) /, '$1.0 '));
+    expect(major0(ownOf(navCustoms(book, new Set(customs.map((c) => c.id)))))).toEqual(tocOwn);
+    // The editor canvas paints each added section once, the test's own in the TOC's order.
+    const titleOf = new Map(customs.map((c) => [c.id, String(c.title)]));
+    const painted = await canvasCustoms(book, new Set(titleOf.keys()));
+    expect([...painted].sort()).toEqual([...titleOf.keys()].sort());
+    expect(painted.map((id) => titleOf.get(id)).filter((t) => t?.startsWith('Two '))).toEqual(tocOwn.map((t) => t.slice(t.indexOf(' ') + 1)));
   }, 180_000);
 });
