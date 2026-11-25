@@ -29,6 +29,7 @@ import { manualStatusFields, type ManualStatus } from '@/lib/om-unnumbered';
 import { isPsWtp } from '@/lib/om-ps-templates';
 import type { PersistableDraftSlice } from '@/lib/om-persist-baseline';
 import { WTP_HIDDEN, WTP_TITLES } from '@/lib/om-presets/ftx-wtp-verbiage';
+import { newCustomId } from './om-new-id';
 
 export interface OmBuilderContext {
   documentNumber: string;
@@ -221,7 +222,7 @@ export function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
       const badBefore = solo && !before && rawBefore !== undefined && rawBefore !== null && rawBefore !== '';
       const align = textAlignOf(item.align);
       return {
-        id: String(item.id || 'c' + Date.now() + i),
+        id: String(item.id || newCustomId('c')),
         sectionNum: solo ? '0' : sectionNum,
         title: isBox || solo ? (storedTitle === 'Custom' ? '' : storedTitle) : storedTitle || 'Custom',
         content: String(item.content || ''),

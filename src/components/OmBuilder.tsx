@@ -155,6 +155,7 @@ import { bookRole, looksPlaceholder } from '@/lib/om-book-role';
 import { skipSilentMasterServerSave } from '@/lib/om-master-silent-save';
 import { workingOf } from '@/lib/om-master-link';
 import { stickyTopOffset } from '@/lib/om-section-text';
+import { newCustomId } from '@/lib/om-new-id';
 
 export type { OmBuilderContext };
 
@@ -1392,7 +1393,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       const contextNum = (data.insertAfter || String(major)).trim();
       if (data.page) {
         const page: CustomSection = {
-          id: 'pg' + Date.now(),
+          id: newCustomId('pg'),
           sectionNum: '0',
           title: (data.title || '').trim(),
           content: data.content || '',
@@ -1437,7 +1438,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
             textBoxes: [
               ...boxes,
               {
-                id: 'tb' + Date.now(),
+                id: newCustomId('tb'),
                 content: data.content || '',
                 align,
                 border: data.border !== false,
