@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import type { SafetyAlertType } from '@/lib/om-media';
 import { SAFETY_ALERT_TYPES } from '@/lib/om-media';
-import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from '@/lib/om-safety-icons';
 import {
   effectiveAlertLabel,
   effectiveAlertText,
@@ -11,10 +10,11 @@ import {
   safeAlertType,
 } from '@/lib/om-safety';
 import { FollowsLegendHint, useSafetyLegend } from './om-safety-legend-context';
+import { SafetyPanelChip, safetySelectPanelStyle } from './SafetyPanelChip';
 
 /**
- * Compact in-cell alert chrome (borderless hanging look, same type picker + message
- * patterns as OmSafetyAlertRow). Edits the marker stored in the cell string.
+ * Compact in-cell alert chrome (panel chip + type picker + message),
+ * same type picker + message patterns as OmSafetyAlertRow. Edits the marker stored in the cell string.
  */
 export function OmCellSafetyAlert({
   type,
@@ -28,8 +28,6 @@ export function OmCellSafetyAlert({
   onRemove: () => void;
 }) {
   const t = safeAlertType(type);
-  const src = SAFETY_ICON_DATA[t];
-  const s = SAFETY_ICON_SIZE_PX;
   const [draft, setDraft] = useState<string | null>(null);
   const legend = useSafetyLegend();
   const eff = effectiveAlertText({ type: t, message }, legend);
@@ -41,27 +39,21 @@ export function OmCellSafetyAlert({
       className="flex items-start gap-1.5 px-2 py-1 my-0.5 bg-amber-50/40 text-[11px]"
       data-om-cell-alert=""
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={src}
-        alt={t}
-        width={s}
-        height={s}
-        className="shrink-0 mt-0.5"
-        style={{ width: s, height: s, display: 'block' }}
-      />
-      <select
-        aria-label="Safety alert type"
-        value={t}
-        onChange={(e) => onChange({ type: e.target.value as SafetyAlertType })}
-        className="shrink-0 bg-transparent font-bold tracking-wide text-[11px] border-0 focus:outline-none cursor-pointer max-w-[7.5rem]"
-      >
-        {SAFETY_ALERT_TYPES.map((level) => (
-          <option key={level} value={level}>
-            {effectiveAlertLabel(level, legend)}
-          </option>
-        ))}
-      </select>
+      <SafetyPanelChip type={t} label={eff.label} compact className="shrink-0 mt-0.5">
+        <select
+          aria-label="Safety alert type"
+          value={t}
+          onChange={(e) => onChange({ type: e.target.value as SafetyAlertType })}
+          className="shrink-0 bg-transparent font-bold tracking-wide text-[11px] border-0 focus:outline-none cursor-pointer max-w-[7.5rem]"
+          style={safetySelectPanelStyle(t)}
+        >
+          {SAFETY_ALERT_TYPES.map((level) => (
+            <option key={level} value={level}>
+              {effectiveAlertLabel(level, legend)}
+            </option>
+          ))}
+        </select>
+      </SafetyPanelChip>
       <textarea
         aria-label="Safety alert text"
         value={shown}

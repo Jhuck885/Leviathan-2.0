@@ -57,7 +57,7 @@ import { effectiveAlertLabel } from '@/lib/om-safety';
 import { useSafetyLegend, useSetSafetyLegend } from './om-safety-legend-context';
 import { SafetyLegendEditor } from './SafetyLegendEditor';
 import { SafetyLegendPreview } from './SafetyLegendPreview';
-import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from '@/lib/om-safety-icons';
+import { SafetyPanelChip } from './SafetyPanelChip';
 import { OmTableColSliders, columnMenuLabel } from './OmTableColSliders';
 import { TableMenu, type TableMenuItem } from './TableMenu';
 import { OmPageBreakMarker } from './OmPageBreakMarker';
@@ -1481,15 +1481,7 @@ export function SectionMediaControls({
                   alertType === t ? 'border-[#1565A3] ring-1 ring-[#1565A3]' : 'border-gray-300'
                 }`}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={SAFETY_ICON_DATA[t]}
-                  alt=""
-                  width={SAFETY_ICON_SIZE_PX}
-                  height={SAFETY_ICON_SIZE_PX}
-                  style={{ width: SAFETY_ICON_SIZE_PX, height: SAFETY_ICON_SIZE_PX }}
-                />
-                {effectiveAlertLabel(t, safetyLegend)}
+                <SafetyPanelChip type={t} label={effectiveAlertLabel(t, safetyLegend)} compact />
               </button>
             ))}
           </div>
