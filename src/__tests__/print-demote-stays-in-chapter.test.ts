@@ -9,6 +9,8 @@ import { OmBuilderCanvas } from '@/components/OmBuilderCanvas';
 import { listXrefTargets } from '@/lib/om-xref';
 import { getOmTemplate } from '@/lib/om-template';
 import { parentOf, depthOf } from '@/lib/om-section-numbering';
+import { levelChangeConfirmText } from '@/lib/om-change-level';
+import { builderEditState, changeLevelEdit } from '@/lib/om-builder-edits';
 import type { CustomSection } from '@/components/OmSectionInsert';
 import {
   DROP_BUILDER_CASES,
@@ -214,4 +216,38 @@ describe('Add Section after N uses the shown number, not the template number', (
       return afterMajor === shownMajor;
     })).toBe(true);
   }, 180_000);
+});
+
+
+describe.each(DROP_BUILDER_CASES)('cap confirm says it capped (%s)', (caseKey) => {
+  it("names Level 2, why it can't go to Level 3, and the printed number", async () => {
+    const start = await lateL1AfterEmptyMajor(caseKey, 1);
+    const late = byTitle(start, 'Late L1');
+    const tpl = getOmTemplate(String((start.ctx as { projectType?: string }).projectType || ''), start.ctx as never);
+    const so = start.sectionOverrides || { numbers: {}, hidden: [] };
+    const buckets = (start.customSections || {}) as Record<number, CustomSection[]>;
+    const major = Number(Object.keys(buckets).find((k) => (buckets[Number(k)] || []).some((c) => c.id === late.id)));
+    const e = changeLevelEdit(tpl.fixed, builderEditState(buckets, { numbers: so.numbers || {}, hidden: so.hidden || [] }), { major, id: late.id, level: 3 });
+    if (!e || 'refused' in e) throw new Error(`cap edit refused: ${!e ? 'null' : e.refused}`);
+    const text = levelChangeConfirmText(late, 3, 0, { level: e.placedLevel, num: e.placedNum });
+    expect(text).toBe(
+      `Change "${late.title}" to Level 2? It can't go to Level 3 here: there's no Level 2 section above it in this chapter. It becomes ${e.placedNum}. TOC and numbering will update.`
+    );
+    const book = applyDemote(start, 3);
+    const printed = bodyHeadings(printOf(book).html).find((h) => h.title === 'Late L1')?.num;
+    expect(printed).toBe(e.placedNum);
+    expect(text).toContain(`It becomes ${printed}.`);
+  }, 180_000);
+});
+
+describe('level-change confirm drops the stored number', () => {
+  it('a non-cap change asks by title and the placed level, not the stored section number', () => {
+    const target = { id: 'x', title: 'Late L1', sectionNum: '2', level: 1, content: '' } as CustomSection;
+    expect(levelChangeConfirmText(target, 2, 0, { level: 2, num: '1.5' })).toBe(
+      'Change "Late L1" to Level 2? TOC and numbering will update.'
+    );
+    expect(levelChangeConfirmText(target, 2, 2, { level: 2, num: '1.5' })).toBe(
+      'Change "Late L1" to Level 2? Its 2 subsection(s) move with it, one level down each, and keep their text. TOC and numbering will update.'
+    );
+  });
 });

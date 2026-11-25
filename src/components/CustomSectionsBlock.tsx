@@ -152,7 +152,10 @@ export function CustomSectionsBlock({
       window.alert(result.refused);
       return;
     }
-    if (!window.confirm(levelChangeConfirmText(target, level, customSubsections(target, sections).length))) return;
+    const placed = result?.placedLevel && result.placedNum
+      ? { level: result.placedLevel, num: result.placedNum }
+      : { level, num: target.sectionNum };
+    if (!window.confirm(levelChangeConfirmText(target, level, customSubsections(target, sections).length, placed))) return;
     if (result) onChange(result.customs);
     else onChange(sections.map((s) => (s.id === id ? { ...s, level } : s)));
   }

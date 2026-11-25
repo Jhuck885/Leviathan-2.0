@@ -18,7 +18,13 @@ export type LevelChangeResult = {
   numberOverrides: NumberOverrides;
   /** Set when the change is refused; customs and numberOverrides are then unchanged. */
   refused?: string;
+  /** The level the section is actually placed at (capped below the requested level when needed). */
+  placedLevel?: SectionLevel;
+  /** The section number after the change, in the same numbering print uses. */
+  placedNum?: string;
 };
+
+export type LevelPlacement = { level: SectionLevel; num: string };
 
 const anchorOf = (s: CustomSection) => String(s.insertAfter || s.sectionNum || '').trim();
 
@@ -30,10 +36,26 @@ export function customSubsections(target: CustomSection, customs: CustomSection[
   );
 }
 
-export function levelChangeConfirmText(target: CustomSection, nextLevel: SectionLevel, subsectionCount: number): string {
-  const head = `Change ${target.sectionNum} "${target.title}" to Level ${nextLevel}?`;
+/**
+ * Confirm copy for a planned level change. Both the builder and the section-row
+ * handler use this, and both pass `placed` from the edit already planned
+ * (`changeCustomLevel` / `changeLevelEdit`), so the question names the level
+ * that will actually be applied. A cap (requested L3, placed L2) says so and
+ * names the resulting number. The heading drops the section number (the card
+ * already shows the number) so a stored "2" is not quoted when the card says 2.0.
+ */
+export function levelChangeConfirmText(
+  target: CustomSection,
+  requestedLevel: SectionLevel,
+  subsectionCount: number,
+  placed: LevelPlacement
+): string {
+  const head = `Change "${target.title}" to Level ${placed.level}?`;
+  if (placed.level !== requestedLevel) {
+    return `${head} It can't go to Level ${requestedLevel} here: there's no Level ${requestedLevel - 1} section above it in this chapter. It becomes ${placed.num}. TOC and numbering will update.`;
+  }
   if (!subsectionCount) return `${head} TOC and numbering will update.`;
-  const dir = nextLevel < target.level ? 'up' : 'down';
+  const dir = placed.level < target.level ? 'up' : 'down';
   return `${head} Its ${subsectionCount} subsection(s) move with it, one level ${dir} each, and keep their text. TOC and numbering will update.`;
 }
 
@@ -162,6 +184,16 @@ export function changeCustomLevel(opts: {
     }
   }
 
+  const placedOf = (customs: CustomSection[], numbers: NumberOverrides): LevelChangeResult => {
+    const s = customs.find((c) => c.id === target.id);
+    return {
+      customs,
+      numberOverrides: numbers,
+      placedLevel: (s && [1, 2, 3, 4].includes(s.level) ? s.level : placeLevel) as SectionLevel,
+      placedNum: s?.sectionNum || '',
+    };
+  };
+
   const afterRemove = deleteCustomAndResequence({
     major: opts.major,
     idToDelete: opts.id,
@@ -185,13 +217,13 @@ export function changeCustomLevel(opts: {
   if (inserted.refused) return unchanged(inserted.refused);
 
   const created = inserted.customs.find((s) => !afterRemove.customs.some((x) => x.id === s.id));
-  if (!created) return { customs: inserted.customs, numberOverrides: inserted.numberOverrides };
+  if (!created) return placedOf(inserted.customs, inserted.numberOverrides);
   const newNum = created.sectionNum;
   const move = (n: string) => (n === oldNum ? newNum : n.startsWith(prefix) ? newNum + n.slice(oldNum.length) : n);
 
   const placed = inserted.customs.map((s) => (s.id === created.id ? { ...target, ...s, id: target.id } : s));
   if (!kids.length && !carriedBoxes.length) {
-    return { customs: placed, numberOverrides: inserted.numberOverrides };
+    return placedOf(placed, inserted.numberOverrides);
   }
   const movedKids = kids.map((s) => {
     const sectionNum = move(s.sectionNum);
@@ -207,5 +239,7 @@ export function changeCustomLevel(opts: {
     sectionNum: move(s.sectionNum),
     ...(s.insertAfter ? { insertAfter: move(s.insertAfter) } : {}),
   }));
-  return reflowSectionNumbers(opts.fixed, [...placed, ...movedKids, ...movedBoxes], inserted.numberOverrides, hiddenIds);
+  const flowed = reflowSectionNumbers(opts.fixed, [...placed, ...movedKids, ...movedBoxes], inserted.numberOverrides, hiddenIds);
+  return placedOf(flowed.customs, flowed.numberOverrides);
 }
+
