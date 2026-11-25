@@ -156,7 +156,7 @@ export function changeCustomLevel(opts: {
   let placeLevel = nextLevel;
   if (nextLevel > curDepth) {
     const skip = new Set([target.id, ...kidIds]);
-    let prev = previousShownNum(oldNum, opts.fixed, opts.customs, opts.numberOverrides, hiddenIds, skip);
+    const prev = previousShownNum(oldNum, opts.fixed, opts.customs, opts.numberOverrides, hiddenIds, skip);
     if (curDepth >= 2) {
       if (!prev || depthOf(prev) < nextLevel - 1) {
         return unchanged(
