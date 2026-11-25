@@ -18,10 +18,22 @@ export const tplOf = (b: PrintBook) => {
 };
 export const clean = (e: Element) => (e.textContent || '').replace(/\s+/g, ' ').trim();
 
+/**
+ * `v` and everything reachable from it, frozen: the memoized fixtures below are shared by many tests, so a change
+ * made in place would leak into the next test. Frozen, it throws instead (test files run in strict mode).
+ */
+export function deepFreeze<T>(v: T): T {
+  if (v && typeof v === 'object' && !Object.isFrozen(v)) {
+    Object.freeze(v);
+    for (const k of Reflect.ownKeys(v as object)) deepFreeze((v as Record<string | symbol, unknown>)[k]);
+  }
+  return v;
+}
+
 const baseBooks = new Map<string, Promise<PrintBook>>();
-/** The fixture book for `caseKey`, built once per test file (shared: callers never change it, they spread it). */
+/** The fixture book for `caseKey`, built once per test file and frozen (shared: callers spread it, never change it). */
 export function baseBook(caseKey: string): Promise<PrintBook> {
-  if (!baseBooks.has(caseKey)) baseBooks.set(caseKey, printBook(PRINT_CASES[caseKey]));
+  if (!baseBooks.has(caseKey)) baseBooks.set(caseKey, printBook(PRINT_CASES[caseKey]).then(deepFreeze));
   return baseBooks.get(caseKey)!;
 }
 
@@ -29,7 +41,7 @@ const booksWith = new Map<string, Promise<{ book: PrintBook; keeps: KeepsBook }>
 /** The fixture book with `adds` made through the builder's own add and level edits (made once per file and shared). */
 export function bookWith(caseKey: string, adds: Add[]): Promise<{ book: PrintBook; keeps: KeepsBook }> {
   const key = `${caseKey}\u0000${JSON.stringify(adds)}`;
-  if (!booksWith.has(key)) booksWith.set(key, makeBookWith(caseKey, adds));
+  if (!booksWith.has(key)) booksWith.set(key, makeBookWith(caseKey, adds).then(deepFreeze));
   return booksWith.get(key)!;
 }
 
@@ -95,6 +107,8 @@ export const html = (b: PrintBook): string => {
   const key = JSON.stringify(rest, (_k, v) => (v === undefined ? UNDEFINED : v));
   let out = memo.get(key);
   if (out === undefined) {
+    // The result is reused for this same input, so the input must not change afterwards: freeze it.
+    deepFreeze(b);
     out = buildOmDocumentHtml({ ...b } as never);
     memo.set(key, out);
   }
@@ -109,7 +123,7 @@ function step(k: KeepsBook, key: string, make: () => KeepsBook): KeepsBook {
   const memo = steps.get(k)!;
   let out = memo.get(key);
   if (!out) {
-    out = make();
+    out = deepFreeze(make());
     memo.set(key, out);
   }
   return out;

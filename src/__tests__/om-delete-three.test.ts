@@ -41,3 +41,24 @@ describe('Three Deletes: every Delete order and every Restore order is exact, st
     }
   }
 });
+
+describe('The shared fixtures cannot be changed in place', () => {
+  it('the base book, the book with added sections, a Delete step and a printed book throw on an in-place change', async () => {
+    const base = await baseBook('ps-go-by');
+    const { book, keeps } = await bookWith('ps-go-by', [{ major: 1, title: 'K0' }]);
+    const after = del(keeps, [1]);
+    html(book);
+    expect(() => {
+      (base as { customSections?: unknown }).customSections = {};
+    }).toThrow(TypeError);
+    expect(() => {
+      (keeps.customSections as Record<number, unknown[]>)[1].push({});
+    }).toThrow(TypeError);
+    expect(() => {
+      (after.sectionOverrides as { hidden: string[] }).hidden.push('s9');
+    }).toThrow(TypeError);
+    expect(() => {
+      (book.mediaMap as Record<string, unknown>).x = {};
+    }).toThrow(TypeError);
+  });
+});
