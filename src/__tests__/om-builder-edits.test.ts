@@ -102,9 +102,23 @@ describe('OmBuilder wiring', () => {
     expect(i).toBeGreaterThan(-1);
     return src.slice(i, src.indexOf('\n  const ', i + 1));
   };
+  // Deletes go through the shared book edits, which run hideSectionsEdit and zipBuilderEdit on the whole book.
   it.each([
-    ['deleteSection', 'hideSectionsEdit'],
-    ['hideIds', 'hideSectionsEdit'],
+    ['deleteSection', 'hideSectionsBookEdit'],
+    ['hideIds', 'hideSectionsBookEdit'],
+    ['deleteMajor', 'majorDeleteEdit'],
+  ])('%s runs the shared %s', (name, edit) => {
+    expect(body(name)).toContain(`${edit}(tpl, { customSections, sectionOverrides }`);
+  });
+  it('the shared delete edit runs hideSectionsEdit and zipBuilderEdit', () => {
+    const lib = readFileSync(join(__dirname, '..', 'lib', 'om-builder-edits.ts'), 'utf8');
+    const i = lib.indexOf('export function hideSectionsBookEdit(');
+    const fn = lib.slice(i, lib.indexOf('\n}\n', i));
+    expect(fn).toContain('hideSectionsEdit(tpl, st, ids)');
+    expect(fn).toContain('zipBuilderEdit(full, e, tpl.fixed)');
+    expect(lib.slice(lib.indexOf('export function majorDeleteEdit('))).toContain('hideSectionsBookEdit(tpl, book, ids,');
+  });
+  it.each([
     ['handleAddSection', 'addCustomShownEdit'],
     ['handleChangeLevel', 'changeLevelEdit'],
     ['handleDeleteCustom', 'deleteCustomEdit'],

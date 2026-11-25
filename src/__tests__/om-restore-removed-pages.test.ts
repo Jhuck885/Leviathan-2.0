@@ -73,9 +73,13 @@ describe('OmBuilder restoreSections wiring', () => {
   const src = readFileSync(join(process.cwd(), 'src/components/OmBuilder.tsx'), 'utf8');
   const i = src.indexOf('const restoreSections = useCallback(');
   const body = src.slice(i, src.indexOf('\n  const ', i + 1));
-  it('zips the restore with zipBuilderEdit and the numbers / hidden ids from before it', () => {
+  it('runs the shared restore edit, which zips the restore with zipBuilderEdit and the numbers / hidden ids from before it', () => {
     expect(i).toBeGreaterThan(-1);
-    expect(body).toContain('restoredEdit({ numbers: sectionOverrides.numbers || {}, hidden: sectionOverrides.hidden }, res)');
-    expect(body).toContain('zipBuilderEdit(cur, e, tpl.fixed)');
+    expect(body).toContain('restoreSectionsBookEdit(tpl, { customSections, sectionOverrides }, ids)');
+    const lib = readFileSync(join(process.cwd(), 'src/lib/om-builder-edits.ts'), 'utf8');
+    const j = lib.indexOf('export function restoreSectionsBookEdit(');
+    const fn = lib.slice(j, lib.indexOf('\n}\n', j));
+    expect(fn).toContain('restoredEdit({ numbers: so.numbers || {}, hidden: so.hidden }, res)');
+    expect(fn).toContain('zipBuilderEdit(full, e, tpl.fixed)');
   });
 });
