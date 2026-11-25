@@ -1710,6 +1710,9 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
                 // No localStorage: the reload loads the server copy anyway.
               }
               skipLocalOnLeaveRef.current = true;
+              // This page's changes are dropped: a copy-keeping or AutoSave timer still pending must not
+              // write this browser's copy back before the reload (it would open again instead of the server's).
+              discardedRef.current = true;
               window.location.reload();
             }}
           >

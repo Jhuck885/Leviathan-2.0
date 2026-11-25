@@ -1094,6 +1094,39 @@ describe('PR #79 r6: owed-save and notice wiring mutants (X5, X6, X9, X10, X11)'
     nav.restore();
   });
 
+  it('X9b: the copy-keeping timer still pending when Load newer copy is clicked does not write the copy back', async () => {
+    // The race CI hit (X9): the page keeps this browser's copy 500 ms after each change. When the warning
+    // shows less than 500 ms before the click, that timer fires after the click dropped the copy and, with
+    // AutoSave on, writes it back. Fake timers make it certain: the warning renders, the click, then +600 ms.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    await open(X, { status: 503 });
+    expect(await save()).toEqual({ kind: 'held' });
+    pollStatus = 200;
+    getDraft = { fields: {}, ctx: { documentNumber: X, projectType: 'TRT' }, updatedAt: new Date(Date.now() + 60_000).toISOString() };
+    await act(async () => {
+      vi.advanceTimersByTime(15000);
+    });
+    await until(() => !!notice(), 'the warning');
+    // A change just before the click (an edit in the revision table) restarts the 500 ms timer, now on fake time.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
+    const cell = document.querySelector<HTMLInputElement>('input[aria-label="Header cell 1"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(cell, 'Issue no.');
+      cell.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(cell.value).toBe('Issue no.');
+    localStorage.setItem('mci_carta_autosave', '1');
+    const nav = reloadSpy();
+    const btn = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Load newer copy')!;
+    await act(async () => btn.click());
+    expect(localDraft(X)).toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(600);
+    });
+    expect(localDraft(X)).toBeNull();
+    nav.restore();
+  });
+
   it('X10: turning AutoSave on while the warning shows posts nothing', async () => {
     await showNotice();
     localStorage.setItem('mci_carta_autosave', '1');
