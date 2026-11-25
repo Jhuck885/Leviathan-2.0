@@ -104,8 +104,8 @@ const SCRIPT_RISE: Record<Exclude<Mark, ''>, number> = { sub: -0.15, sup: 0.35 }
 type TextKind = 'h1' | 'h2' | 'h3' | 'p' | 'toc' | 'line' | 'label' | 'title';
 
 type Block =
-  | { kind: TextKind; text: string; words: Word[]; anchors?: string[]; row?: true; head?: true; hdr?: true; keep?: true; major?: true }
-  | { kind: 'img'; src: string; /** Bare in-cell alert icon: draw at ~one text line, not figure size. */ lineIcon?: true }
+  | { kind: TextKind; text: string; words: Word[]; anchors?: string[]; row?: true; head?: true; hdr?: true; keep?: true; major?: true; panel?: string; ink?: string; italic?: true }
+  | { kind: 'img'; src: string; /** Bare in-cell alert icon: draw at ~one text line, not figure size. */ lineIcon?: true; /** Legend / section alert symbol: ~5mm, parked beside the label. */ alertIcon?: true }
   | { kind: 'gap'; pt?: number; line?: true }
   /** Start of a landscape section (true) or the end of one (false). */
   | { kind: 'orient'; landscape: boolean }
@@ -283,8 +283,12 @@ function blocksFromHtml(html: string, strip = false): Block[] {
     if (tag === 'img') {
       const src = el.getAttribute('src') || '';
       if (src) {
-        const bare = typeof el.closest === 'function' && el.closest('.om-safety-alert--bare');
-        out.push(bare ? { kind: 'img', src, lineIcon: true } : { kind: 'img', src });
+        const alert = typeof el.closest === 'function' ? el.closest('.om-safety-alert') : null;
+        const bare = !!(alert && alert.classList.contains('om-safety-alert--bare'));
+        const chip = typeof el.closest === 'function' && el.closest('.om-safety-chip');
+        if (bare || chip) out.push({ kind: 'img', src, lineIcon: true });
+        else if (alert) out.push({ kind: 'img', src, alertIcon: true });
+        else out.push({ kind: 'img', src });
       }
       return;
     }
@@ -371,7 +375,19 @@ function blocksFromHtml(html: string, strip = false): Block[] {
       return;
     }
     if (el.classList?.contains('om-safety-label')) {
-      push(textBlock('label', wordsOf(el, strip)));
+      // Symbol images inside a chip or label cell must be emitted before the word.
+      if (typeof el.querySelectorAll === 'function') {
+        el.querySelectorAll('img').forEach((img) => walk(img));
+      }
+      const block = textBlock('label', wordsOf(el, strip));
+      if (block && 'words' in block) {
+        const panel = el.getAttribute('data-om-panel') || '';
+        const ink = el.getAttribute('data-om-ink') || '';
+        if (panel) block.panel = panel;
+        if (ink) block.ink = ink;
+        if (el.getAttribute('data-om-italic') === '1') block.italic = true;
+      }
+      push(block);
       return;
     }
     if (isTextContainer(el)) {
@@ -609,6 +625,8 @@ async function renderPdf(
   pdf.setTitle(withoutSymbolFontChars(winAnsi(title || 'O&M')));
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const needsItalic = blocks.some((b) => b.kind === 'label' && 'italic' in b && b.italic);
+  const boldOblique = needsItalic ? await pdf.embedFont(StandardFonts.HelveticaBoldOblique) : bold;
   const fonts: Fonts = { symbol: null };
   if (symbolFontBytes) {
     const fontkit = (await import('@pdf-lib/fontkit')).default;
@@ -945,9 +963,10 @@ async function renderPdf(
       afterImage = true;
       // Bare in-cell alert icons: ~one text line (same em ratio as HTML BARE_ALERT_ICON_EM).
       // Park beside the next text run instead of stacking above it (print hanging column).
-      if (b.lineIcon) {
+      if (b.lineIcon || b.alertIcon) {
         flushPendingLineIcon();
-        const maxH = FONT_SIZE * 1.2;
+        // In-cell chips sit on one text line; legend / section symbols print at 5mm (~14pt).
+        const maxH = b.alertIcon ? (5 * 72) / 25.4 : FONT_SIZE * 1.2;
         const scale = Math.min(maxW / img.width, maxH / img.height, 1);
         pendingLineIcon = { img, w: img.width * scale, h: img.height * scale };
         continue;
@@ -987,11 +1006,26 @@ async function renderPdf(
       // the page of the first line of its message.
       if (!prevImage) y -= 4;
       const side = peekLineIcon();
-      const lines = wrap(b.words, bold, FONT_SIZE, maxW - side.indent, fonts);
+      const used = b.italic ? boldOblique : bold;
+      const lines = wrap(b.words, used, FONT_SIZE, maxW - side.indent, fonts);
       const next = blocks.slice(bi + 1).find((n) => n.kind !== 'gap' && n.kind !== 'img');
       if (next && next.kind !== 'label' && y - lines.length * LINE < MARGIN + FONT_SIZE) newPage();
       if (side.beside && y < MARGIN + Math.max(side.beside.h, FONT_SIZE)) newPage();
-      drawLines(lines, bold, FONT_SIZE, LINE, undefined, false, undefined, side.indent, side.beside);
+      const fill = inkOf(b.panel);
+      if (fill) {
+        const textW = lines[0] ? lineWidth(lines[0], used, FONT_SIZE) : 0;
+        const iconW = side.beside ? side.beside.w + LINE_ICON_GAP : 0;
+        const boxH = Math.max(side.beside?.h ?? 0, Math.max(1, lines.length) * LINE) + 3;
+        if (y - boxH < MARGIN) newPage();
+        page.drawRectangle({
+          x: MARGIN,
+          y: y - boxH + 2,
+          width: Math.max(textW + 8, 36) + iconW,
+          height: boxH,
+          color: fill,
+        });
+      }
+      drawLines(lines, used, FONT_SIZE, LINE, undefined, false, inkOf(b.ink) || undefined, side.indent, side.beside);
       continue;
     }
     if (b.kind === 'h1') {
