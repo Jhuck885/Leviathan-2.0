@@ -114,10 +114,13 @@ export function changeLevelEdit(
   });
   if (!result) return null;
   if (result.refused) return { refused: result.refused };
+  // A no-op (same level, or anything without a real placement) must not yield
+  // placedLevel/placedNum that would confirm as "Level undefined" / "It becomes .".
+  if (!result.placedLevel || !result.placedNum) return null;
   return {
     ...edit(st, result.customs, result.numberOverrides),
-    placedLevel: result.placedLevel as SectionLevel,
-    placedNum: result.placedNum || '',
+    placedLevel: result.placedLevel,
+    placedNum: result.placedNum,
   };
 }
 

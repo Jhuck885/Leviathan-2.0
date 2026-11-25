@@ -9,7 +9,7 @@ import { OmBuilderCanvas } from '@/components/OmBuilderCanvas';
 import { listXrefTargets } from '@/lib/om-xref';
 import { getOmTemplate } from '@/lib/om-template';
 import { parentOf, depthOf } from '@/lib/om-section-numbering';
-import { levelChangeConfirmText } from '@/lib/om-change-level';
+import { deleteSectionConfirmText, levelChangeConfirmText } from '@/lib/om-change-level';
 import { builderEditState, changeLevelEdit } from '@/lib/om-builder-edits';
 import type { CustomSection } from '@/components/OmSectionInsert';
 import {
@@ -128,10 +128,39 @@ async function canvasAddLabels(book: Book): Promise<{ bar: string; after: string
   return out;
 }
 
-function applyDemote(book: Book, level: 2 | 3): Book {
+function applyDemote(book: Book, level: 2 | 3 | 4): Book {
   const next = changeLevelInBook(book, 'Late L1', level);
   if (!next || 'refused' in next) throw new Error(`demote to L${level} refused: ${!next ? 'null' : next.refused}`);
   return next;
+}
+
+function draftSnapshot(book: Book): string {
+  return JSON.stringify({
+    customSections: book.customSections,
+    sectionOverrides: {
+      numbers: book.sectionOverrides?.numbers || {},
+      hidden: [...(book.sectionOverrides?.hidden || [])],
+    },
+  });
+}
+
+const isMajorNum = (num: string) => num.replace(/\.0$/, '').split('.').length === 1;
+
+/** The major the section sits under in print. A level-1 belongs to the previous heading's major. */
+function belongingMajor(book: Book, title: string): { chapter: string; title: string } {
+  const headings = bodyHeadings(printOf(book).html);
+  const i = headings.findIndex((h) => h.title === title);
+  if (i < 0) throw new Error(`not printed: ${title}`);
+  const majorAt = (idx: number) => {
+    for (let j = idx; j >= 0; j--) {
+      if (isMajorNum(headings[j].num)) {
+        return { chapter: chapterOf(headings[j].num), title: headings[j].title };
+      }
+    }
+    return { chapter: chapterOf(headings[idx].num), title: headings[idx].title };
+  };
+  if (isMajorNum(headings[i].num) && i > 0) return majorAt(i - 1);
+  return majorAt(i);
 }
 
 function expectSurfacesAgree(book: Book, own: (t: string) => boolean) {
@@ -232,7 +261,7 @@ describe.each(DROP_BUILDER_CASES)('cap confirm says it capped (%s)', (caseKey) =
     if (!e || 'refused' in e) throw new Error(`cap edit refused: ${!e ? 'null' : e.refused}`);
     const text = levelChangeConfirmText(late, 3, 0, { level: e.placedLevel, num: e.placedNum });
     expect(text).toBe(
-      `Change "${late.title}" to Level 2? It can't go to Level 3 here: there's no Level 2 section above it in this chapter. It becomes ${e.placedNum}. TOC and numbering will update.`
+      `Change "${late.title}" to Level 2? It becomes ${e.placedNum}. It can't go to Level 3 here: there's no Level 2 section above it in this chapter. TOC and numbering will update.`
     );
     const book = applyDemote(start, 3);
     const printed = bodyHeadings(printOf(book).html).find((h) => h.title === 'Late L1')?.num;
@@ -247,45 +276,94 @@ describe('level-change confirm drops the stored number', () => {
     expect(levelChangeConfirmText(target, 2, 0, { level: 2, num: '1.5' })).toBe(
       'Change "Late L1" to Level 2? It becomes 1.5. TOC and numbering will update.'
     );
+    expect(levelChangeConfirmText(target, 2, 1, { level: 2, num: '1.5' })).toBe(
+      'Change "Late L1" to Level 2? It becomes 1.5. Its subsection moves with it, one level down, and keeps its text. TOC and numbering will update.'
+    );
     expect(levelChangeConfirmText(target, 2, 2, { level: 2, num: '1.10' })).toBe(
-      'Change "Late L1" to Level 2? Its 2 subsection(s) move with it, one level down each, and keep their text. It becomes 1.10. TOC and numbering will update.'
+      'Change "Late L1" to Level 2? It becomes 1.10. Its 2 subsections move with it, one level down each, and keep their text. TOC and numbering will update.'
     );
     expect(levelChangeConfirmText({ ...target, level: 2 }, 3, 0, { level: 3, num: '1.4.1' })).toBe(
-      'Change "Late L1" to Level 3? TOC and numbering will update.'
+      'Change "Late L1" to Level 3? It becomes 1.4.1. TOC and numbering will update.'
+    );
+    expect(levelChangeConfirmText({ ...target, level: 2 }, 3, 1, { level: 3, num: '1.3.1' })).toBe(
+      'Change "Late L1" to Level 3? It becomes 1.3.1. Its subsection moves with it, one level down, and keeps its text. TOC and numbering will update.'
+    );
+    expect(levelChangeConfirmText(target, 3, 0, { level: 2, num: '1.1' })).toBe(
+      'Change "Late L1" to Level 2? It becomes 1.1. It can\'t go to Level 3 here: there\'s no Level 2 section above it in this chapter. TOC and numbering will update.'
+    );
+    expect(deleteSectionConfirmText('1.4', 'A4', 0)).toBe(
+      'Delete section 1.4 "A4"? TOC and numbering will update.'
+    );
+    expect(deleteSectionConfirmText('1.4', 'A4', 1)).toBe(
+      'Delete section 1.4 "A4" and its subsection? TOC and numbering will update.'
+    );
+    expect(deleteSectionConfirmText('1.4', 'A4', 2)).toBe(
+      'Delete section 1.4 "A4" and 2 subsections? TOC and numbering will update.'
     );
   });
 });
 
-describe.each(DROP_BUILDER_CASES)('lone L1 shown as 1 demotes to 1.1, never refused (%s)', (caseKey) => {
+
+describe.each(DROP_BUILDER_CASES)('lone L1 shown as 1 is refused and the book is unchanged (%s)', (caseKey) => {
   it.each([
     ['A: add in major 1, make L1, delete major 1, then L2', 'first', 2],
     ['A: add in major 1, make L1, delete major 1, then L3', 'first', 3],
+    ['A: add in major 1, make L1, delete major 1, then L4', 'first', 4],
     ['B: lone L1 in major 1, delete all majors, then L2', 'all', 2],
     ['B: lone L1 in major 1, delete all majors, then L3', 'all', 3],
+    ['B: lone L1 in major 1, delete all majors, then L4', 'all', 4],
   ] as const)('%s', async (_name, which, level) => {
     const start = await loneL1AfterHidingMajors(caseKey, which);
     const late0 = byTitle(start, 'Late L1');
     expect(late0.level).toBe(1);
     expect(chapterOf(late0.sectionNum)).toBe('1');
     expect(late0.sectionNum.replace(/\.0$/, '')).toBe('1');
-    const book = applyDemote(start, level);
-    const late = byTitle(book, 'Late L1');
-    expect(late.level, `${late.sectionNum} L${late.level}`).toBe(2);
-    expect(late.sectionNum).toBe('1.1');
-    const { html, ownToc } = expectSurfacesAgree(book, (t) => t === 'Late L1');
-    expect(ownToc).toEqual(['1.1 Late L1']);
-    expect(skippedLevels(html)).toEqual([]);
-    const titleOf = new Map(customsOf(book).map((c) => [c.id, String(c.title)]));
-    const painted = await canvasCustoms(book, new Set(titleOf.keys()));
-    expect(painted.map((id) => titleOf.get(id)).filter((t) => t === 'Late L1')).toEqual(['Late L1']);
+    const draft0 = draftSnapshot(start);
+    const print0 = printOf(start).html;
+    const belong0 = belongingMajor(start, 'Late L1');
+    const { ownToc } = expectSurfacesAgree(start, (t) => t === 'Late L1');
+    const titleOf = new Map(customsOf(start).map((c) => [c.id, String(c.title)]));
+    const painted0 = await canvasCustoms(start, new Set(titleOf.keys()));
+    const next = changeLevelInBook(start, 'Late L1', level);
+    expect(next && 'refused' in next ? next.refused : next).toBe(
+      `Can't change 1 "Late L1" to Level ${level}: there is no section above it to put it under.`
+    );
+    expect(draftSnapshot(start)).toBe(draft0);
+    expect(printOf(start).html).toBe(print0);
+    expect(belongingMajor(start, 'Late L1')).toEqual(belong0);
+    expect(byTitle(start, 'Late L1')).toMatchObject({ level: 1, title: 'Late L1' });
+    const again = expectSurfacesAgree(start, (t) => t === 'Late L1');
+    expect(again.ownToc).toEqual(ownToc);
+    const painted = await canvasCustoms(start, new Set(titleOf.keys()));
+    expect(painted).toEqual(painted0);
+  }, 180_000);
+});
+
+describe('Designer Case A is refused in trt-plh-goby, pcn-template and ps-mnt', () => {
+  it.each(['trt-plh-goby', 'pcn-template', 'ps-mnt'] as const)('%s keeps Late L1 first and does not join the next chapter', async (caseKey) => {
+    const start = await loneL1AfterHidingMajors(caseKey, 'first');
+    const before = bodyHeadings(printOf(start).html);
+    expect(before[0]?.title).toBe('Late L1');
+    expect(before[0]?.num.replace(/\.0$/, '')).toBe('1');
+    const draft0 = draftSnapshot(start);
+    const html0 = printOf(start).html;
+    for (const level of [2, 3, 4] as const) {
+      const next = changeLevelInBook(start, 'Late L1', level);
+      expect(next && 'refused' in next ? next.refused : next).toMatch(
+        /there is no section above it to put it under\.$/
+      );
+      expect(draftSnapshot(start)).toBe(draft0);
+      expect(printOf(start).html).toBe(html0);
+    }
+    const after = bodyHeadings(printOf(start).html);
+    expect(after).toEqual(before);
+    expect(after.some((h) => h.title === 'Late L1' && /^1\.1/.test(h.num))).toBe(false);
   }, 180_000);
 });
 
 describe.each(DROP_BUILDER_CASES)('confirm text matches the placed result for every cap (%s)', (caseKey) => {
   it.each([
     ['empty major 1, L3', 'empty-1'],
-    ['A: L1 shown as 1, L3', 'a'],
-    ['B: all majors deleted, L3', 'b'],
     ['after emptied major 2, L3', 'empty-2'],
   ] as const)('%s', async (_name, kind) => {
     const ctxMajor = kind === 'empty-2' ? 2 : 1;
@@ -294,10 +372,7 @@ describe.each(DROP_BUILDER_CASES)('confirm text matches the placed result for ev
       const tpl = getOmTemplate(String((probe.ctx as { projectType?: string }).projectType || ''), probe.ctx as never);
       if (tpl.majorSectionCount < 2) return;
     }
-    const start =
-      kind === 'a' || kind === 'b'
-        ? await loneL1AfterHidingMajors(caseKey, kind === 'a' ? 'first' : 'all')
-        : await lateL1AfterEmptyMajor(caseKey, ctxMajor);
+    const start = await lateL1AfterEmptyMajor(caseKey, ctxMajor);
     const late = byTitle(start, 'Late L1');
     const tpl = getOmTemplate(String((start.ctx as { projectType?: string }).projectType || ''), start.ctx as never);
     const so = start.sectionOverrides || { numbers: {}, hidden: [] };
@@ -305,13 +380,11 @@ describe.each(DROP_BUILDER_CASES)('confirm text matches the placed result for ev
     const major = Number(Object.keys(buckets).find((k) => (buckets[Number(k)] || []).some((c) => c.id === late.id)));
     const e = changeLevelEdit(tpl.fixed, builderEditState(buckets, { numbers: so.numbers || {}, hidden: so.hidden || [] }), { major, id: late.id, level: 3 });
     if (!e || 'refused' in e) throw new Error(`cap edit refused: ${!e ? 'null' : e.refused}`);
-    // empty-1 / A / B always cap at L2. After an emptied major 2 some books still have
-    // an L2 above (RO presets); then the request is not capped and lands at L3.
     if (kind !== 'empty-2') expect(e.placedLevel).toBe(2);
     const text = levelChangeConfirmText(late, 3, 0, { level: e.placedLevel, num: e.placedNum });
     if (e.placedLevel !== 3) {
       expect(text).toBe(
-        `Change "${late.title}" to Level 2? It can't go to Level 3 here: there's no Level 2 section above it in this chapter. It becomes ${e.placedNum}. TOC and numbering will update.`
+        `Change "${late.title}" to Level 2? It becomes ${e.placedNum}. It can't go to Level 3 here: there's no Level 2 section above it in this chapter. TOC and numbering will update.`
       );
     } else {
       expect(text).toBe(
@@ -323,5 +396,66 @@ describe.each(DROP_BUILDER_CASES)('confirm text matches the placed result for ev
     const printed = bodyHeadings(printOf(next).html).find((h) => h.title === 'Late L1')?.num;
     expect(printed).toBe(e.placedNum);
     expect(text).toContain(`It becomes ${printed}.`);
+  }, 180_000);
+});
+
+describe.each(DROP_BUILDER_CASES)('a level change stays under the same major (%s)', (caseKey) => {
+  it.each([
+    ['after A1–A4 and major 1 deleted, L2', 'deleted', 2],
+    ['after A1–A4 and major 1 deleted, L3', 'deleted', 3],
+    ['after A1–A4 and major 1 deleted, L4', 'deleted', 4],
+    ['empty major 1, L2', 'empty', 2],
+    ['empty major 1, L3', 'empty', 3],
+    ['empty major 1, L4', 'empty', 4],
+    ['A: first in the book, L2', 'a', 2],
+    ['A: first in the book, L3', 'a', 3],
+    ['A: first in the book, L4', 'a', 4],
+    ['B: all majors deleted, L2', 'b', 2],
+    ['B: all majors deleted, L3', 'b', 3],
+    ['B: all majors deleted, L4', 'b', 4],
+  ] as const)('%s', async (_name, kind, level) => {
+    const start =
+      kind === 'a' || kind === 'b'
+        ? await loneL1AfterHidingMajors(caseKey, kind === 'a' ? 'first' : 'all')
+        : kind === 'empty'
+          ? await lateL1AfterEmptyMajor(caseKey, 1)
+          : await lateL1AfterDeletedMajor(caseKey, true);
+    const belong0 = belongingMajor(start, 'Late L1');
+    const draft0 = draftSnapshot(start);
+    const next = changeLevelInBook(start, 'Late L1', level);
+    if (kind === 'a' || kind === 'b') {
+      expect(next && 'refused' in next ? next.refused : next).toMatch(/there is no section above it to put it under\.$/);
+      expect(draftSnapshot(start)).toBe(draft0);
+      expect(belongingMajor(start, 'Late L1')).toEqual(belong0);
+      return;
+    }
+    if (!next || 'refused' in next) throw new Error(`allowed change refused: ${!next ? 'null' : next.refused}`);
+    const belong = belongingMajor(next, 'Late L1');
+    expect(belong).toEqual(belong0);
+    const late = byTitle(next, 'Late L1');
+    expect(chapterOf(late.sectionNum)).toBe(belong0.chapter);
+  }, 180_000);
+});
+
+describe('changeLevelEdit does not return a placement when the level does not change', () => {
+  it('returns null, so confirm cannot be built as Level undefined / It becomes .', async () => {
+    const start = await lateL1AfterEmptyMajor('pcn-template', 1);
+    const late = byTitle(start, 'Late L1');
+    const tpl = getOmTemplate(String((start.ctx as { projectType?: string }).projectType || ''), start.ctx as never);
+    const so = start.sectionOverrides || { numbers: {}, hidden: [] };
+    const buckets = (start.customSections || {}) as Record<number, CustomSection[]>;
+    const major = Number(Object.keys(buckets).find((k) => (buckets[Number(k)] || []).some((c) => c.id === late.id)));
+    const e = changeLevelEdit(tpl.fixed, builderEditState(buckets, { numbers: so.numbers || {}, hidden: so.hidden || [] }), {
+      major,
+      id: late.id,
+      level: late.level as 1,
+    });
+    expect(e).toBeNull();
+    const partial = { level: undefined as unknown as 2, num: '' };
+    const text = `Change "${late.title}" to Level ${partial.level}? It becomes ${partial.num}.`;
+    expect(text).toContain('Level undefined');
+    expect(text).toMatch(/It becomes \./);
+    // The edit path never hands that placement to the confirm helper.
+    expect(e && !('refused' in e) ? e.placedLevel : null).toBeNull();
   }, 180_000);
 });

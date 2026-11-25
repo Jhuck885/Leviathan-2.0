@@ -36,12 +36,38 @@ export function customSubsections(target: CustomSection, customs: CustomSection[
   );
 }
 
+
+/** Singular/plural copy for one or more subsections that move with a level change. */
+export function subsectionMoveText(count: number, dir: 'up' | 'down'): string {
+  if (count === 1) return `Its subsection moves with it, one level ${dir}, and keeps its text.`;
+  return `Its ${count} subsections move with it, one level ${dir} each, and keep their text.`;
+}
+
+export function subsectionRefuseClause(count: number, kind: 'level-1' | 'too-deep'): string {
+  if (kind === 'level-1') {
+    if (count === 1) {
+      return "it has a subsection, and a level-1 major can't take it along. Move or delete the subsection first.";
+    }
+    return `it has ${count} subsections, and a level-1 major can't take them along. Move or delete the subsections first.`;
+  }
+  if (count === 1) {
+    return 'it has a subsection, and the deepest would go below Level 4. Move or delete that subsection first.';
+  }
+  return `it has ${count} subsections, and the deepest would go below Level 4. Move or delete those subsections first.`;
+}
+
+export function deleteSectionConfirmText(num: string, title: string, childCount: number): string {
+  if (childCount <= 0) return `Delete section ${num} "${title}"? TOC and numbering will update.`;
+  if (childCount === 1) return `Delete section ${num} "${title}" and its subsection? TOC and numbering will update.`;
+  return `Delete section ${num} "${title}" and ${childCount} subsections? TOC and numbering will update.`;
+}
+
 /**
  * Confirm copy for a planned level change. Both the builder and the section-row
  * handler use this, and both pass `placed` from the edit already planned
  * (`changeCustomLevel` / `changeLevelEdit`), so the question names the level
- * that will actually be applied. A cap (requested L3, placed L2) says so.
- * Every level-1 demote names the resulting number ('It becomes 1.1.'). The heading drops the section number (the card
+ * that will actually be applied. A cap (requested L3, placed L2) says so. The resulting number comes right after the question
+ * ('It becomes 1.1.'), including lower-level demotes. The heading drops the section number (the card
  * already shows the number) so a stored "2" is not quoted when the card says 2.0.
  */
 export function levelChangeConfirmText(
@@ -51,13 +77,15 @@ export function levelChangeConfirmText(
   placed: LevelPlacement
 ): string {
   const head = `Change "${target.title}" to Level ${placed.level}?`;
-  const becomes = target.level === 1 ? ` It becomes ${placed.num}.` : '';
-  if (placed.level !== requestedLevel) {
-    return `${head} It can't go to Level ${requestedLevel} here: there's no Level ${requestedLevel - 1} section above it in this chapter. It becomes ${placed.num}. TOC and numbering will update.`;
-  }
-  if (!subsectionCount) return `${head}${becomes} TOC and numbering will update.`;
-  const dir = placed.level < target.level ? 'up' : 'down';
-  return `${head} Its ${subsectionCount} subsection(s) move with it, one level ${dir} each, and keep their text.${becomes} TOC and numbering will update.`;
+  const becomes = ` It becomes ${placed.num}.`;
+  const cap =
+    placed.level !== requestedLevel
+      ? ` It can't go to Level ${requestedLevel} here: there's no Level ${requestedLevel - 1} section above it in this chapter.`
+      : '';
+  const kids = subsectionCount
+    ? ` ${subsectionMoveText(subsectionCount, placed.level < target.level ? 'up' : 'down')}`
+    : '';
+  return `${head}${becomes}${cap}${kids} TOC and numbering will update.`;
 }
 
 /** The section printed just before `num` (fixed, template parent or custom), skipping `skip`. */
@@ -97,7 +125,7 @@ function previousShownNum(
  * its new number. Going down, it becomes the last part of the section printed above it, so the text
  * keeps its place in the manual — including a level-1 section, which stays in the chapter it sits
  * after and never moves into the next major. An L3 is only placed under an L2 in that chapter;
- * otherwise the demote is capped at L2. The change is refused (with the subsection count) when a
+ * otherwise the demote is capped at L2. A level-1 with no section printed before it in the book is refused. The change is also refused (with the subsection count) when a
  * subsection would go below level 4, when a section with subsections would become (or stop being) a
  * level-1 major, or when there is no section above to put it under.
  */
@@ -131,14 +159,14 @@ export function changeCustomLevel(opts: {
   if (kids.length) {
     if (curDepth === 1 || nextLevel === 1) {
       return unchanged(
-        `Can't change ${label} to Level ${nextLevel}: it has ${kids.length} subsection(s), and a level-1 major can't take them along. Move or delete the subsections first.`
+        `Can't change ${label} to Level ${nextLevel}: ${subsectionRefuseClause(kids.length, 'level-1')}`
       );
     }
     const delta = nextLevel - curDepth;
     const deepest = Math.max(...kids.map((s) => depthOf(s.sectionNum)));
     if (deepest + delta > 4) {
       return unchanged(
-        `Can't change ${label} to Level ${nextLevel}: it has ${kids.length} subsection(s), and the deepest would go below Level 4. Move or delete those subsections first.`
+        `Can't change ${label} to Level ${nextLevel}: ${subsectionRefuseClause(kids.length, 'too-deep')}`
       );
     }
   }
@@ -165,11 +193,16 @@ export function changeCustomLevel(opts: {
       }
       contextNum = prev;
     } else {
-      // Stay in the chapter that prints before this L1. If nothing does, keep the
-      // prior placement after its own number and cap at L2 (so "1" becomes 1.1).
-      // Never refuse a level-1 demote for want of a section above it.
-      contextNum = prev || oldNum;
-      while (placeLevel > 2 && depthOf(contextNum) < placeLevel - 1) placeLevel -= 1;
+      // Stay in the chapter that prints before this L1. Cap at L2 when that chapter
+      // has no L2. If nothing prints before it, refuse — placing after its own number
+      // would jump the section into the next (or stand-in) major.
+      if (!prev) {
+        return unchanged(
+          `Can't change ${label} to Level ${nextLevel}: there is no section above it to put it under.`
+        );
+      }
+      while (placeLevel > 2 && depthOf(prev) < placeLevel - 1) placeLevel -= 1;
+      contextNum = prev;
     }
   }
 
