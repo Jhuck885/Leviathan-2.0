@@ -462,12 +462,36 @@ export function buildFigureMap(
   fixedIds: string[],
   customByMajor: Record<number, { id: string }[]>,
   numberOverrides?: Record<string, string>
-): { figureNums: Map<string, number>; priorNums: Map<string, number> } {
+): { figureNums: Map<string, number>; priorNums: Map<string, number>; keys: string[] } {
   const keys = includeStoredFigureKeys(orderedMediaKeys(fixedIds, customByMajor, numberOverrides), mediaMap);
   lastTableCaptions = buildPrintTableCaptionMap(mediaMap, fixedIds, customByMajor, numberOverrides);
   return {
     figureNums: assignFigureNumbers(keys, mediaMap),
     priorNums: assignFigureNumbersByArrayOrder(keys, mediaMap),
+    keys,
+  };
+}
+
+/** True when any section has a figure (print numbers none otherwise). */
+export function hasFigures(mediaMap: MediaMap): boolean {
+  return Object.values(mediaMap || {}).some((m) => !!m?.images?.length);
+}
+
+/**
+ * Figure numbers in print order: the sections in `printed` (the order print emits their figures), then any other
+ * section with figures in `listed` order (they do not print, so their numbers show nowhere).
+ */
+export function figureMapInOrder(
+  mediaMap: MediaMap,
+  printed: string[],
+  listed: string[]
+): { figureNums: Map<string, number>; priorNums: Map<string, number>; keys: string[] } {
+  const seen = new Set(printed);
+  const keys = [...printed, ...listed.filter((k) => !seen.has(k))];
+  return {
+    figureNums: assignFigureNumbers(keys, mediaMap),
+    priorNums: assignFigureNumbersByArrayOrder(keys, mediaMap),
+    keys,
   };
 }
 

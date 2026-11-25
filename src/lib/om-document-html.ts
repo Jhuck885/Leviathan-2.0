@@ -1,7 +1,7 @@
 
 
 import { type MediaMap, type SectionTextBox, type SectionTable, getMedia, sectionTextBoxes, pageFlowOf, orderedTextBoxIds } from './om-media';
-import { renderMediaHtml, buildFigureMap, renderStandaloneTableHtml, buildPrintTableCaptionMap } from './om-preview-media';
+import { renderMediaHtml, buildFigureMap, figureMapInOrder, hasFigures, renderStandaloneTableHtml, buildPrintTableCaptionMap } from './om-preview-media';
 import { renderFiguresHtml, renderOneFigureHtml, mediaMapAfterFiguresOnly } from './om-figure-html';
 import { PAGE_BREAK_CLASS } from './om-page-break';
 import {
@@ -268,7 +268,35 @@ type OmDocumentOpts = {
   headingIds?: Map<string, string[]>;
   /** Filled with the keys of sections whose text prints (Check reads their cross-references). */
   printedIds?: Set<string>;
+  /** Internal: filled with the section key of each figure print emits, in print order (figure numbering's own walk). */
+  figureOrder?: string[];
 };
+
+/** A figure-number map that records the section of each figure print asks a number for, in the order it asks. */
+class FigureOrderProbe extends Map<string, number> {
+  constructor(entries: Map<string, number>, private readonly order: string[]) {
+    super(entries);
+  }
+  get(key: string): number | undefined {
+    const at = key.lastIndexOf('::');
+    if (at > 0) this.order.push(key.slice(0, at));
+    return super.get(key);
+  }
+}
+
+/**
+ * The section keys whose figures print, in the order print emits them: the same walk as buildOmDocumentHtml (image
+ * data left out), so figure numbers follow print whatever order the stored lists are in.
+ */
+function figureKeysInPrintOrder(opts: OmDocumentOpts): string[] {
+  const order: string[] = [];
+  const mediaMap: MediaMap = {};
+  Object.entries(opts.mediaMap || {}).forEach(([k, m]) => {
+    mediaMap[k] = m && m.images?.length ? { ...m, images: m.images.map((img) => ({ ...img, dataUrl: '' })) } : m;
+  });
+  buildOmDocumentHtml({ ...opts, mediaMap, cover: emptyCover(), revisionRows: [], legendCoverage: undefined, legendDropped: undefined, headingIds: undefined, printedIds: undefined, figureOrder: order });
+  return [...new Set(order)];
+}
 
 /** Template, stored numbering, overrides and customs exactly as print/canvas show them (no open densify). */
 function printModel(opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'customSections' | 'mediaMap' | 'sectionOverrides'>) {
@@ -384,7 +412,13 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     return '';
   };
 
-  const { figureNums, priorNums } = buildFigureMap(mediaMap, fixedIds, customSections, overrides.numbers);
+  // Figures are numbered in the order print emits them (a walk of this same print); the walk itself records that order.
+  const listed = buildFigureMap(mediaMap, fixedIds, customSections, overrides.numbers);
+  const { figureNums, priorNums } = opts.figureOrder
+    ? { figureNums: new FigureOrderProbe(listed.figureNums, opts.figureOrder), priorNums: listed.priorNums }
+    : hasFigures(mediaMap)
+      ? figureMapInOrder(mediaMap, figureKeysInPrintOrder(opts), listed.keys)
+      : listed;
 
   const effectiveToc = buildEffectiveToc(
     tpl.officialToc,
