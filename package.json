@@ -7,7 +7,7 @@
     "build": "prisma generate && next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "grep -m1 \"model name\" /proc/cpuinfo; bash -c \"time vitest run\"",
+    "test": "vitest run",
     "test:chrome": "LEV2_CHROME_TESTS=only COVER_ONE_PAGE_CHROME=1 COVER_ORDER_CHROME=1 vitest run",
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",
