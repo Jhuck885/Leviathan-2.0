@@ -147,10 +147,10 @@ describe('custom section level buttons', () => {
     const host = await mount(block({ onChange: (next: CustomSection[]) => changes.push(next) }));
     const btn = (id: string, l: string) => [...host.querySelectorAll(`[data-om-section="${id}"] button`)].find((b) => b.textContent?.trim() === l);
     await click(btn('t', 'L4'));
-    expect(alert).toHaveBeenCalledWith(expect.stringMatching(/it has 2 subsection\(s\)/));
+    expect(alert).toHaveBeenCalledWith(`Can't change 2.3.1 "T" to Level 4: it has 2 subsections, and the deepest would go below Level 4. Move or delete those subsections first.`);
     expect(changes).toEqual([]);
     await click(btn('t', 'L2'));
-    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/Its 2 subsection\(s\) move with it, one level up each/));
+    expect(confirm).toHaveBeenCalledWith('Change "T" to Level 2? It becomes 2.4. Its 2 subsections move with it, one level up each, and keep their text. TOC and numbering will update.');
     expect(changes.length).toBe(1);
     expect(changes[0].map((s) => [s.title, s.sectionNum, s.level]).sort()).toEqual([
       ['K1', '2.4.1', 3], ['K2', '2.4.2', 3], ['P', '2.3', 2], ['T', '2.4', 2],
