@@ -8,6 +8,7 @@ import {
   inferReservedParents,
   insertCustomAfter,
   parentSlotId,
+  parseSectionNum,
   reflowSectionNumbers,
   resolveFixedNum,
   type NumberOverrides,
@@ -86,6 +87,26 @@ export function levelChangeConfirmText(
     ? ` ${subsectionMoveText(subsectionCount, placed.level < target.level ? 'up' : 'down')}`
     : '';
   return `${head}${becomes}${cap}${kids} TOC and numbering will update.`;
+}
+
+
+/** Last numbered custom in a chapter (shown major), not text boxes or pages. */
+function lastCustomInChapter(
+  chapter: string,
+  customs: CustomSection[],
+  skip: Set<string>,
+  beforeNum: string
+): string | null {
+  let best: string | null = null;
+  customs.forEach((s) => {
+    if (s.box || s.page || isSoloPage(s) || skip.has(s.id)) return;
+    const n = s.sectionNum;
+    if (String(parseSectionNum(n)[0] || '') !== chapter) return;
+    if ((s.level === 1 ? 1 : depthOf(n) || s.level) === 1) return;
+    if (compareSectionNums(n, beforeNum) >= 0) return;
+    if (best === null || compareSectionNums(n, best) > 0) best = n;
+  });
+  return best;
 }
 
 /** The section printed just before `num` (fixed, template parent or custom), skipping `skip`. */
@@ -198,11 +219,20 @@ export function changeCustomLevel(opts: {
       // would jump the section into the next (or stand-in) major.
       if (!prev) {
         return unchanged(
-          `Can't change ${label} to Level ${nextLevel}: there is no section above it to put it under.`
+          `Can't change "${target.title}" to Level ${nextLevel}: there is no section above it to put it under.`
         );
       }
-      while (placeLevel > 2 && depthOf(prev) < placeLevel - 1) placeLevel -= 1;
-      contextNum = prev;
+      // Prefer the last custom in that chapter so a late L1 added after A1–A4
+      // stays after A4. Lettered template subsections can pack as later integers
+      // (1.10–1.15 after A4 at 1.9); using those as "above" would number the
+      // demote 1.16 and leave A4 and Late L1 with headings in between.
+      const chapter = String(parseSectionNum(prev)[0] || '');
+      const lastCustom = chapter
+        ? lastCustomInChapter(chapter, opts.customs, skip, oldNum)
+        : null;
+      const placeAfter = lastCustom || prev;
+      while (placeLevel > 2 && depthOf(placeAfter) < placeLevel - 1) placeLevel -= 1;
+      contextNum = placeAfter;
     }
   }
 

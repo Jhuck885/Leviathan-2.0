@@ -281,11 +281,15 @@ export function changeLevelInBook(book: PrintBook, title: string, level: Section
 }
 
 /**
- * Four added level-2 sections (A1–A4) under major 1, plus "Late L1" made level 1 after them,
- * then major 1 deleted, built through the builder's own edits. When `withL2s` is false, only
- * Late L1 is added before the Delete (the chapter it sits after has no level-2 section).
+ * Four added level-2 sections (A1–A4) plus "Late L1" made level 1 after them, then major 1
+ * deleted with hideSectionsEdit (the #237 Delete: template ids of major 1 only). By default
+ * (`host: 'next'`) they are added under the first template major after 1 that the book shows,
+ * so after the Delete that chapter prints before Late L1. With `host: 'deleted'` they are
+ * added under major 1 itself (the existing layout: A1–A4 stay visible because this Delete
+ * does not stash added sections). When `withL2s` is false, only Late L1 is added before the
+ * Delete. When the book shows no other major, host 'next' falls back to major 1.
  */
-export async function lateL1AfterDeletedMajor(caseKey: string, withL2s = true): Promise<PrintBook> {
+export async function lateL1AfterDeletedMajor(caseKey: string, withL2s = true, host: 'next' | 'deleted' = 'next'): Promise<PrintBook> {
   const book = await printBook(PRINT_CASES[caseKey]);
   const tpl = tplOf(book);
   const so = book.sectionOverrides || ({} as NonNullable<PrintBook['sectionOverrides']>);
@@ -314,17 +318,19 @@ export async function lateL1AfterDeletedMajor(caseKey: string, withL2s = true): 
     }
     apply(addCustomEdit(tpl.fixed, state(), { major, contextNum, level: 2, title, content: 'Text of ' + title }));
   };
+  const next = tpl.sectionGroups.map((g) => g.major).find((m) => m > 1 && !hidden.includes(majorBodyFieldId(m)));
+  const m = host === 'next' && next ? next : 1;
   if (withL2s) {
-    let ctxNum = lastOf(1);
+    let ctxNum = lastOf(m);
     for (const title of ['A1', 'A2', 'A3', 'A4'] as const) {
-      add(1, ctxNum, title);
+      add(m, ctxNum, title);
       ctxNum = byTitle(title).sectionNum;
     }
-    add(1, byTitle('A4').sectionNum, 'Late L1');
+    add(m, byTitle('A4').sectionNum, 'Late L1');
   } else {
-    add(1, lastOf(1), 'Late L1');
+    add(m, lastOf(m), 'Late L1');
   }
-  apply(changeLevelEdit(tpl.fixed, state(), { major: majorOfSectionNum(byTitle('Late L1').sectionNum, 1), id: byTitle('Late L1').id, level: 1 }));
+  apply(changeLevelEdit(tpl.fixed, state(), { major: majorOfSectionNum(byTitle('Late L1').sectionNum, m), id: byTitle('Late L1').id, level: 1 }));
   apply(hideSectionsEdit(tpl, state(), idsForMajor(tpl.fixed, 1)));
   const nextSo = { ...so, numbers, hidden };
   const ctx = book.ctx as unknown as Record<string, unknown> & { sectionOverrides?: Record<string, unknown> };
