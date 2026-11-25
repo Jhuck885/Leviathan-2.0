@@ -155,39 +155,30 @@ export function confirmRemoveTemplateSection(
   sectionNum: string,
   name: string,
   subsections?: number,
-  /** A major's added (custom, non-box) sections, which stay in the book; the one heading print then shows over
-   * them (null when they print under more than one); whether the Table of Contents lists that heading (an added
-   * level-1 section) or not (the stand-in); how many of them print under it (all, unless given); `into`, the shown
-   * number of the template major they move into instead (with `intoNum`, the one section's new number). */
-  kept?: { count: number; heading: string | null; listed: boolean; under?: number; into?: number; intoNum?: string | null }
+  /** A major's added sections (majorDeletePlan): how many are hidden with it, and the added level-1 sections
+   * that stay (their titles) with how many sections under them stay too. */
+  added?: { hide: number; stayL1: string[]; stayUnder: number }
 ): boolean {
-  const tail = 'It will drop from the body and the Table of Contents. You can restore it later from the section list.';
-  // A major names how many sections go with it.
+  const hide = added?.hide || 0;
+  // A major names how many of its subsections go with it.
   const ask =
     subsections === undefined
       ? `Remove section ${sectionNum} "${name}" from this manual?`
       : subsections > 0
         ? `Delete Section ${sectionNum} and its ${subsections} subsection${subsections === 1 ? '' : 's'}?`
         : `Delete Section ${sectionNum}?`;
-  const one = kept?.count === 1;
-  const stay = kept && kept.count > 0 ? (one ? 'Your 1 added section stays' : `Your ${kept.count} added sections stay`) : '';
-  const some = kept && kept.under !== undefined && kept.under < kept.count;
-  const keep = !kept || kept.count <= 0
+  const tail = hide
+    ? `It will drop from the body and the Table of Contents, together with the ${hide === 1 ? '1 section' : `${hide} sections`} you added under it. Restoring it later from the section list brings ${hide === 1 ? 'that section' : 'those sections'} back too.`
+    : 'It will drop from the body and the Table of Contents. You can restore it later from the section list.';
+  const l1s = added?.stayL1 || [];
+  const under = added?.stayUnder || 0;
+  const withUnder = (them: string) => (under ? `, with the ${under === 1 ? '1 section' : `${under} sections`} under ${them}` : '');
+  const stay = !l1s.length
     ? ''
-    : kept.into !== undefined
-      ? `\n\n${stay} in the book. ${
-          some ? `${kept.under} of them ${kept.under === 1 ? 'moves' : 'move'}` : one ? 'It moves' : 'They move'
-        } into Section ${kept.into}${kept.intoNum && (one || kept.under === 1) ? ` as ${kept.intoNum}` : ''}.`
-    : kept.heading === null
-      ? `\n\n${stay} in the book under their own headings.`
-      : kept.listed
-      ? `\n\n${stay} in the book under a heading named "${kept.heading}".`
-      : `\n\n${stay} in the book. ${
-          kept.under !== undefined && kept.under < kept.count
-            ? `${kept.under} of them ${kept.under === 1 ? 'prints' : 'print'}`
-            : one ? 'It prints' : 'They print'
-        } under a heading named "${kept.heading}", which the Table of Contents does not list.`;
-  return window.confirm(`${ask}\n\n${tail}${keep}`);
+    : l1s.length === 1
+      ? `\n\nYour added level-1 section "${l1s[0]}" stays in the book${withUnder('it')}.`
+      : `\n\nYour ${l1s.length} added level-1 sections stay in the book${withUnder('them')}.`;
+  return window.confirm(`${ask}\n\n${tail}${stay}`);
 }
 
 export function OmFieldBlock({

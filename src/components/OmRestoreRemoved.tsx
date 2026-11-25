@@ -55,6 +55,7 @@ export function OmRestoreRemoved(props: { items: RemovedItem[]; onRestore: (ids:
                 <span className={`min-w-0 truncate text-[11px] text-[#2B2B2B]${item.depth === 1 ? ' font-semibold' : ''}`}>
                   <span className="tabular-nums mr-1.5 text-[#4A4A4A]">{item.num}</span>
                   {item.title}
+                  {item.added ? <span className="ml-1 text-[#4A4A4A]">(with {item.added} added section{item.added === 1 ? '' : 's'})</span> : null}
                 </span>
                 <button
                   type="button"

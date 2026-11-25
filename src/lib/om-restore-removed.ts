@@ -45,6 +45,8 @@ export type RemovedItem = {
   depth: number;
   /** A parent heading with no body ('parent:1.3'), off the page because all its subsections are removed. Its Restore brings them all back. */
   heading?: boolean;
+  /** How many added sections were hidden with this major and come back with it. */
+  added?: number;
 };
 
 /** The template number of a template section or of a reserved parent heading ('parent:5.12'). */
@@ -502,4 +504,12 @@ export function restoreUndoAfterSave<T extends { after?: { customs: unknown; ove
 ): T | null {
   if (!undo || save.silent || !save.kept) return undo;
   return undo.after && undo.after.customs === save.sent.customs && undo.after.overrides === save.sent.overrides ? null : undo;
+}
+
+/** The restore list with each deleted major's count of added sections hidden with it (they come back with it). */
+export function removedItemsWithAdded(items: RemovedItem[], hiddenCustoms: { with: string }[] | undefined): RemovedItem[] {
+  if (!hiddenCustoms?.length) return items;
+  const count = new Map<string, number>();
+  hiddenCustoms.forEach((h) => count.set(h.with, (count.get(h.with) || 0) + 1));
+  return items.map((item) => (count.has(item.id) ? { ...item, added: count.get(item.id) } : item));
 }

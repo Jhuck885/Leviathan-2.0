@@ -117,6 +117,9 @@ export function draftHasPayload(draft: LoadedDraft | null): boolean {
     );
     if (n > 0) return true;
   }
+  // Added sections hidden with a deleted major are the book's work too (they come back with Restore).
+  const so = (draft.sectionOverrides || (draft.ctx as { sectionOverrides?: unknown } | undefined)?.sectionOverrides) as { hiddenCustoms?: unknown } | undefined;
+  if (so && Array.isArray(so.hiddenCustoms) && so.hiddenCustoms.length) return true;
   if (draft.mediaMap && typeof draft.mediaMap === 'object') {
     const has = Object.values(draft.mediaMap).some((m) => {
       if (!m) return false;

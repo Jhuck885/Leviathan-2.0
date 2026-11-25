@@ -270,9 +270,11 @@ export function packPageCount(p: Pick<SectionPdfAttachment, 'pageCount'> | null 
   return typeof n === 'number' && n > 0 ? n : null;
 }
 
-/** Fixed sections hidden directly, or whose major section (s<N>) is hidden. */
+/** Fixed sections hidden directly, or whose major section (s<N>) is hidden; added sections hidden with a deleted major. */
 export function isPackSectionHidden(key: string, overrides?: SectionOverrides | null): boolean {
   if (isHidden(key, overrides)) return true;
+  // An added section hidden with its deleted major: its attachments leave the book with it.
+  if (overrides?.hiddenCustoms?.some((h) => h.section.id === key)) return true;
   const major = key.match(/^s(\d+)_/);
   return !!major && isHidden('s' + major[1], overrides);
 }

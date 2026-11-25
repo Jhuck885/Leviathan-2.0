@@ -181,7 +181,7 @@ describe('one section row', () => {
     const bar = src.slice(src.indexOf('<OmSectionRow'), src.indexOf('/>', src.indexOf('<OmSectionRow')));
     expect(bar).toContain("'data-om-major-bar': ''");
     expect(bar).toContain('confirmRemoveTemplateSection(');
-    expect(bar).toContain('hideIds(ids)');
+    expect(bar).toContain('deleteMajor(major)');
     expect(bar).toContain('onToggle: () => toggleLandscape(majorId)');
     expect(src).toMatch(/isFixed\s+rowInBar\s+sectionTitle=\{majorTitle\}/);
     expect(src).not.toMatch(/data-om-major-bar=""/);

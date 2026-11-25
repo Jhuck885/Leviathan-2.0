@@ -51,7 +51,7 @@ import { selectOmTemplate } from '@/lib/om-template-select';
 import { WET_DEEP_BLUE } from '@/lib/brand-logos';
 import { brandProjectType } from '@/lib/om-brand-resolve';
 import { displaySectionNum } from '@/lib/om-section-numbering';
-import { displayDensifiedFromState, canvasStepsFromState, majorDeleteKeeps } from '@/lib/om-major-headings';
+import { displayDensifiedFromState, canvasStepsFromState, majorDeletePlan } from '@/lib/om-major-headings';
 import { absorbOutlineGapMedia } from '@/lib/om-outline-gap-media';
 import {
   type SectionOverrides,
@@ -318,6 +318,8 @@ export function OmBuilderCanvas(props: {
   toggleMajor: (n: number) => void;
   toggleSub: (key: string) => void;
   hideIds: (ids: string[]) => void;
+  /** A template major's Delete: it, its template sections and the added sections under it (majorDeleteEdit). */
+  deleteMajor: (major: number) => void;
   renameSection: (id: string, title: string) => void;
   deleteSection: (id: string) => void;
   removedItems?: RemovedItem[];
@@ -347,7 +349,7 @@ export function OmBuilderCanvas(props: {
     cover, setCover, revisionRows, createdAt, setRevisionRows, sectionOverrides, setSectionOverrides, setCtx,
     handleDocumentNumberChange, handleAddSection, handleDeleteCustom, handleMoveCustom, handleChangeLevel,
     canMove, extraMajors, openMajors, openSubs, setOpenMajors, setOpenSubs,
-    toggleMajor, toggleSub, hideIds, renameSection, deleteSection, removedItems, restoreSections, restoredAll,
+    toggleMajor, toggleSub, hideIds, deleteMajor, renameSection, deleteSection, removedItems, restoreSections, restoredAll,
     showPreview, previewRef, buildPreviewHTML, generatePreview, generatePdf, saveDraft,
     saveBusy, pdfBusy, draftStatus, draftTone, draftAlert, checkPanel,
     dirty, savedAt, onOpenedWorking, onPublished,
@@ -1017,11 +1019,11 @@ export function OmBuilderCanvas(props: {
                   }}
                   onRename={(t) => t && renameSection(majorId, t)}
                   onDelete={() => {
-                    const ids = idsForMajor(tpl.fixed, major);
                     const subs = majorSubsectionCount(tpl.fixed, major, sectionOverrides);
-                    // Its added sections stay (Delete hides template sections only): the confirm says so.
-                    const kept = majorDeleteKeeps({ tpl, customSections, sectionOverrides }, major, ids);
-                    if (confirmRemoveTemplateSection(displaySectionNum((displayNumbers[majorId] || '').trim() || String(major)), majorTitle, subs, kept)) hideIds(ids);
+                    // The added sections under it go with it; an added level-1 section stays (the same plan deleteMajor applies).
+                    const plan = majorDeletePlan({ tpl, customSections, sectionOverrides }, major, idsForMajor(tpl.fixed, major));
+                    const added = { hide: plan.hide.length, stayL1: plan.stayL1.map((c) => String(c.title || '')), stayUnder: plan.stayUnder };
+                    if (confirmRemoveTemplateSection(displaySectionNum((displayNumbers[majorId] || '').trim() || String(major)), majorTitle, subs, added)) deleteMajor(major);
                   }}
                   trailing={<span aria-hidden className={`text-sm opacity-70 ${openMajors[major] ? 'rotate-180' : ''}`}>▾</span>}
                 />
@@ -1053,7 +1055,7 @@ export function OmBuilderCanvas(props: {
                         rowInBar
                         sectionTitle={majorTitle}
                         onRename={(t) => renameSection(majorId, t)}
-                        onDelete={() => hideIds(idsForMajor(tpl.fixed, major))}
+                        onDelete={() => deleteMajor(major)}
                         landscape={isLandscape(majorId, sectionOverrides)}
                         onToggleLandscape={() => toggleLandscape(majorId)}
                         landscapeFrom={landscapeFrom((displayNumbers[majorId] || '').trim() || String(major))}

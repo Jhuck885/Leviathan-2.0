@@ -47,10 +47,14 @@ import {
   addCustomShownEdit,
   changeLevelEdit,
   deleteCustomEdit,
-  hideSectionsEdit,
+  hideSectionsBookEdit,
+  majorDeleteEdit,
   moveCustomEdit,
+  restoreSectionsBookEdit,
+  withBookEditOverrides,
   zipBuilderEdit,
   builderEditState,
+  type BookSections,
 } from '@/lib/om-builder-edits';
 import { localCopyWins, resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
 import {
@@ -112,7 +116,7 @@ import {
   type SaveResult,
 } from '@/lib/om-save-command';
 import { useSignedInEmail } from '@/lib/om-signed-in';
-import { forgetRemovedCustoms, recordRemoved, recordRemovedUnder, removedItems, restoreRemoved, restoredEdit, restoreUndoAfterSave, restoreUndoStillValid, withRemovedAfter, withRemovedUnder, type RestoreUndoMark } from '@/lib/om-restore-removed';
+import { forgetRemovedCustoms, removedItems, removedItemsWithAdded, restoreUndoAfterSave, restoreUndoStillValid, type RestoreUndoMark } from '@/lib/om-restore-removed';
 import { markBuilderEdited } from '@/lib/om-builder-edited';
 import { persistableDraftFingerprint } from '@/lib/om-persist-baseline';
 import { OmMissingManual, type WorkingUnavailable } from './OmMissingManual';
@@ -1319,32 +1323,23 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       return next;
     });
   }, [openDocNumber, tpl, customSections, sectionOverrides]);
+  /** Puts a shared section edit's outcome on the page (the same edit for every builder and template). */
+  const applyBookEdit = useCallback((next: BookSections) => {
+    setHiddenSectionIds(next.sectionOverrides.hidden);
+    setCustomSections(next.customSections);
+    setSectionOverrides((prev) => withBookEditOverrides(prev, next.sectionOverrides));
+    markBuilderEdited();
+  }, []);
   const deleteSection = useCallback((id: string) => {
-    const st = builderEditState(customSections, { numbers: sectionOverrides.numbers, hidden: sectionOverrides.hidden });
-    const e = hideSectionsEdit(tpl, st, [id]);
-    const layout = { fixed: tpl.fixed, customs: st.customs, numberOverrides: st.numbers, parentTitles: tpl.parentHeadings };
-    const removedAfter = recordRemoved(layout, sectionOverrides.hidden, e.hidden, sectionOverrides.removedAfter);
-    const removedUnder = recordRemovedUnder(layout, sectionOverrides.hidden, e.hidden, sectionOverrides.removedUnder);
-    setHiddenSectionIds(e.hidden);
-    setCustomSections((cur) => zipBuilderEdit(cur, e, tpl.fixed));
-    setSectionOverrides((prev) =>
-      withRemovedUnder(withRemovedAfter({ ...prev, hidden: e.hidden, numbers: e.numbers }, removedAfter), removedUnder)
-    );
-    markBuilderEdited();
-  }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.numbers, sectionOverrides.removedAfter, sectionOverrides.removedUnder]);
+    applyBookEdit(hideSectionsBookEdit(tpl, { customSections, sectionOverrides }, [id]));
+  }, [tpl, customSections, sectionOverrides, applyBookEdit]);
   const hideIds = useCallback((ids: string[]) => {
-    const st = builderEditState(customSections, { numbers: sectionOverrides.numbers, hidden: sectionOverrides.hidden });
-    const e = hideSectionsEdit(tpl, st, ids);
-    const layout = { fixed: tpl.fixed, customs: st.customs, numberOverrides: st.numbers, parentTitles: tpl.parentHeadings };
-    const removedAfter = recordRemoved(layout, sectionOverrides.hidden, e.hidden, sectionOverrides.removedAfter);
-    const removedUnder = recordRemovedUnder(layout, sectionOverrides.hidden, e.hidden, sectionOverrides.removedUnder);
-    setHiddenSectionIds(e.hidden);
-    setCustomSections((cur) => zipBuilderEdit(cur, e, tpl.fixed));
-    setSectionOverrides((prev) =>
-      withRemovedUnder(withRemovedAfter({ ...prev, hidden: e.hidden, numbers: e.numbers }, removedAfter), removedUnder)
-    );
-    markBuilderEdited();
-  }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.numbers, sectionOverrides.removedAfter, sectionOverrides.removedUnder]);
+    applyBookEdit(hideSectionsBookEdit(tpl, { customSections, sectionOverrides }, ids));
+  }, [tpl, customSections, sectionOverrides, applyBookEdit]);
+  /** A template major's Delete: it, its template sections and the added sections under it go together. */
+  const deleteMajor = useCallback((major: number) => {
+    applyBookEdit(majorDeleteEdit(tpl, { customSections, sectionOverrides }, major));
+  }, [tpl, customSections, sectionOverrides, applyBookEdit]);
   useEffect(() => {
     if (!restoreAllUndo) return;
     const now: RestoreUndoMark = { customs: customSections, overrides: sectionOverrides, fields, mediaMap };
@@ -1362,23 +1357,11 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   }, [restoreAllUndo]);
   /** Brings removed sections back to their own places with their text and images (Restore removed). */
   const restoreSections = useCallback((ids: string[], all?: boolean) => {
-    const res = restoreRemoved(
-      { fixed: tpl.fixed, customs: Object.values(customSections).flat(), numberOverrides: sectionOverrides.numbers || {}, parentTitles: tpl.parentHeadings },
-      sectionOverrides.hidden,
-      ids,
-      sectionOverrides.removedAfter,
-      sectionOverrides.removedUnder
-    );
+    const res = restoreSectionsBookEdit(tpl, { customSections, sectionOverrides }, ids);
     if (!res.restored.length) return;
     setRestoreAllUndo(all ? { count: res.restored.length, customs: customSections, overrides: sectionOverrides } : null);
-    setHiddenSectionIds(res.hidden);
-    const e = restoredEdit({ numbers: sectionOverrides.numbers || {}, hidden: sectionOverrides.hidden }, res);
-    setCustomSections((cur) => zipBuilderEdit(cur, e, tpl.fixed));
-    setSectionOverrides((prev) =>
-      withRemovedUnder(withRemovedAfter({ ...prev, hidden: res.hidden, numbers: res.numberOverrides }, res.removedAfter), res.removedUnder)
-    );
-    markBuilderEdited();
-  }, [tpl, customSections, sectionOverrides]);
+    applyBookEdit(res);
+  }, [tpl, customSections, sectionOverrides, applyBookEdit]);
   // Only what the list shows: hidden ids and titles (a rename keystroke elsewhere reruns this cheap list only).
   const removedSectionItems = useMemo(() => {
     if (!sectionOverrides.hidden.length) return [];
@@ -1390,8 +1373,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       const num = id.startsWith('parent:') ? id.slice(7) : id.replace(/^s/, '').replace(/_/g, '.');
       return resolveSectionTitle(id, tpl.parentHeadings[num] || `Section ${num}`, named);
     };
-    return removedItems(tpl.fixed, sectionOverrides.hidden, titleOf);
-  }, [tpl, sectionOverrides.hidden, sectionOverrides.titles]);
+    return removedItemsWithAdded(removedItems(tpl.fixed, sectionOverrides.hidden, titleOf), sectionOverrides.hiddenCustoms);
+  }, [tpl, sectionOverrides.hidden, sectionOverrides.titles, sectionOverrides.hiddenCustoms]);
   const toggleMajor = (n: number) => setOpenMajors((prev) => ({ ...prev, [n]: !prev[n] }));
   const toggleSub = (key: string) => setOpenSubs((prev) => ({ ...prev, [key]: !prev[key] }));
 
@@ -1796,6 +1779,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       toggleMajor={toggleMajor}
       toggleSub={toggleSub}
       hideIds={hideIds}
+      deleteMajor={deleteMajor}
       renameSection={renameSection}
       deleteSection={deleteSection}
       removedItems={removedSectionItems}

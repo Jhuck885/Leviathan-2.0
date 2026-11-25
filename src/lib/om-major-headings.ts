@@ -258,67 +258,47 @@ export function majorTocHeadingsFromState(input: MajorHeadingInput): { num: stri
 }
 
 /**
- * What a template major's Delete leaves behind (Delete hides template ids only): its added sections
- * (custom, non-box) stay in the book. Each one prints in the block of the emit step that holds it after the
- * Delete (majorEmitStepsFromState): the bucket's own step (an added level-1 section, or the untitled "Section n"
- * stand-in), or the step whose `also` lists the bucket (a template major shown under that number, which the
- * sections move into, or another bucket's step). `heading` names the heading print shows over them; `listed`
- * says the Table of Contents lists it (an added level-1 section); `into` is the shown number of the template
- * major they move into (and `intoNum` the section's printed number when there is one). `under` is how many of
- * them print under it: all, or, when an added level-1 section takes the rest, the ones under the one heading
- * that isn't a listed level-1. When no single heading is accurate, `heading` is null.
+ * What a template major's Delete does with the sections added under it, read from print's own steps for the
+ * book as it would print after the Delete (majorEmitStepsFromState): each added section goes with the step
+ * that holds it. One held by an added level-1 section's own step (that level-1 section and the sections under
+ * it) stays in the book, as it prints today. Every other one sits under the deleted major (at x.y and below,
+ * before any added level-1 section) and is hidden with it (`hide`), so it never prints under a stand-in or in
+ * another major; Restore brings it back with the major. Text boxes and full pages are not sections here and stay.
  */
-export type MajorDeleteKeeps = {
-  count: number;
-  heading: string | null;
-  listed: boolean;
-  under: number;
-  into?: number;
-  intoNum?: string | null;
+export type MajorDeletePlan = {
+  /** Added sections hidden with the major, in book order. */
+  hide: CustomSection[];
+  /** Added level-1 sections that stay, in book order. */
+  stayL1: CustomSection[];
+  /** Added sections under those level-1 sections, which stay with them. */
+  stayUnder: number;
 };
 
-export function majorDeleteKeeps(input: MajorHeadingInput, major: number, hideIds: string[]): MajorDeleteKeeps {
-  const kept = (input.customSections[major] || []).filter((c) => !c.box);
-  const count = kept.length;
-  const none: MajorDeleteKeeps = { count, heading: null, listed: false, under: 0 };
-  if (!count) return none;
+export function majorDeletePlan(input: MajorHeadingInput, major: number, hideIds: string[]): MajorDeletePlan {
+  const kept = (input.customSections[major] || []).filter((c) => !c.box && !isSoloPage(c));
+  const plan: MajorDeletePlan = { hide: [], stayL1: [], stayUnder: 0 };
+  if (!kept.length) return plan;
   const after: MajorHeadingInput = {
     ...input,
     sectionOverrides: { ...input.sectionOverrides, hidden: [...(input.sectionOverrides?.hidden || []), ...hideIds] },
   };
   const densified = displayDensifiedFromState(after).customSections;
-  const bucket = (densified[major] || []).filter((c) => !c.box);
-  if (!kept.every((c) => bucket.some((b) => b.id === c.id))) return none;
-  // Print's own steps and the heading each one prints (majorHeadingsFromState is one heading per step, in order).
+  const shownNum = new Map((densified[major] || []).map((c) => [c.id, c.sectionNum]));
   const steps = majorEmitStepsFromState(after);
-  const heads = majorHeadingsFromState(after);
-  const shownOf = (s: MajorEmitStep) => (s.kind === 'custom' ? s.shown : s.sort);
-  const holderOf = (c: CustomSection) => {
-    const shown = majorOfSectionNum(c.sectionNum, major);
-    const own = steps.findIndex((s) => s.kind === 'custom' && s.bucket === major && s.shown === shown);
-    return own >= 0 ? own : steps.findIndex((s) => (s.also || []).includes(major) && shownOf(s) === shown);
-  };
-  const groups = new Map<number, CustomSection[]>();
-  for (const c of bucket.filter((x) => !x.page)) {
-    const at = holderOf(c);
-    if (at < 0) return none;
-    groups.set(at, [...(groups.get(at) || []), c]);
+  // The steps that are an added level-1 section's own heading in this bucket (the TOC lists them).
+  const l1Steps = new Set(
+    steps
+      .filter((s) => s.kind === 'custom' && s.bucket === major)
+      .filter((s) => customsForCustomOnlyStep(densified[major] || [], (s as { shown: number }).shown).some((c) => c.level === 1 && !c.box && !c.page))
+      .map((s) => (s as { shown: number }).shown)
+  );
+  const sorted = kept.slice().sort((a, b) => compareSectionNums(String(shownNum.get(a.id) ?? a.sectionNum), String(shownNum.get(b.id) ?? b.sectionNum)));
+  for (const c of sorted) {
+    const num = shownNum.get(c.id);
+    const underL1 = num !== undefined && l1Steps.has(majorOfSectionNum(num, major));
+    if (c.level === 1) plan.stayL1.push(c);
+    else if (underL1) plan.stayUnder += 1;
+    else plan.hide.push(c);
   }
-  if (!groups.size) return none;
-  const describe = (at: number, list: CustomSection[], under: number): MajorDeleteKeeps => {
-    const step = steps[at];
-    if (step.kind === 'template') {
-      return { count, heading: heads[at].title, listed: false, under, into: step.sort, intoNum: list.length === 1 ? String(list[0].sectionNum) : null };
-    }
-    const own = customsForCustomOnlyStep(densified[step.bucket] || [], step.shown);
-    const listed = own.some((s) => s.level === 1 && !s.box && !s.page);
-    return { count, heading: heads[at].title, listed, under };
-  };
-  const entries = [...groups.entries()];
-  if (entries.length === 1) return describe(entries[0][0], entries[0][1], count);
-  // More than one heading: name the one that isn't a listed level-1 section (the stand-in, or the major they
-  // move into) with how many print under it, when the rest are under listed level-1 headings.
-  const described = entries.map(([at, list]) => describe(at, list, list.length));
-  const unlisted = described.filter((d) => !d.listed);
-  return unlisted.length === 1 ? unlisted[0] : none;
+  return plan;
 }

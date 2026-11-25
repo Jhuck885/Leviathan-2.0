@@ -8,6 +8,14 @@ import {
 } from './om-section-numbering';
 import { isSoloPage } from './om-custom-buckets';
 import { normalizeSafetyLegend, type SafetyLegendOverrides } from './om-safety-legend';
+import type { CustomSection } from '@/components/OmSectionInsert';
+
+/**
+ * An added section hidden with a deleted template major: the major's body id (`with`, e.g. 's4'), the bucket
+ * it was filed in, and the section itself, kept whole (title, text, level) so Restore brings it back as it was.
+ * Its images, tables and attachments stay in the media map under its id.
+ */
+export type HiddenCustom = { with: string; bucket: number; section: CustomSection };
 
 export type SectionOverrides = {
   titles: Record<string, string>;
@@ -25,6 +33,8 @@ export type SectionOverrides = {
   removedAfter?: Record<string, string>;
   /** Removed section id -> custom section ids that sat under it when it was removed; absent when none. Editor-only (Restore removed). */
   removedUnder?: Record<string, string[]>;
+  /** Added sections hidden with a deleted major (they print nowhere until it is restored); absent when none. */
+  hiddenCustoms?: HiddenCustom[];
 };
 
 export function emptySectionOverrides(): SectionOverrides {
@@ -96,6 +106,18 @@ export function normalizeSectionOverrides(raw: unknown): SectionOverrides {
       if (ids.length) removedUnder[k] = ids;
     });
     if (Object.keys(removedUnder).length) out.removedUnder = removedUnder;
+  }
+  if (Array.isArray(o.hiddenCustoms)) {
+    const seen = new Set<string>();
+    const hiddenCustoms = (o.hiddenCustoms as unknown[]).filter((h): h is HiddenCustom => {
+      const x = h as Partial<HiddenCustom> | null;
+      const id = x && x.section && typeof x.section === 'object' ? (x.section as { id?: unknown }).id : undefined;
+      if (!x || typeof x.with !== 'string' || !x.with || typeof id !== 'string' || !id || seen.has(id)) return false;
+      if (!Number.isFinite(Number(x.bucket))) return false;
+      seen.add(id);
+      return true;
+    }).map((h) => ({ with: h.with, bucket: Number(h.bucket), section: h.section }));
+    if (hiddenCustoms.length) out.hiddenCustoms = hiddenCustoms;
   }
   return out;
 }
