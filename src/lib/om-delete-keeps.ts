@@ -458,7 +458,9 @@ export function restoreSectionsBookEdit(book: KeepsBook, ids: string[]): { custo
   void _m;
   void _w;
   void _b;
-  const movedOnDelete = keepRecordsFor(followMoves(forgetMoves(reverted.movedOnDelete, home), start, buckets), res.hidden);
+  // Followed from where the undo left each section: placing it ahead of the next chapter and the restore itself are
+  // this Restore's own moves (not the person's), so a section they re-file keeps its record.
+  const movedOnDelete = keepRecordsFor(followMoves(forgetMoves(reverted.movedOnDelete, home), reverted.customSections, buckets), res.hidden);
   const removedWith = keepRecordsFor(so.removedWith, res.hidden);
   return {
     customSections: buckets,
