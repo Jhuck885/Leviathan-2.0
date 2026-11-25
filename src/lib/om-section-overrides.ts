@@ -29,7 +29,16 @@ export type SectionOverrides = {
   movedOnDelete?: Record<string, { items: { id: string; was: MovedPlace; now: MovedPlace; seq?: number }[] }>;
   /** Deleted major's body id -> the template ids its Delete took off the page (Restore brings back only these); absent when none. Editor-only. */
   removedWith?: Record<string, string[]>;
+  /**
+   * Deleted major's body id -> the numbering just before a Delete that moved sections (stored numbers, each custom
+   * section's number and anchor, the lists that existed), so once the book is back to the same outline Restore
+   * returns those exact stored numbers (a preset's gapped ones too); absent when none. Editor-only.
+   */
+  beforeDelete?: Record<string, NumberedBefore>;
 };
+
+/** The stored numbering before a Delete: see SectionOverrides.beforeDelete. */
+export type NumberedBefore = { numbers: Record<string, string>; nums: Record<string, string>; anchors: Record<string, string>; lists: number[] };
 
 /**
  * A section's or text box's place: the builder list it sits in, its level, number and anchor, and the ids it sat
@@ -114,6 +123,25 @@ export function normalizeSectionOverrides(raw: unknown): SectionOverrides {
       removedWith[k] = [...new Set(v.filter((x): x is string => typeof x === 'string' && !!x))];
     });
     if (Object.keys(removedWith).length) out.removedWith = removedWith;
+  }
+  if (o.beforeDelete && typeof o.beforeDelete === 'object' && !Array.isArray(o.beforeDelete)) {
+    const strMap = (x: unknown): Record<string, string> | null => {
+      if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
+      const m: Record<string, string> = {};
+      for (const [k, v] of Object.entries(x as Record<string, unknown>)) if (typeof v === 'string') m[k] = v;
+      return m;
+    };
+    const beforeDelete: Record<string, NumberedBefore> = {};
+    Object.entries(o.beforeDelete as Record<string, unknown>).forEach(([k, v]) => {
+      const r = v as Partial<Record<keyof NumberedBefore, unknown>> | null;
+      if (!/^s\d+$/.test(k) || !r) return;
+      const numbers = strMap(r.numbers);
+      const nums = strMap(r.nums);
+      const anchors = strMap(r.anchors);
+      if (!numbers || !nums || !anchors || !Array.isArray(r.lists)) return;
+      beforeDelete[k] = { numbers, nums, anchors, lists: r.lists.filter((n): n is number => Number.isInteger(n)) };
+    });
+    if (Object.keys(beforeDelete).length) out.beforeDelete = beforeDelete;
   }
   if (o.movedOnDelete && typeof o.movedOnDelete === 'object' && !Array.isArray(o.movedOnDelete)) {
     const place = (x: unknown): MovedPlace | null => {

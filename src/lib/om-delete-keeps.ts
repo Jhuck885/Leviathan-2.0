@@ -15,7 +15,7 @@ import { compareSectionNums, depthOf, numberRowsInOrder, reflowSectionNumbers, s
 import { majorBodyFieldId } from './om-template';
 import { addCustomShownEdit, builderEditState, hideSectionsEdit, zipBuilderEdit } from './om-builder-edits';
 import { recordRemoved, recordRemovedUnder, restoreClosure, restoreRemoved, restoredEdit, withRemovedAfter, withRemovedUnder } from './om-restore-removed';
-import type { MovedPlace, SectionOverrides } from './om-section-overrides';
+import type { MovedPlace, NumberedBefore, SectionOverrides } from './om-section-overrides';
 
 /**
  * One section or text box a Delete moved: its place before (`was`) and after (`now`), and which Delete it was (`seq`,
@@ -342,7 +342,15 @@ export function hideSectionsBookEdit(book: KeepsBook, ids: string[], opts: { joi
   Object.entries(j.moved).forEach(([k, r]) => {
     movedOnDelete[k] = { items: [...(prev[k]?.items || []), ...r.items.map((it) => ({ ...it, seq }))] };
   });
-  next = { ...next, numbers: j.numbers, movedOnDelete };
+  // The numbering before this Delete, so Restore can give back these exact stored numbers once the outline is the same.
+  const before: NumberedBefore = {
+    numbers: { ...(so.numbers || {}) },
+    nums: Object.fromEntries(Object.values(customSections).flat().map((c) => [c.id, c.sectionNum])),
+    anchors: Object.fromEntries(Object.values(customSections).flat().filter((c) => c.insertAfter !== undefined).map((c) => [c.id, c.insertAfter as string])),
+    lists: Object.keys(customSections).map(Number),
+  };
+  const beforeDelete = { ...(so.beforeDelete || {}), ...Object.fromEntries(majors.map((m) => [m, before])) };
+  next = { ...next, numbers: j.numbers, movedOnDelete, beforeDelete };
   return { customSections: buckets, sectionOverrides: next };
 }
 
@@ -360,13 +368,19 @@ export function restoreSectionsBookEdit(book: KeepsBook, ids: string[]): { custo
   if (reverted.back.length) {
     const back = new Set(reverted.back);
     const all = Object.values(start).flat();
+    const listOf = new Map(Object.entries(start).flatMap(([k, l]) => (l || []).map((c) => [c.id, parseInt(k, 10) || 0] as const)));
     const rows = sectionRowsInOrder(tpl.fixed, all.filter((c) => !back.has(c.id)), numbers, so.hidden, tpl.parentHeadings || {});
     Object.entries(start)
       .map(([k, l]) => [parseInt(k, 10) || 0, (l || []).filter((c) => back.has(c.id) && isSection(c))] as const)
       .filter(([, l]) => l.length)
       .sort((a, b) => a[0] - b[0])
       .forEach(([major, l]) => {
-        const at = rows.findIndex((r) => r.kind !== 'custom' && (parseInt(templateNumOfId(r.id, tpl.fixed), 10) || 0) > major);
+        // Before the next chapter heading: a later template major, or an added level 1 filed with or after it.
+        const at = rows.findIndex((r) =>
+          r.kind === 'custom'
+            ? r.depth === 1 && (listOf.get(r.id) ?? 0) >= major
+            : (parseInt(templateNumOfId(r.id, tpl.fixed), 10) || 0) > major
+        );
         const mine = l.map((c) => ({ kind: 'custom' as const, id: c.id, num: c.sectionNum, depth: depthOf(c.sectionNum) || c.level }));
         rows.splice(at < 0 ? rows.length : at, 0, ...mine);
       });
@@ -387,8 +401,10 @@ export function restoreSectionsBookEdit(book: KeepsBook, ids: string[]): { custo
   const e = restoredEdit({ numbers, hidden: so.hidden }, res);
   // The reverted places are the starting point the pages follow from.
   const zipped = zipBuilderEdit(start, e, tpl.fixed);
-  // A list the restore emptied (its sections went home) is dropped, as it was before they came into it.
-  let buckets = Object.fromEntries(Object.entries(zipped).filter(([k, l]) => (l || []).length || !(customSections[Number(k)] || []).length)) as Buckets;
+  // A list the restore emptied (its sections went home) or made empty is dropped; an empty list the book had stays.
+  let buckets = Object.fromEntries(
+    Object.entries(zipped).filter(([k, l]) => (l || []).length || (k in customSections && !(customSections[Number(k)] || []).length))
+  ) as Buckets;
   // A moved section a restored section takes back as its own (removedUnder) is home again: its later moves are
   // void, it keeps the anchor it had before the first of them, and it sits in its list in number order.
   const home = new Set(res.restored.flatMap((id) => so.removedUnder?.[id] || []));
@@ -419,17 +435,57 @@ export function restoreSectionsBookEdit(book: KeepsBook, ids: string[]): { custo
       })
     );
   }
-  const base = withRemovedUnder(withRemovedAfter({ ...so, hidden: res.hidden, numbers: res.numberOverrides }, res.removedAfter), res.removedUnder);
-  const { movedOnDelete: _m, removedWith: _w, ...rest } = base;
+  let finalNumbers = res.numberOverrides;
+  // Back to the outline of the book before a Delete that moved sections: its exact stored numbering comes back.
+  const snaps = so.beforeDelete || {};
+  for (const k of [...majorsBack.filter((m) => snaps[m]), ...Object.keys(snaps).filter((m) => !majorsBack.includes(m))]) {
+    const hit = sameOutline(tpl, buckets, finalNumbers, res.hidden, snaps[k]);
+    if (!hit) continue;
+    buckets = hit;
+    finalNumbers = snaps[k].numbers;
+    break;
+  }
+  // Kept while any of those Deletes is still not restored (a later restore can still come back to its outline).
+  const beforeDelete = Object.keys(snaps).some((m) => res.hidden.includes(m)) ? snaps : undefined;
+  const base = withRemovedUnder(withRemovedAfter({ ...so, hidden: res.hidden, numbers: finalNumbers }, res.removedAfter), res.removedUnder);
+  const { movedOnDelete: _m, removedWith: _w, beforeDelete: _b, ...rest } = base;
   void _m;
   void _w;
+  void _b;
   const movedOnDelete = keepRecordsFor(followMoves(forgetMoves(reverted.movedOnDelete, home), start, buckets), res.hidden);
   const removedWith = keepRecordsFor(so.removedWith, res.hidden);
   return {
     customSections: buckets,
-    sectionOverrides: { ...rest, ...(movedOnDelete ? { movedOnDelete } : {}), ...(removedWith ? { removedWith } : {}) } as SectionOverrides,
+    sectionOverrides: { ...rest, ...(movedOnDelete ? { movedOnDelete } : {}), ...(removedWith ? { removedWith } : {}), ...(beforeDelete ? { beforeDelete } : {}) } as SectionOverrides,
     restored: res.restored,
   };
+}
+
+/**
+ * The lists with the numbering stored before a Delete, when the book has the same sections and prints the same
+ * outline with it (both number the same once densified); null otherwise (a section added or changed since).
+ */
+function sameOutline(tpl: KeepsBook['tpl'], buckets: Buckets, numbers: Record<string, string>, hidden: string[], snap: NumberedBefore): Buckets | null {
+  const all = Object.values(buckets).flat();
+  if (all.length !== Object.keys(snap.nums).length || all.some((c) => !(c.id in snap.nums))) return null;
+  const then = Object.fromEntries(
+    Object.entries(buckets)
+      .filter(([k, l]) => (l || []).length || snap.lists.includes(Number(k)))
+      .map(([k, l]) => [
+        k,
+        (l || []).map((c) => {
+          const { insertAfter: _drop, ...rest } = c;
+          void _drop;
+          return { ...rest, sectionNum: snap.nums[c.id], ...(c.id in snap.anchors ? { insertAfter: snap.anchors[c.id] } : {}) } as CustomSection;
+        }),
+      ])
+  ) as Buckets;
+  const dense = (b: Buckets, n: Record<string, string>) => {
+    const f = reflowSectionNumbers(tpl.fixed, Object.values(b).flat(), n, hidden, tpl.parentHeadings || {});
+    const nums = Object.fromEntries(f.customs.map((c) => [c.id, `${c.sectionNum}|${c.insertAfter ?? ''}|${c.level}`]));
+    return JSON.stringify([Object.entries(f.numberOverrides).sort(), Object.entries(nums).sort()]);
+  };
+  return dense(then, snap.numbers) === dense(buckets, numbers) ? then : null;
 }
 
 function templateNumOfId(id: string, fixed: FixedSection[]): string {

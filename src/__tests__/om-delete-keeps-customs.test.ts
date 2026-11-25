@@ -207,6 +207,9 @@ describe('Delete keeps added sections in the next chapter when none is before th
         expect([...back.sectionOverrides.hidden].sort()).toEqual([...keeps.sectionOverrides.hidden].sort());
         const back2 = restore(reopen(after), [...sc.del].reverse());
         expect(html(withState(book, back2.customSections, back2.sectionOverrides))).toBe(before);
+        // The stored sections (numbers, anchors, list order) are byte-identical too.
+        expect(JSON.stringify(back.customSections)).toBe(JSON.stringify(keeps.customSections));
+        expect(JSON.stringify(back2.customSections)).toBe(JSON.stringify(keeps.customSections));
       }, 60000);
     }
   }
@@ -337,6 +340,12 @@ describe('Two Deletes, and Delete all: every Restore order is exact, stored and 
     {
       name: 'a late level 1 too; Delete 1.0 and 2.0 in either order',
       adds: [{ major: 1, title: 'KA' }, { major: 2, title: 'KB' }, { major: 2, title: 'KL', level: 1 }],
+      dels: () => [[1, 2], [2, 1]],
+      restores: (d) => orders(d),
+    },
+    {
+      name: 'sections under 2.0 only; Delete 1.0 and 2.0 in either order',
+      adds: [{ major: 2, title: 'KA' }, { major: 2, title: 'KB' }],
       dels: () => [[1, 2], [2, 1]],
       restores: (d) => orders(d),
     },
