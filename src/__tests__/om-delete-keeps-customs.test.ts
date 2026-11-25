@@ -7,12 +7,10 @@
 import { describe, expect, it } from 'vitest';
 import type { CustomSection } from '@/components/OmSectionInsert';
 import { addCustomEdit, builderEditState, changeLevelEdit, zipBuilderEdit, type BuilderEdit } from '@/lib/om-builder-edits';
-import { hideSectionsBookEdit, majorDeleteJoin, movedRestoreLabels, repairStandInsOnSave, restoreSectionsBookEdit, standInGroups, type KeepsBook } from '@/lib/om-delete-keeps';
+import { hideSectionsBookEdit, majorDeleteJoin, movedRestoreLabels, restoreSectionsBookEdit, standInGroups, type KeepsBook } from '@/lib/om-delete-keeps';
 import { removedItems } from '@/lib/om-restore-removed';
 import { majorDeleteConfirmText } from '@/components/OmFieldBlock';
 import { applyDraftToState, type LoadedDraft, type OmBuilderContext } from '@/lib/om-builder-model';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { idsForMajor } from '@/lib/om-hide-sections';
 import { majorOfSectionNum } from '@/lib/om-custom-buckets';
 import { compareSectionNums, depthOf } from '@/lib/om-section-numbering';
@@ -290,7 +288,7 @@ describe('Books saved with a stand-in before this change', () => {
   }
 
   for (const key of DROP_BUILDER_CASES) {
-    it(`${key}: opening never changes it; an explicit Save repairs it; a protected book never`, async () => {
+    it(`${key}: opening never changes it (no repair on open)`, async () => {
       const probe = await printBook(PRINT_CASES[key]);
       if (!multi(probe)) return;
       const { book, keeps } = await bookWith(key, [{ major: 1, title: 'KA' }, { major: 1, title: 'KB' }]);
@@ -301,30 +299,8 @@ describe('Books saved with a stand-in before this change', () => {
       expect(html(withState(book, opened.customSections, opened.sectionOverrides))).toBe(oldHtml);
       expect(standInGroups(opened).length).toBe(1);
       expect(opened.sectionOverrides.movedOnDelete).toBeUndefined();
-      // Explicit Save: the same book a Delete makes now.
-      const fixed = repairStandInsOnSave('9999997-PS-OMM-0001', opened)!;
-      expect(fixed).not.toBeNull();
-      const now = del(keeps, [1]);
-      expect(html(withState(book, fixed.customSections, fixed.sectionOverrides))).toBe(html(withState(book, now.customSections, now.sectionOverrides)));
-      expect(standInGroups({ ...opened, ...fixed })).toEqual([]);
-      // Restore after the repair is exact too.
-      const back = restore({ ...opened, ...fixed }, [1]);
-      expect(html(withState(book, back.customSections, back.sectionOverrides))).toBe(html(book));
-      // Protected books: never.
-      expect(repairStandInsOnSave('UNNUMBERED-cnztfb3wvftg6ete7ccg', opened)).toBeNull();
-      expect(repairStandInsOnSave('UNNUMBERED-2vdxj3qspqwlnh8dmgpe-copy', opened)).toBeNull();
-      // Nothing to repair: null.
-      expect(repairStandInsOnSave('9999997-PS-OMM-0001', now)).toBeNull();
     }, 60000);
   }
 
-  it('the builder repairs only on a Save the person asked for (never on open or AutoSave)', () => {
-    const src = readFileSync(join(process.cwd(), 'src/components/OmBuilder.tsx'), 'utf8');
-    const calls = src.split('repairStandInsOnSave(').length - 1;
-    expect(calls).toBe(1);
-    const at = src.indexOf('repairStandInsOnSave(ctx.documentNumber');
-    expect(src.slice(src.lastIndexOf('if (', at), at)).toContain('req?.manual');
-    // The silent (AutoSave) post never takes the repaired book.
-    expect(src).toContain('const repaired = silent ? null : saveRepairRef.current;');
-  });
+
 });

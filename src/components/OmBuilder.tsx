@@ -113,7 +113,7 @@ import {
 } from '@/lib/om-save-command';
 import { useSignedInEmail } from '@/lib/om-signed-in';
 import { forgetRemovedCustoms, recordRemoved, recordRemovedUnder, removedItems, restoreUndoAfterSave, restoreUndoStillValid, withRemovedAfter, withRemovedUnder, type RestoreUndoMark } from '@/lib/om-restore-removed';
-import { hideSectionsBookEdit, movedRestoreLabels, repairStandInsOnSave, restoreSectionsBookEdit } from '@/lib/om-delete-keeps';
+import { hideSectionsBookEdit, movedRestoreLabels, restoreSectionsBookEdit } from '@/lib/om-delete-keeps';
 import { markBuilderEdited } from '@/lib/om-builder-edited';
 import { persistableDraftFingerprint } from '@/lib/om-persist-baseline';
 import { OmMissingManual, type WorkingUnavailable } from './OmMissingManual';
@@ -379,14 +379,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     return () => window.removeEventListener(OM_SNAPSHOT_EVENT, onSnapshot);
   }, [persistLocalNow]);
 
-  // The book this render shows; an explicit Save that repairs an old stand-in sends the repaired book instead.
-  const liveBook = useMemo(() => ({ customSections, sectionOverrides }), [customSections, sectionOverrides]);
-  const saveRepairRef = useRef<{ customSections: Record<number, CustomSection[]>; sectionOverrides: SectionOverrides } | null>(null);
   const postDraftToServer = useCallback(
     async (silent: boolean): Promise<SaveResult> => {
-      const repaired = silent ? null : saveRepairRef.current;
-      saveRepairRef.current = null;
-      const { customSections, sectionOverrides } = repaired || liveBook;
       if (!ctx) return { kind: 'failed', reason: 'no-context' };
       if (discardedRef.current) return { kind: 'none' };
       if (serverBusyRef.current) return { kind: 'failed', reason: 'busy' };
@@ -690,7 +684,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         setRestoreAllUndo((undo) => restoreUndoAfterSave(undo, { silent, kept, sent: { customs: customSections, overrides: sectionOverrides } }));
       }
     },
-    [ctx, fields, liveBook, mediaMap, cover, revisionRows, persistLocalNow, keepCarried, setDraftStatus, clearDraftStatusLater, markMissing, keepServerVersion]
+    [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides, persistLocalNow, keepCarried, setDraftStatus, clearDraftStatusLater, markMissing, keepServerVersion]
   );
 
   // Every server save (Save Draft, Ctrl/Cmd+S, AutoSave, the other saves) colours the status line:
@@ -795,16 +789,6 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   useEffect(() => () => saveOverlay.controller.dispose(), [saveOverlay]);
   runSaveCommandRef.current = async (req) => {
     const overlayId = req?.manual ? saveOverlay.controller.start() : undefined;
-    // Only a Save the person asked for (never open, never AutoSave) repairs a book saved with an untitled
-    // "Section n" stand-in: its sections move into the next chapter, as a Delete now does. Protected books never.
-    if (req?.manual && ctx) {
-      const fix = repairStandInsOnSave(ctx.documentNumber, { tpl, customSections, sectionOverrides });
-      if (fix) {
-        saveRepairRef.current = fix;
-        setCustomSections(fix.customSections);
-        setSectionOverrides(fix.sectionOverrides);
-      }
-    }
     staleRefusedRef.current = false;
     saveRunningRef.current = true;
     setSaveBusy(true);

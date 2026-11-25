@@ -23,6 +23,13 @@ import { NEWER_COPY_TITLE, NEWER_ELSEWHERE_MESSAGE, newerNoticeTakesFocus } from
 import { BOOK_STALE_CODE, BOOK_STALE_MESSAGE } from '@/lib/book-access';
 import { OM_AUTOSAVE_EVENT } from '@/lib/om-builder-autosave';
 import { RenameDocumentDialog } from '@/components/RenameDocumentDialog';
+import { getOmTemplate } from '@/lib/om-template';
+import { addCustomEdit, builderEditState, zipBuilderEdit, type BuilderEdit } from '@/lib/om-builder-edits';
+import { hideSectionsBookEdit } from '@/lib/om-delete-keeps';
+import { idsForMajor } from '@/lib/om-hide-sections';
+import { DRAFT_SAVE_EVENT } from '@/lib/pdf-blob-client';
+import type { CustomSection } from '@/components/OmSectionInsert';
+import type { SectionOverrides } from '@/lib/om-section-overrides';
 
 const media = vi.hoisted(() => ({ throwOnce: false }));
 vi.mock('@/lib/om-media', async (importOriginal) => {
@@ -1485,5 +1492,69 @@ describe('a same-number field change rewrites the row: the page saves on the ver
     });
     expect(posts.length).toBe(1);
     expect(lastBase()).toBe(V2);
+  });
+});
+
+describe('a book saved with the old "Section 1" stand-in: Save sends the book as it is (no repair on save)', () => {
+  /** X as the old Delete saved it: "KA" under the untitled "Section 1" stand-in. */
+  const standInBook = () => {
+    const ctx = { documentNumber: X, projectType: 'TRT' };
+    const tpl = getOmTemplate('TRT', ctx as never);
+    const e = addCustomEdit(tpl.fixed, builderEditState({}, { numbers: {}, hidden: [] }), { major: 1, contextNum: '1.1', level: 2, title: 'KA', content: 'KA text' }) as BuilderEdit;
+    const customSections = zipBuilderEdit({}, e, tpl.fixed) as Record<number, CustomSection[]>;
+    const so: SectionOverrides = { titles: {}, hidden: [], numbers: e.numbers, pages: {} };
+    const old = hideSectionsBookEdit({ tpl, customSections, sectionOverrides: so }, idsForMajor(tpl.fixed, 1));
+    return { documentNumber: X, ctx: { ...ctx, sectionOverrides: old.sectionOverrides }, fields: {}, customSections: old.customSections, sectionOverrides: old.sectionOverrides };
+  };
+  const ka = (p: unknown) => Object.values(((p as { customSections?: Record<string, CustomSection[]> }).customSections || {})).flat().find((c) => c.title === 'KA');
+  const so = (p: unknown) => (p as { sectionOverrides: SectionOverrides }).sectionOverrides;
+  const clickLandscape = async () => {
+    const btn = [...document.querySelectorAll<HTMLButtonElement>('button[aria-pressed="false"]')].find((b) => b.textContent === 'Landscape' && !b.disabled)!;
+    await act(async () => btn.click());
+  };
+
+  it('a Save the person asks for posts the live book unchanged: the stand-in stays, nothing is moved', async () => {
+    const book = standInBook();
+    getDraft = { ...book, updatedAt: new Date(Date.now() - 60_000).toISOString() };
+    await open(X);
+    let r: SaveResult | null = null;
+    await act(async () => {
+      r = await requestSave({ manual: true });
+    });
+    expect((r as unknown as SaveResult).kind).toBe('saved');
+    expect(posts).toHaveLength(1);
+    expect(ka(posts[0])).toMatchObject({ sectionNum: ka(book)!.sectionNum, level: 2 });
+    expect(so(posts[0]).hidden).toEqual(book.sectionOverrides.hidden);
+    expect(so(posts[0]).numbers).toEqual(book.sectionOverrides.numbers);
+    expect(so(posts[0]).movedOnDelete).toBeUndefined();
+  });
+
+  it('held Save, then an edit, then (after the reload) the owed save and a PDF-upload post: both carry the edit', async () => {
+    const book = standInBook();
+    localStorage.setItem('mci_carta_autosave', '1');
+    localStorage.setItem('mci_om_draft_' + X, JSON.stringify({ ...book, status: 'draft', savedAt: new Date(Date.now() - 120_000).toISOString() }));
+    await open(X, { status: 503 });
+    let r: SaveResult | null = null;
+    await act(async () => {
+      r = await requestSave({ manual: true });
+    });
+    expect(r).toEqual({ kind: 'held' });
+    expect(posts).toHaveLength(0);
+    await clickLandscape(); // the later edit
+    await flush(700); // kept in this browser (AutoSave on)
+    // The page reloads once the pause lifts; the owed save then runs, and a PDF upload asks for another.
+    await closeBuilder();
+    getDraft = { ...book, updatedAt: new Date(Date.now() - 600_000).toISOString() };
+    await open(X);
+    await until(() => posts.length >= 1, 'the owed save');
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(DRAFT_SAVE_EVENT));
+    });
+    await until(() => posts.length >= 2, 'the post after the upload');
+    for (const p of posts) {
+      expect((so(p).landscape || []).length).toBeGreaterThan(0);
+      expect(ka(p)).toMatchObject({ sectionNum: ka(book)!.sectionNum, level: 2 });
+      expect(so(p).movedOnDelete).toBeUndefined();
+    }
   });
 });

@@ -16,7 +16,6 @@ import { majorBodyFieldId } from './om-template';
 import { addCustomEdit, builderEditState, hideSectionsEdit, zipBuilderEdit } from './om-builder-edits';
 import { recordRemoved, recordRemovedUnder, restoreClosure, restoreRemoved, restoredEdit, withRemovedAfter, withRemovedUnder } from './om-restore-removed';
 import type { MovedPlace, SectionOverrides } from './om-section-overrides';
-import { isProtectedBook } from './om-local-book-cache';
 
 /** One section or text box the Delete moved: its place before (`was`) and after (`now`). */
 export type MovedItem = { id: string; was: MovedPlace; now: MovedPlace };
@@ -282,19 +281,6 @@ export function restoreSectionsBookEdit(book: KeepsBook, ids: string[]): { custo
     sectionOverrides: { ...rest, ...(movedOnDelete ? { movedOnDelete } : {}), ...(removedWith ? { removedWith } : {}) } as SectionOverrides,
     restored: res.restored,
   };
-}
-
-/**
- * An explicit Save (never open, never AutoSave) of a book saved before this change that still prints a stand-in:
- * its sections move into the next chapter, as a Delete now does. Protected books are never changed. Null when
- * nothing changes.
- */
-export function repairStandInsOnSave(documentNumber: string, book: KeepsBook): { customSections: Buckets; sectionOverrides: SectionOverrides } | null {
-  if (isProtectedBook(documentNumber)) return null;
-  const j = joinNextChapter(book);
-  if (!j) return null;
-  const so = book.sectionOverrides;
-  return { customSections: j.customSections, sectionOverrides: { ...so, numbers: j.numbers, movedOnDelete: { ...(so.movedOnDelete || {}), ...j.moved } } };
 }
 
 function templateNumOfId(id: string, fixed: FixedSection[]): string {
