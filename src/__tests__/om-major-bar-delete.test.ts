@@ -161,6 +161,20 @@ describe("a search hit on a template major's title", () => {
     expect(String(confirm.mock.calls[0][0]).endsWith('\n\nYour 10 added sections stay in the book. 9 of them print under a heading named "Section 1", which the Table of Contents does not list.')).toBe(true);
   });
 
+  it('the moves-into sentence (a deleted major with no added level-1 prints its sections in the major before it): N=1 with its new number, N>1, and K of N', () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const ask = 'Delete Section 11.0 and its 2 subsections?\n\nIt will drop from the body and the Table of Contents. You can restore it later from the section list.';
+    confirmRemoveTemplateSection('11.0', 'Appendix', 2, { count: 1, heading: 'Drawings', listed: false, under: 1, into: 10, intoNum: '10.1' });
+    confirmRemoveTemplateSection('11.0', 'Appendix', 2, { count: 2, heading: 'Drawings', listed: false, under: 2, into: 10, intoNum: null });
+    confirmRemoveTemplateSection('11.0', 'Appendix', 2, { count: 3, heading: 'Drawings', listed: false, under: 2, into: 10, intoNum: null });
+    confirmRemoveTemplateSection('11.0', 'Appendix', 2, { count: 3, heading: 'Drawings', listed: false, under: 1, into: 10, intoNum: '10.1' });
+    const texts = confirm.mock.calls.map((c) => String(c[0]));
+    expect(texts[0]).toBe(ask + '\n\nYour 1 added section stays in the book. It moves into Section 10 as 10.1.');
+    expect(texts[1]).toBe(ask + '\n\nYour 2 added sections stay in the book. They move into Section 10.');
+    expect(texts[2]).toBe(ask + '\n\nYour 3 added sections stay in the book. 2 of them move into Section 10.');
+    expect(texts[3]).toBe(ask + '\n\nYour 3 added sections stay in the book. 1 of them moves into Section 10 as 10.1.');
+  });
+
   it('the kept-sections sentence: left out at 0, singular at 1, plural for many; the restore tail stays', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     const tail = 'It will drop from the body and the Table of Contents. You can restore it later from the section list.';

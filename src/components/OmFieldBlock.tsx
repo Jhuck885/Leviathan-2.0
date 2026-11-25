@@ -157,8 +157,9 @@ export function confirmRemoveTemplateSection(
   subsections?: number,
   /** A major's added (custom, non-box) sections, which stay in the book; the one heading print then shows over
    * them (null when they print under more than one); whether the Table of Contents lists that heading (an added
-   * level-1 section) or not (the stand-in); how many of them print under it (all, unless given). */
-  kept?: { count: number; heading: string | null; listed: boolean; under?: number }
+   * level-1 section) or not (the stand-in); how many of them print under it (all, unless given); `into`, the shown
+   * number of the template major they move into instead (with `intoNum`, the one section's new number). */
+  kept?: { count: number; heading: string | null; listed: boolean; under?: number; into?: number; intoNum?: string | null }
 ): boolean {
   const tail = 'It will drop from the body and the Table of Contents. You can restore it later from the section list.';
   // A major names how many sections go with it.
@@ -170,8 +171,13 @@ export function confirmRemoveTemplateSection(
         : `Delete Section ${sectionNum}?`;
   const one = kept?.count === 1;
   const stay = kept && kept.count > 0 ? (one ? 'Your 1 added section stays' : `Your ${kept.count} added sections stay`) : '';
+  const some = kept && kept.under !== undefined && kept.under < kept.count;
   const keep = !kept || kept.count <= 0
     ? ''
+    : kept.into !== undefined
+      ? `\n\n${stay} in the book. ${
+          some ? `${kept.under} of them ${kept.under === 1 ? 'moves' : 'move'}` : one ? 'It moves' : 'They move'
+        } into Section ${kept.into}${kept.intoNum && (one || kept.under === 1) ? ` as ${kept.intoNum}` : ''}.`
     : kept.heading === null
       ? `\n\n${stay} in the book under their own headings.`
       : kept.listed

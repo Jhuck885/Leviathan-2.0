@@ -259,37 +259,66 @@ export function majorTocHeadingsFromState(input: MajorHeadingInput): { num: stri
 
 /**
  * What a template major's Delete leaves behind (Delete hides template ids only): its added sections
- * (custom, non-box) stay in the book. `heading` names the one heading print then shows over them: an added
- * level-1 section that comes first (the TOC lists it, `listed`), or the untitled "Section n" stand-in (the TOC
- * does not list it). `under` is how many of them print under that heading, from print's own steps: all of them,
- * or, when an added level-1 section later opens its own major, the ones before it under the stand-in. When no
- * single heading is accurate (for example two added level-1 sections), `heading` is null.
+ * (custom, non-box) stay in the book. Each one prints in the block of the emit step that holds it after the
+ * Delete (majorEmitStepsFromState): the bucket's own step (an added level-1 section, or the untitled "Section n"
+ * stand-in), or the step whose `also` lists the bucket (a template major shown under that number, which the
+ * sections move into, or another bucket's step). `heading` names the heading print shows over them; `listed`
+ * says the Table of Contents lists it (an added level-1 section); `into` is the shown number of the template
+ * major they move into (and `intoNum` the section's printed number when there is one). `under` is how many of
+ * them print under it: all, or, when an added level-1 section takes the rest, the ones under the one heading
+ * that isn't a listed level-1. When no single heading is accurate, `heading` is null.
  */
-export function majorDeleteKeeps(
-  input: MajorHeadingInput,
-  major: number,
-  hideIds: string[]
-): { count: number; heading: string | null; listed: boolean; under: number } {
+export type MajorDeleteKeeps = {
+  count: number;
+  heading: string | null;
+  listed: boolean;
+  under: number;
+  into?: number;
+  intoNum?: string | null;
+};
+
+export function majorDeleteKeeps(input: MajorHeadingInput, major: number, hideIds: string[]): MajorDeleteKeeps {
   const kept = (input.customSections[major] || []).filter((c) => !c.box);
   const count = kept.length;
-  const none = { count, heading: null, listed: false, under: 0 };
+  const none: MajorDeleteKeeps = { count, heading: null, listed: false, under: 0 };
   if (!count) return none;
   const after: MajorHeadingInput = {
     ...input,
     sectionOverrides: { ...input.sectionOverrides, hidden: [...(input.sectionOverrides?.hidden || []), ...hideIds] },
   };
-  const heads = majorHeadingsFromState(after).filter((h) => h.customOnly && h.major === major);
-  const bucket = (displayDensifiedFromState(after).customSections[major] || []).filter((c) => !c.box);
+  const densified = displayDensifiedFromState(after).customSections;
+  const bucket = (densified[major] || []).filter((c) => !c.box);
   if (!kept.every((c) => bucket.some((b) => b.id === c.id))) return none;
-  const l1s = bucket.filter((c) => c.level === 1 && !c.page);
-  const l1First =
-    l1s.length === 0 ||
-    (l1s.length === 1 && bucket.every((c) => c.id === l1s[0].id || compareSectionNums(String(c.sectionNum), String(l1s[0].sectionNum)) > 0));
-  if (heads.length === 1 && l1First) return { count, heading: heads[0].title, listed: l1s.length === 1, under: count };
-  // The untitled stand-in heads the sections numbered before the first added level-1 section.
-  const majorOf = (c: CustomSection) => majorOfSectionNum(c.sectionNum, major);
-  const standIns = heads.filter((h) => !l1s.some((c) => majorOf(c) === h.shown));
-  if (standIns.length !== 1) return none;
-  const under = bucket.filter((c) => !c.page && majorOf(c) === standIns[0].shown).length;
-  return under ? { count, heading: standIns[0].title, listed: false, under } : none;
+  // Print's own steps and the heading each one prints (majorHeadingsFromState is one heading per step, in order).
+  const steps = majorEmitStepsFromState(after);
+  const heads = majorHeadingsFromState(after);
+  const shownOf = (s: MajorEmitStep) => (s.kind === 'custom' ? s.shown : s.sort);
+  const holderOf = (c: CustomSection) => {
+    const shown = majorOfSectionNum(c.sectionNum, major);
+    const own = steps.findIndex((s) => s.kind === 'custom' && s.bucket === major && s.shown === shown);
+    return own >= 0 ? own : steps.findIndex((s) => (s.also || []).includes(major) && shownOf(s) === shown);
+  };
+  const groups = new Map<number, CustomSection[]>();
+  for (const c of bucket.filter((x) => !x.page)) {
+    const at = holderOf(c);
+    if (at < 0) return none;
+    groups.set(at, [...(groups.get(at) || []), c]);
+  }
+  if (!groups.size) return none;
+  const describe = (at: number, list: CustomSection[], under: number): MajorDeleteKeeps => {
+    const step = steps[at];
+    if (step.kind === 'template') {
+      return { count, heading: heads[at].title, listed: false, under, into: step.sort, intoNum: list.length === 1 ? String(list[0].sectionNum) : null };
+    }
+    const own = customsForCustomOnlyStep(densified[step.bucket] || [], step.shown);
+    const listed = own.some((s) => s.level === 1 && !s.box && !s.page);
+    return { count, heading: heads[at].title, listed, under };
+  };
+  const entries = [...groups.entries()];
+  if (entries.length === 1) return describe(entries[0][0], entries[0][1], count);
+  // More than one heading: name the one that isn't a listed level-1 section (the stand-in, or the major they
+  // move into) with how many print under it, when the rest are under listed level-1 headings.
+  const described = entries.map(([at, list]) => describe(at, list, list.length));
+  const unlisted = described.filter((d) => !d.listed);
+  return unlisted.length === 1 ? unlisted[0] : none;
 }

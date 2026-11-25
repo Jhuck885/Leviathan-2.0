@@ -9,17 +9,17 @@ import type { SectionLevel } from '@/lib/om-template';
 export const FIXED_MOVE_REASON = 'Template sections keep their place in the book';
 export const FIXED_LEVEL_REASON = 'Template sections keep their level';
 
-export const SECTION_LEVEL_TITLES: Record<SectionLevel, string> = {
+const SECTION_LEVEL_TITLES: Record<SectionLevel, string> = {
   1: 'Major section',
   2: 'Next section: 2.2 then 2.3',
   3: 'Part of the section above: 2.2.1 then 2.2.2',
   4: 'Part of the level-3 section above: 2.2.1.1 then 2.2.1.2',
 };
 
-export type SectionRowMove =
+type SectionRowMove =
   | { canUp: boolean; canDown: boolean; onMove: (dir: -1 | 1) => void }
   | { reason: string };
-export type SectionRowLevels =
+type SectionRowLevels =
   | { current: SectionLevel; onLevel: (level: SectionLevel) => void }
   | { current: SectionLevel; reason: string };
 
