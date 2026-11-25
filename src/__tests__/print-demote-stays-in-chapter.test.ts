@@ -20,6 +20,7 @@ import {
   e1ThenLateL1AtChapterEnd,
   loneL1AfterHidingMajors,
   deleteMajor,
+  parsePrintHtml,
   printOf,
   tocAndBodyCustoms,
 } from './fixtures/print-drop-cases';
@@ -41,11 +42,25 @@ const byTitle = (book: Book, title: string) => customsOf(book).find((c) => c.tit
 const chapterOf = (num: string) => num.replace(/\.0$/, '').split('.')[0];
 
 /** Body headings "Section N ...", in order. */
-const bodyHeadings = (html: string) =>
-  [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('h2[data-sec], h3[data-sec], h4[data-sec], h5[data-sec]')]
+const BODY_HEADINGS_LIMIT = 20;
+const bodyHeadingsMemo = new Map<string, { num: string; title: string }[]>();
+const bodyHeadings = (html: string) => {
+  const hit = bodyHeadingsMemo.get(html);
+  if (hit) {
+    bodyHeadingsMemo.delete(html);
+    bodyHeadingsMemo.set(html, hit);
+    return hit;
+  }
+  const hs = [...parsePrintHtml(html).querySelectorAll('h2[data-sec], h3[data-sec], h4[data-sec], h5[data-sec]')]
     .map((e) => /^Section (\S+) (.*)$/.exec((e.textContent || '').replace(/\s+/g, ' ').trim()))
     .filter((m): m is RegExpExecArray => !!m)
     .map((m) => ({ num: m[1], title: m[2] }));
+  bodyHeadingsMemo.set(html, hs);
+  if (bodyHeadingsMemo.size > BODY_HEADINGS_LIMIT) {
+    bodyHeadingsMemo.delete(bodyHeadingsMemo.keys().next().value!);
+  }
+  return hs;
+};
 
 /**
  * A demote must not move the target relative to anything printed before it.
@@ -58,8 +73,33 @@ const bodyHeadings = (html: string) =>
  * (shown major 1) must still print before it after the demote, in the same order
  * and with the same numbers — otherwise stock sections of that chapter would be
  * dragged behind it.
+ *
+ * The only exception is a hidden-sibling hole: among same-parent same-depth
+ * printed headings, a heading whose last integer is more than one greater than
+ * the previous printed sibling's (1.1 then 1.7 Warranty; not 1.2 then 1.3).
+ * previousShownNum does not always count those holes, so a heading that kept
+ * its number, sits in such a hole, and already sorts after the target's new
+ * number may appear after it. Every other heading printed before the target
+ * must still print before it — a kept number alone is not enough.
  */
 const titlesOf = (hs: { num: string; title: string }[]) => hs.map((h) => h.title);
+
+const normNum = (num: string) => num.replace(/\.0$/, '');
+const lastInt = (num: string) => {
+  const parts = normNum(num).split('.');
+  return Number(parts[parts.length - 1]);
+};
+
+/** True when `h` is a printed sibling sitting after a numbering gap from a hidden sibling. */
+function isHiddenSiblingHole(headings: { num: string; title: string }[], h: { num: string; title: string }): boolean {
+  const parent = parentOf(normNum(h.num));
+  const depth = depthOf(normNum(h.num));
+  const siblings = headings.filter((x) => parentOf(normNum(x.num)) === parent && depthOf(normNum(x.num)) === depth);
+  const i = siblings.findIndex((x) => x.num === h.num && x.title === h.title);
+  if (i < 0) return false;
+  const prevTail = i === 0 ? 0 : lastInt(siblings[i - 1].num);
+  return lastInt(h.num) > prevTail + 1;
+}
 
 function expectDemoteKeepsPlace(beforeHtml: string, afterHtml: string, targetTitle: string) {
   const before = bodyHeadings(beforeHtml);
@@ -72,14 +112,21 @@ function expectDemoteKeepsPlace(beforeHtml: string, afterHtml: string, targetTit
   const afterByTitle = new Map(after.filter((h) => h.title !== targetTitle).map((h) => [h.title, h]));
   // A heading that printed before the target and then changed number has been
   // shifted as a sibling — it must still print before the target. A heading
-  // that kept its number and already sorts after the target's new number (a
-  // later hole such as 1.7 Warranty while the target is inserted at 1.2) may
-  // appear after it; previousShownNum does not always count those holes.
+  // may appear after it only when it kept its number, already sorts after the
+  // target's new number, and sits in a hidden-sibling hole (ps-blank/ps-mnt
+  // 1.7 Warranty). Kept-number stock headings moved by lastCustomInChapter
+  // (1.8.3 → 1.2.1) must still fail.
   const mustStayBefore = (pre: { num: string; title: string }[]) =>
     pre.filter((h) => {
       const n = afterByTitle.get(h.title);
       if (!n) return true;
-      if (n.num === h.num && compareSectionNums(n.num, targetAfter.num) > 0) return false;
+      if (
+        n.num === h.num &&
+        compareSectionNums(n.num, targetAfter.num) > 0 &&
+        isHiddenSiblingHole(before, h)
+      ) {
+        return false;
+      }
       return true;
     });
   const pre = before.slice(0, bi);
@@ -132,7 +179,22 @@ const navCustoms = (book: Book, ids: Set<string>) => {
 
 const major0 = (l: string[]) => l.map((t) => t.replace(/^(\d+) /, '$1.0 '));
 
+const canvasCustomsMemo = new WeakMap<Book, Map<string, Promise<string[]>>>();
 async function canvasCustoms(book: Book, ids: Set<string>): Promise<string[]> {
+  const k = [...ids].sort().join('\0');
+  let by = canvasCustomsMemo.get(book);
+  if (!by) {
+    by = new Map();
+    canvasCustomsMemo.set(book, by);
+  }
+  const hit = by.get(k);
+  if (hit) return hit;
+  const built = canvasCustomsUncached(book, ids);
+  by.set(k, built);
+  return built;
+}
+
+async function canvasCustomsUncached(book: Book, ids: Set<string>): Promise<string[]> {
   const host = document.createElement('div');
   document.body.appendChild(host);
   const root = createRoot(host);

@@ -12,6 +12,27 @@ import { majorOfSectionNum } from '@/lib/om-custom-buckets';
 import { getOmTemplate, majorBodyFieldId, type SectionLevel } from '@/lib/om-template';
 import { PRINT_CASES, printBook, type PrintBook } from './builder-print-cases';
 
+const stockBooks = new Map<string, Promise<PrintBook>>();
+function stockBook(caseKey: string): Promise<PrintBook> {
+  let p = stockBooks.get(caseKey);
+  if (!p) {
+    p = printBook(PRINT_CASES[caseKey]);
+    stockBooks.set(caseKey, p);
+  }
+  return p;
+}
+
+const bookMemos = new Map<string, Promise<PrintBook>>();
+function memoBook(key: string, build: () => Promise<PrintBook>): Promise<PrintBook> {
+  let p = bookMemos.get(key);
+  if (!p) {
+    p = build();
+    bookMemos.set(key, p);
+  }
+  return p;
+}
+
+
 export const DROP_MAJOR = 1;
 
 type Mut = (l: CustomSection[]) => CustomSection[];
@@ -88,11 +109,23 @@ function roBucketOne(): Promise<CustomSection[]> {
 }
 
 /** The book for `caseKey` with major 1.0's added sections set by `mut` (the RO list; retitled outside RO books). */
+const dropBookMemo = new Map<string, WeakMap<Mut, Promise<PrintBook>>>();
 export async function dropBook(caseKey: string, mut: Mut): Promise<PrintBook> {
-  const book = await printBook(PRINT_CASES[caseKey]);
-  const own = ((book.customSections || {})[DROP_MAJOR] || []) as CustomSection[];
-  const list = own.length ? own : (await roBucketOne()).map((c) => ({ ...c, id: 'x' + c.id, title: 'Added ' + c.title }));
-  return { ...book, customSections: { ...(book.customSections || {}), [DROP_MAJOR]: mut(list) } } as PrintBook;
+  let byMut = dropBookMemo.get(caseKey);
+  if (!byMut) {
+    byMut = new WeakMap();
+    dropBookMemo.set(caseKey, byMut);
+  }
+  const hit = byMut.get(mut);
+  if (hit) return hit;
+  const built = (async () => {
+    const book = await stockBook(caseKey);
+    const own = ((book.customSections || {})[DROP_MAJOR] || []) as CustomSection[];
+    const list = own.length ? own : (await roBucketOne()).map((c) => ({ ...c, id: 'x' + c.id, title: 'Added ' + c.title }));
+    return { ...book, customSections: { ...(book.customSections || {}), [DROP_MAJOR]: mut(list) } } as PrintBook;
+  })();
+  byMut.set(mut, built);
+  return built;
 }
 
 const tplOf = (book: PrintBook) => {
@@ -117,10 +150,23 @@ export function deleteMajor(book: PrintBook, major = DROP_MAJOR): { book: PrintB
 }
 
 /** Printed body and ids for a book. */
+const PRINT_OF_LIMIT = 20;
+const printOfMemo = new Map<PrintBook, { html: string; printedIds: Set<string> }>();
 export function printOf(book: PrintBook): { html: string; printedIds: Set<string> } {
+  const hit = printOfMemo.get(book);
+  if (hit) {
+    printOfMemo.delete(book);
+    printOfMemo.set(book, hit);
+    return hit;
+  }
   const printedIds = new Set<string>();
   const html = buildOmDocumentHtml({ ...book, printedIds } as never);
-  return { html, printedIds };
+  const out = { html, printedIds };
+  printOfMemo.set(book, out);
+  if (printOfMemo.size > PRINT_OF_LIMIT) {
+    printOfMemo.delete(printOfMemo.keys().next().value!);
+  }
+  return out;
 }
 
 /** Added sections the emit steps give no heading step (the drop predicate, on print's own steps). */
@@ -138,13 +184,32 @@ export function customsWithoutStep(book: PrintBook, major = DROP_MAJOR): CustomS
 
 const clean = (e: Element) => (e.textContent || '').replace(/\s+/g, ' ').trim();
 
+/** Parse print HTML. Callers must not retain the Document; extract what they need and let it be collected. */
+export function parsePrintHtml(html: string): Document {
+  return new DOMParser().parseFromString(html, 'text/html');
+}
+
+const TOC_BODY_LIMIT = 20;
+const tocBodyMemo = new Map<string, { toc: string[]; body: string[] }>();
+function tocBodyKey(html: string, customs: CustomSection[]): string {
+  const ids = customs.filter((c) => !c.box && !c.page).map((c) => String(c.id)).join('\0');
+  return `${ids}\n${html}`;
+}
+
 /**
  * The added sections (not boxes or full pages) as the TOC lists them and as the body prints them, in
  * order: [number, title]. Equal lists mean every listed section prints under the TOC's number.
  */
 export function tocAndBodyCustoms(html: string, customs: CustomSection[]): { toc: string[]; body: string[] } {
+  const key = tocBodyKey(html, customs);
+  const hit = tocBodyMemo.get(key);
+  if (hit) {
+    tocBodyMemo.delete(key);
+    tocBodyMemo.set(key, hit);
+    return hit;
+  }
   const titles = new Set(customs.filter((c) => !c.box && !c.page).map((c) => String(c.title)));
-  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const doc = parsePrintHtml(html);
   const toc = [...doc.querySelectorAll('.om-toc .toc-line')]
     .map((e) => {
       const num = clean(e.querySelector('.toc-num')!);
@@ -158,7 +223,12 @@ export function tocAndBodyCustoms(html: string, customs: CustomSection[]): { toc
       return m ? `${m[1]} ${m[2]}` : '';
     })
     .filter((s) => titles.has(s.slice(s.indexOf(' ') + 1)));
-  return { toc, body };
+  const out = { toc, body };
+  tocBodyMemo.set(key, out);
+  if (tocBodyMemo.size > TOC_BODY_LIMIT) {
+    tocBodyMemo.delete(tocBodyMemo.keys().next().value!);
+  }
+  return out;
 }
 
 /** After the Delete: delete the late L1, or change it to level 2 or 3 (as the builder's row actions do). */
@@ -175,7 +245,14 @@ export async function deletedMajorsBook(
   caseKey: string,
   spec: { majors: readonly number[]; lateL1In?: number; deleted: readonly number[]; raw?: boolean; then?: AfterDelete }
 ): Promise<PrintBook> {
-  const book = await printBook(PRINT_CASES[caseKey]);
+  const key = `deletedMajorsBook:${caseKey}:${JSON.stringify(spec)}`;
+  return memoBook(key, () => buildDeletedMajorsBook(caseKey, spec));
+}
+async function buildDeletedMajorsBook(
+  caseKey: string,
+  spec: { majors: readonly number[]; lateL1In?: number; deleted: readonly number[]; raw?: boolean; then?: AfterDelete }
+): Promise<PrintBook> {
+  const book = await stockBook(caseKey);
   const tpl = tplOf(book);
   const so = book.sectionOverrides || ({} as NonNullable<PrintBook['sectionOverrides']>);
   let buckets = { ...((book.customSections || {}) as Record<number, CustomSection[]>) };
@@ -261,7 +338,20 @@ export function moveInBook(book: PrintBook, title: string, dir: -1 | 1): PrintBo
 
 
 /** The book after Change level on the added section titled `title` (null: no such edit; refused is returned as-is). */
+const changeLevelMemo = new WeakMap<PrintBook, Map<string, PrintBook | { refused: string } | null>>();
 export function changeLevelInBook(book: PrintBook, title: string, level: SectionLevel): PrintBook | { refused: string } | null {
+  let by = changeLevelMemo.get(book);
+  if (!by) {
+    by = new Map();
+    changeLevelMemo.set(book, by);
+  }
+  const k = `${title}:${level}`;
+  if (by.has(k)) return by.get(k)!;
+  const result = changeLevelInBookUncached(book, title, level);
+  by.set(k, result);
+  return result;
+}
+function changeLevelInBookUncached(book: PrintBook, title: string, level: SectionLevel): PrintBook | { refused: string } | null {
   const tpl = tplOf(book);
   const so = book.sectionOverrides || ({} as NonNullable<PrintBook['sectionOverrides']>);
   const buckets = (book.customSections || {}) as Record<number, CustomSection[]>;
@@ -291,7 +381,10 @@ export function changeLevelInBook(book: PrintBook, title: string, level: Section
  * book shows no other major, host 'next' falls back to major 1.
  */
 export async function lateL1AfterDeletedMajor(caseKey: string, withL2s = true, host: 'next' | 'deleted' = 'next'): Promise<PrintBook> {
-  const book = await printBook(PRINT_CASES[caseKey]);
+  return memoBook(`lateL1AfterDeletedMajor:${caseKey}:${withL2s}:${host}`, () => buildLateL1AfterDeletedMajor(caseKey, withL2s, host));
+}
+async function buildLateL1AfterDeletedMajor(caseKey: string, withL2s = true, host: 'next' | 'deleted' = 'next'): Promise<PrintBook> {
+  const book = await stockBook(caseKey);
   const tpl = tplOf(book);
   const so = book.sectionOverrides || ({} as NonNullable<PrintBook['sectionOverrides']>);
   let buckets = { ...((book.customSections || {}) as Record<number, CustomSection[]>) };
@@ -356,7 +449,10 @@ export async function lateL1AfterDeletedMajor(caseKey: string, withL2s = true, h
  * (E1) wrongly makes it 1.3 and moves the stock headings that were already before it.
  */
 export async function e1ThenLateL1AtChapterEnd(caseKey: string): Promise<PrintBook> {
-  const book = await printBook(PRINT_CASES[caseKey]);
+  return memoBook(`e1ThenLateL1AtChapterEnd:${caseKey}`, () => buildE1ThenLateL1AtChapterEnd(caseKey));
+}
+async function buildE1ThenLateL1AtChapterEnd(caseKey: string): Promise<PrintBook> {
+  const book = await stockBook(caseKey);
   const tpl = tplOf(book);
   const so = book.sectionOverrides || ({} as NonNullable<PrintBook['sectionOverrides']>);
   let buckets = { ...((book.customSections || {}) as Record<number, CustomSection[]>) };
@@ -399,7 +495,10 @@ export async function e1ThenLateL1AtChapterEnd(caseKey: string): Promise<PrintBo
 }
 
 export async function lateL1AfterEmptyMajor(caseKey: string, major = 1): Promise<PrintBook> {
-  const book = await printBook(PRINT_CASES[caseKey]);
+  return memoBook(`lateL1AfterEmptyMajor:${caseKey}:${major}`, () => buildLateL1AfterEmptyMajor(caseKey, major));
+}
+async function buildLateL1AfterEmptyMajor(caseKey: string, major = 1): Promise<PrintBook> {
+  const book = await stockBook(caseKey);
   const tpl = tplOf(book);
   const so = book.sectionOverrides || ({} as NonNullable<PrintBook['sectionOverrides']>);
   let buckets = { ...((book.customSections || {}) as Record<number, CustomSection[]>) };
@@ -444,6 +543,9 @@ export async function lateL1AfterEmptyMajor(caseKey: string, major = 1): Promise
  * 1.1, not be refused.
  */
 export async function loneL1AfterHidingMajors(caseKey: string, which: 'first' | 'all'): Promise<PrintBook> {
+  return memoBook(`loneL1AfterHidingMajors:${caseKey}:${which}`, () => buildLoneL1AfterHidingMajors(caseKey, which));
+}
+async function buildLoneL1AfterHidingMajors(caseKey: string, which: 'first' | 'all'): Promise<PrintBook> {
   const book = await lateL1AfterEmptyMajor(caseKey, 1);
   const tpl = tplOf(book);
   const so = book.sectionOverrides || ({} as NonNullable<PrintBook['sectionOverrides']>);
