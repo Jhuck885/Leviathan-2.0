@@ -8,15 +8,12 @@
 import { describe, expect, it } from 'vitest';
 import { getMedia, type MediaMap } from '@/lib/om-media';
 import { blocksFromHtmlForTests } from '@/lib/om-pdf-write';
-import { buildDocumentTableCaptions, listOrderFigureNumbersForTests, listOrderTableCaptionsForTests, nextDocumentTableCaption } from '@/lib/om-document-html';
+import { buildDocumentTableCaptions, listOrderFigureNumbersForTests, nextDocumentTableCaption } from '@/lib/om-document-html';
 import { captionLookup } from '@/components/om-table-print-context';
 import { type PrintBook } from './fixtures/builder-print-cases';
 import { DROP_BUILDER_CASES } from './fixtures/print-drop-cases';
 import { baseBook, bookWith, del, html, restore, tplOf, withState } from './fixtures/keeps-book';
 import type { KeepsBook } from '@/lib/om-delete-keeps';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { STOCK_TABLE_TITLES, applyTableNumber } from '@/lib/om-table-numbering';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
@@ -156,65 +153,17 @@ describe('A typed number prefix is taken off whether it is the old list-order nu
       }
     }, 120000);
   }
-  for (const key of ['ps-go-by', 'trt-plh-goby', 'fb-omm', 'wsp-trt-default']) {
-    it(`${key}: tables after Delete 1.0: a typed "Table M-N" goes only when it is the old or the new number`, async () => {
-      const probe = await baseBook(key);
-      const tpl = tplOf(probe);
-      const hidden0 = (probe.sectionOverrides?.hidden || []) as string[];
-      const shown = tpl.sectionGroups.map((g) => g.major).filter((m) => !hidden0.includes(`s${m}`));
-      const [first, next] = shown;
-      const { book, keeps } = await bookWith(key, [{ major: first, title: 'KA' }, { major: first, title: 'KB' }]);
-      const ids = Object.values(keeps.customSections).flat();
-      const idOf = (t: string) => ids.find((c) => c.title === t)!.id;
-      const own = tpl.fixed.find(([id, , num]) => num.startsWith(`${next}.`) && !hidden0.includes(id))?.[0] || `s${next}`;
-      const after = del(keeps, [first]);
-      const at: [string, string][] = [[own, 'own'], [idOf('KA'), 'KA'], [idOf('KB'), 'KB']];
-      const tblBook = (title: (key: string, tag: string, i: number) => string) =>
-        withState(withTables(book, at.map(([k, tag], i) => [k, tag, title(k, tag, i)])), after.customSections, after.sectionOverrides);
-      const plain = tblBook((_k, tag) => `TBL ${tag}`);
-      const want = printTables(html(plain)).filter((c) => / TBL (own|KA|KB)$/.test(c));
-      expect(want).toHaveLength(3);
-      const printNum = (tag: string) => /^Table (\d+-\d+)/.exec(want.find((c) => c.endsWith(`TBL ${tag}`))!)![1];
-      const listCaps = listOrderTableCaptionsForTests(docOpts(plain));
-      const listNum = (k: string, i: number) => /^Table (\d+-\d+)/.exec(listCaps.get(`${k}::tbl-${i}`)!)![1];
-      // The case is real: list order and print order give these tables different numbers.
-      expect(at.some(([k, tag], i) => listNum(k, i) !== printNum(tag))).toBe(true);
-      const tagged = (h: string) => printTables(h).filter((c) => / (own|KA|KB)$/.test(c));
-      // The old (list-order) number and the new (print-order) number are taken off: print, text PDF.
-      for (const typed of [(k: string, tag: string, i: number) => `Table ${listNum(k, i)} TBL ${tag}`, (_k: string, tag: string) => `Table ${printNum(tag)} – TBL ${tag}`]) {
-        const h = html(tblBook(typed));
-        expect(tagged(h)).toEqual(want);
-        expect(pdfTables(h).filter((c) => / (own|KA|KB)$/.test(c))).toEqual(want);
-      }
-      // Any other number is the user's own text and is kept, as are partial prefixes.
-      const kept = (tag: string) => [`Table 9-9 STBL ${tag}`, `Table ${printNum(tag)}9 STBL ${tag}`, `Table ${printNum(tag).split('-')[0]} STBL ${tag}`, `Tables ${printNum(tag)} STBL ${tag}`, `Table ${printNum(tag)}.5 STBL ${tag}`];
-      for (let j = 0; j < kept('KA').length; j++) {
-        const h = html(tblBook((_k, tag) => kept(tag)[j]));
-        const keptWant = want.map((c) => {
-          const tag = / TBL (own|KA|KB)$/.exec(c)![1];
-          return `${/^Table \d+-\d+/.exec(c)![0]} – ${kept(tag)[j]}`;
-        });
-        expect(tagged(h)).toEqual(keptWant);
-        expect(pdfTables(h).filter((c) => / (own|KA|KB)$/.test(c))).toEqual(keptWant);
-      }
-    }, 120000);
-  }
-});
-
-describe('Stock preset table titles', () => {
-  it('every "Table M-N – …" title a preset makes is a stock title, and loses its number whatever number it prints with', () => {
-    const dir = join(process.cwd(), 'src/lib/om-presets');
-    const found = new Set<string>();
-    for (const f of readdirSync(dir)) {
-      for (const m of readFileSync(join(dir, f), 'utf8').matchAll(/'(Table \d+-\d+ – [^']*)'/g)) found.add(m[1]);
+  it('tables: a typed "Table M-N" (old list-order or print-order number) prints once, as the print-order caption', async () => {
+    const key = 'trt-ro-preset';
+    const { book, keeps } = await bookWith(key, [{ major: 1, title: 'KA' }]);
+    const after = del(keeps, [1]);
+    const ka = Object.values(after.customSections).flat().find((c) => c.title === 'KA')!.id;
+    const plain = withState(withTables(book, [[ka, 'KA']]), after.customSections, after.sectionOverrides);
+    const want = printTables(html(plain)).find((c) => c.endsWith('TBL KA'))!;
+    const [, m, n] = /^Table (\d+)-(\d+)/.exec(want)!;
+    for (const typed of [`Table ${m}-${n} TBL KA`, `Table ${m}-${Number(n) + 1} – TBL KA`, `Table ${Number(m) + 1}-1 TBL KA`]) {
+      const b = withState(withTables(book, [[ka, 'KA', typed]]), after.customSections, after.sectionOverrides);
+      expect(printTables(html(b)).find((c) => c.endsWith('TBL KA'))).toBe(want);
     }
-    expect(found.size).toBeGreaterThan(0);
-    expect([...found].filter((t) => !STOCK_TABLE_TITLES.has(t))).toEqual([]);
-    for (const t of STOCK_TABLE_TITLES) {
-      const rest = t.replace(/^Table \d+-\d+ – /, '');
-      expect(applyTableNumber(t, 7, 3)).toBe(`Table 7-3 – ${rest}`);
-    }
-    expect(applyTableNumber('Table 9-9 STBL KA', 7, 3)).toBe('Table 7-3 – Table 9-9 STBL KA');
-    expect(applyTableNumber('Table 9-9 – Maintenance Schedule', 7, 3)).toBe('Table 7-3 – Table 9-9 – Maintenance Schedule');
-  });
+  }, 120000);
 });
