@@ -111,7 +111,8 @@ describe('real OmBuilder: a major Delete, save, reopen, Restore', () => {
     const list = host.querySelector('[data-testid="om-restore-removed"]')!;
     await click(list.querySelector('button')!);
     const row = list.querySelector(`[data-om-removed="${BAR}"]`)!;
-    expect(row.textContent).toContain('(with 2 added sections)');
+    expect(row.textContent).toBe('Section 4.0 — Maintenance(with 2 added sections)Restore');
+    expect(row.querySelector('button')!.getAttribute('aria-label')).toBe('Restore Section 4.0 — Maintenance');
     await click(row.querySelector('button')!);
     await flush(50);
     expect(shownAdded(host)).toEqual(added.map((c) => c.id));

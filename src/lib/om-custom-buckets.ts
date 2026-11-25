@@ -199,14 +199,17 @@ export function builderExtraMajors(
   return standaloneCustomMajors(customSections, tpl.majorSectionCount, hiddenIds, tpl.sectionGroups.map((g) => g.major));
 }
 
-/** True when a custom L1 replaces its home template major (not an intercalated peer). */
+/**
+ * True when a custom L1 replaces its home template major (not an intercalated peer): it shows under the
+ * template major's own shown number. An L1 numbered after it (also when an earlier major's Delete moved the
+ * template major down to a lower number) is a major of its own, with its own step and heading.
+ */
 export function isAbsorbedMajorCustom(
   sectionNum: string,
   bucket: number,
   templateShown: number
 ): boolean {
-  const shown = majorOfSectionNum(sectionNum, bucket);
-  return shown === templateShown || (shown === bucket && templateShown <= bucket);
+  return majorOfSectionNum(sectionNum, bucket) === templateShown;
 }
 
 /** Sections for a customOnly canvas step. When `shown` is set (intercalate), keep only that major. */

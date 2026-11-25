@@ -4,6 +4,7 @@
 // back together, as they were, also after a save and reopen. An added level-1 section under the major, and
 // the sections under it, stay and print as before. What should hide is read from the printed book before the
 // Delete (the major heading each added section prints under), never from the edit's own plan.
+import * as Restore from '@/lib/om-restore-removed';
 import { describe, expect, it } from 'vitest';
 import type { CustomSection } from '@/components/OmSectionInsert';
 import * as Edits from '@/lib/om-builder-edits';
@@ -13,6 +14,7 @@ import { idsForMajor } from '@/lib/om-hide-sections';
 import { recordRemoved, recordRemovedUnder, restoreRemoved, restoredEdit, withRemovedAfter, withRemovedUnder } from '@/lib/om-restore-removed';
 import type { SectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate, majorBodyFieldId } from '@/lib/om-template';
+import { displayDensifiedFromState } from '@/lib/om-major-headings';
 import { withoutHiddenSections } from '@/lib/om-toc-paginate';
 import type { PrintBook } from './fixtures/builder-print-cases';
 import { DROP_BUILDER_CASES, deletedMajorsBook, printOf, tocAndBodyCustoms } from './fixtures/print-drop-cases';
@@ -234,6 +236,63 @@ describe('editing while a major is deleted', () => {
       expect(tb.body).toEqual(tb.toc);
       expect(printedPlaces(html).some((p) => p.title === 'Added While Deleted')).toBe(true);
     }, 120_000);
+  }
+});
+
+describe('full pages placed at anything in the deleted major hide with it and come back exactly (every builder)', () => {
+  for (const key of DROP_BUILDER_CASES) {
+    it(`${key}: pages after an added section (by id), after a template subsection and after the major`, async () => {
+      const s = await scenarioBook(key, { name: '', m: 2, n: 2 });
+      if (!s) return;
+      const { m } = s;
+      const tpl = tplOf(s.book);
+      const added = (s.book.customSections as Book['customSections'])[m].filter((c) => !c.box);
+      // A page stores the number the book shows for a template subsection.
+      const shownNums = displayDensifiedFromState({ tpl, customSections: s.book.customSections as Book['customSections'], sectionOverrides: so(s.book) }).numbers;
+      const subId = tpl.fixed.find(([id, , n]) => n.startsWith(m + '.') && !(so(s.book).hidden || []).includes(id))?.[0];
+      const sub = subId ? (shownNums[subId] || '').trim() || tpl.fixed.find(([id]) => id === subId)![2] : undefined;
+      const page = (id: string, insertAfter: string) => ({ id, sectionNum: '0', title: `Page ${id}`, level: 1, content: `PGBODY-${id}`, insertAfter, page: true }) as CustomSection;
+      const pages = [page('pgadd', added[0].id), page('pgmaj', String(m)), ...(sub ? [page('pgsub', sub)] : [])];
+      const cs0 = s.book.customSections as Book['customSections'];
+      const book = withSections(s.book, { customSections: { ...cs0, 0: [...(cs0[0] || []), ...pages] }, sectionOverrides: so(s.book) });
+      const before = printOf(book).html;
+      for (const p of pages) expect(before, `${p.id} prints before`).toContain(`PGBODY-${p.id}`);
+      const deleted = deleteMajor(book, m);
+      const after = printOf(deleted).html;
+      for (const p of pages) expect(after, `${p.id} hides with the major`).not.toContain(`PGBODY-${p.id}`);
+      // Kept whole with the major (anchor and all), and through a save and reopen.
+      const stashed = (so(deleted).hiddenCustoms || []).filter((h) => h.section.page);
+      expect(stashed.map((h) => [h.with, h.section])).toEqual(pages.map((p) => [majorBodyFieldId(m), p]));
+      const reopened = saveAndReopen(deleted);
+      expect(so(reopened).hiddenCustoms).toEqual(so(deleted).hiddenCustoms);
+      expect(printOf(reopened).html).not.toContain('PGBODY-');
+      // The Restore entry counts them: "(with 2 added sections and N pages)".
+      const o = so(reopened);
+      const row = Restore.removedItemsWithAdded(Restore.removedItems(tpl.fixed, o.hidden || [], (id) => id), o).find((r) => r.id === majorBodyFieldId(m))!;
+      expect([row.added, row.pages]).toEqual([2, pages.length]);
+      // Restore: byte-identical to the book before the Delete (reopened the same way), with and without a reopen.
+      expect(printOf(restore(reopened, [majorBodyFieldId(m)])).html).toBe(printOf(saveAndReopen(book)).html);
+      const back = restore(deleted, [majorBodyFieldId(m)]);
+      expect(printOf(back).html).toBe(before);
+      expect((back.customSections as Book['customSections'])[0]).toEqual(book.customSections && (book.customSections as Book['customSections'])[0]);
+    }, 120_000);
+  }
+});
+
+describe('PS 9999997: the design review page cases (4.8 and 4.9 added, a page placed by number)', () => {
+  for (const at of ['4.8', '4.9', '4.3', '4']) {
+    it(`a page after ${at}: hidden with 4.0 (not at the end of the book), back in the same spot on Restore`, async () => {
+      const { book: b0 } = (await scenarioBook('ps-go-by', { name: '', m: 4, n: 2 }))!;
+      const pg = { id: 'zpg', sectionNum: '0', title: 'ZPG', level: 1, content: 'ZPGBODY', insertAfter: at, page: true } as CustomSection;
+      const cs0 = b0.customSections as Book['customSections'];
+      const book = withSections(b0, { customSections: { ...cs0, 0: [...(cs0[0] || []), pg] }, sectionOverrides: so(b0) });
+      const before = printOf(book).html;
+      expect(before).toContain('ZPGBODY');
+      const deleted = deleteMajor(book, 4);
+      expect(printOf(deleted).html).not.toContain('ZPGBODY');
+      expect(printOf(restore(saveAndReopen(deleted), ['s4'])).html).toBe(printOf(saveAndReopen(book)).html);
+      expect(printOf(restore(deleted, ['s4'])).html).toBe(before);
+    }, 60_000);
   }
 });
 

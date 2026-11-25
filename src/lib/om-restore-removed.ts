@@ -1,9 +1,11 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
 import type { FixedSection } from './om-template';
 import type { BuilderEdit } from './om-builder-edits';
+import { isSoloPage } from './om-solo-page';
 import {
   compareSectionNums,
   depthOf,
+  displaySectionNum,
   inferReservedParents,
   numberRowsInOrder,
   parentSlotId,
@@ -47,6 +49,10 @@ export type RemovedItem = {
   heading?: boolean;
   /** How many added sections were hidden with this major and come back with it. */
   added?: number;
+  /** How many full pages were hidden with this major and come back with it. */
+  pages?: number;
+  /** A major's row as the Delete confirm names it: "Section 4.0 — Maintenance", with the number the book showed when it was deleted. */
+  label?: string;
 };
 
 /** The template number of a template section or of a reserved parent heading ('parent:5.12'). */
@@ -506,10 +512,29 @@ export function restoreUndoAfterSave<T extends { after?: { customs: unknown; ove
   return undo.after && undo.after.customs === save.sent.customs && undo.after.overrides === save.sent.overrides ? null : undo;
 }
 
-/** The restore list with each deleted major's count of added sections hidden with it (they come back with it). */
-export function removedItemsWithAdded(items: RemovedItem[], hiddenCustoms: { with: string }[] | undefined): RemovedItem[] {
-  if (!hiddenCustoms?.length) return items;
-  const count = new Map<string, number>();
-  hiddenCustoms.forEach((h) => count.set(h.with, (count.get(h.with) || 0) + 1));
-  return items.map((item) => (count.has(item.id) ? { ...item, added: count.get(item.id) } : item));
+/**
+ * The restore list as it shows: each removed major's row named as its Delete confirm named it ("Section 4.0 —
+ * Maintenance"), with the number the book showed when it was deleted (books from before that was kept: its
+ * template number), and the added sections and pages hidden with it (they come back with it).
+ */
+export function removedItemsWithAdded(
+  items: RemovedItem[],
+  overrides: { hiddenCustoms?: { with: string; section: { page?: boolean; sectionNum?: string; insertAfter?: string; id?: string } }[]; removedShown?: Record<string, string> }
+): RemovedItem[] {
+  const added = new Map<string, number>();
+  const pages = new Map<string, number>();
+  (overrides.hiddenCustoms || []).forEach((h) => {
+    const into = isSoloPage(h.section) ? pages : added;
+    into.set(h.with, (into.get(h.with) || 0) + 1);
+  });
+  return items.map((item) => {
+    if (item.depth !== 1 || !/^s\d+$/.test(item.id)) return item;
+    const shown = (overrides.removedShown?.[item.id] || '').trim() || item.num;
+    return {
+      ...item,
+      label: `Section ${displaySectionNum(shown)} \u2014 ${item.title}`,
+      ...(added.has(item.id) ? { added: added.get(item.id) } : {}),
+      ...(pages.has(item.id) ? { pages: pages.get(item.id) } : {}),
+    };
+  });
 }

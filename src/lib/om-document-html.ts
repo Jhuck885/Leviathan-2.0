@@ -49,6 +49,7 @@ import { pdfPageCountsBySection, pdfPagesInsertedBefore } from './om-toc-paginat
 import { resolvedTableWidth } from './om-table-col-widths';
 import {
   customsForCustomOnlyStep,
+  isAbsorbedMajorCustom,
   isStandaloneMajorCustom,
   isSoloPage,
   majorOfSectionNum,
@@ -739,22 +740,10 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
         !s.box &&
         (!isStandaloneMajorCustom(s, tpl.majorSectionCount) || majorOfSectionNum(s.sectionNum, n) === templateShownNum)
     );
-    // L1 title replacement for this template major — not an intercalated peer.
-    // Match when the custom's number equals this major's shown number, or when it still
-    // claims the home index while the template was compressed down (stored draft S1:
-    // Section 1 hidden, custom '5' replaces template major 5 which prints as 4.0).
-    // An intercalate shifts the template UP (shown > n), so those stay peers.
+    // L1 title replacement for this template major: an added L1 at this major's own shown number
+    // (isAbsorbedMajorCustom, the rule the emit steps use). An L1 numbered after it is a peer with its own step.
     const majorCustom = (customSections[n] || []).find(
-      (s) =>
-        !isSoloPage(s) &&
-        s.level === 1 &&
-        (() => {
-          const customMaj = majorOfSectionNum(s.sectionNum, 0);
-          return (
-            customMaj === templateShownNum ||
-            (customMaj === n && templateShownNum <= n)
-          );
-        })()
+      (s) => !isSoloPage(s) && s.level === 1 && isAbsorbedMajorCustom(s.sectionNum, n, templateShownNum)
     );
     const underThisMajor = customs.filter(
       (s) => s.level !== 1 && majorOfSectionNum(s.sectionNum, templateShownNum) === templateShownNum

@@ -13,9 +13,10 @@ import type { CustomSection } from '@/components/OmSectionInsert';
 /**
  * An added section hidden with a deleted template major: the major's body id (`with`, e.g. 's4'), the bucket
  * it was filed in, and the section itself, kept whole (title, text, level) so Restore brings it back as it was.
- * Its images, tables and attachments stay in the media map under its id.
+ * Its images, tables and attachments stay in the media map under its id. A full page placed at anything in
+ * the major is kept the same way, anchor and all. `at` is its place in the bucket's list when it was hidden.
  */
-export type HiddenCustom = { with: string; bucket: number; section: CustomSection };
+export type HiddenCustom = { with: string; bucket: number; section: CustomSection; at?: number };
 
 export type SectionOverrides = {
   titles: Record<string, string>;
@@ -35,6 +36,8 @@ export type SectionOverrides = {
   removedUnder?: Record<string, string[]>;
   /** Added sections hidden with a deleted major (they print nowhere until it is restored); absent when none. */
   hiddenCustoms?: HiddenCustom[];
+  /** Deleted major's body id -> the number the book showed for it when it was deleted (the Restore list names it so); absent when none. */
+  removedShown?: Record<string, string>;
 };
 
 export function emptySectionOverrides(): SectionOverrides {
@@ -116,8 +119,15 @@ export function normalizeSectionOverrides(raw: unknown): SectionOverrides {
       if (!Number.isFinite(Number(x.bucket))) return false;
       seen.add(id);
       return true;
-    }).map((h) => ({ with: h.with, bucket: Number(h.bucket), section: h.section }));
+    }).map((h) => ({ with: h.with, bucket: Number(h.bucket), section: h.section, ...(Number.isFinite(h.at) && Number(h.at) >= 0 ? { at: Number(h.at) } : {}) }));
     if (hiddenCustoms.length) out.hiddenCustoms = hiddenCustoms;
+  }
+  if (o.removedShown && typeof o.removedShown === 'object' && !Array.isArray(o.removedShown)) {
+    const removedShown: Record<string, string> = {};
+    Object.entries(o.removedShown as Record<string, unknown>).forEach(([k, v]) => {
+      if (k && typeof v === 'string' && v.trim()) removedShown[k] = v.trim();
+    });
+    if (Object.keys(removedShown).length) out.removedShown = removedShown;
   }
   return out;
 }

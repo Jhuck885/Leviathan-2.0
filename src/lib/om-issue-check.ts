@@ -12,7 +12,7 @@ import { extractOverrides, migrateCustoms, type LoadedDraft } from './om-builder
 import { isHidden, resolveSectionTitle } from './om-section-overrides';
 import { selectOmTemplate } from './om-template-select';
 import { resolveXref, type XrefModel } from './om-xref';
-import { parentSlotId } from './om-section-numbering';
+import { displaySectionNum, parentSlotId } from './om-section-numbering';
 import { XREF_TOKEN } from './om-rich-text';
 import { checkImageSrc } from './om-image-src';
 import { cellIndexText, sectionTextBoxes, type MediaMap, type SectionMedia } from './om-media';
@@ -289,14 +289,20 @@ function addXrefs(findings: CheckFinding[], place: Place, model: XrefModel): voi
       seen.add(id);
       const r = resolveXref(id, model);
       if (r.state === 'ok') continue;
+      // An added section hidden with a deleted major is not gone: it comes back with that major's Restore.
+      const stashed = r.state === 'missing' ? (model.overrides.hiddenCustoms || []).find((h) => h.section.id === id) : undefined;
+      const major = stashed ? model.fixed.find(([fid]) => fid === stashed.with) : undefined;
       findings.push({
         kind: 'xref',
         blocking: true,
         target: place.target,
         where: place.where,
         token: m[0],
-        message:
-          r.state === 'hidden'
+        message: stashed
+          ? `A cross-reference points to "${String(stashed.section.title || 'an added section')}", which is hidden with the deleted ${
+              major ? `Section ${displaySectionNum(major[2])} ${resolveSectionTitle(major[0], major[3], model.overrides)}`.trim() : 'section'
+            }. Restore that section to bring it back, or remove the reference.`
+          : r.state === 'hidden'
             ? `A cross-reference points to ${r.label}, which is hidden. Show that section or remove the reference.`
             : 'A cross-reference points to a section that was deleted. Remove it or point it at another section.',
       });

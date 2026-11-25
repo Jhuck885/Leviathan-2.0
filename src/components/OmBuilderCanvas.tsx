@@ -1022,7 +1022,7 @@ export function OmBuilderCanvas(props: {
                     const subs = majorSubsectionCount(tpl.fixed, major, sectionOverrides);
                     // The added sections under it go with it; an added level-1 section stays (the same plan deleteMajor applies).
                     const plan = majorDeletePlan({ tpl, customSections, sectionOverrides }, major, idsForMajor(tpl.fixed, major));
-                    const added = { hide: plan.hide.length, stayL1: plan.stayL1.map((c) => String(c.title || '')), stayUnder: plan.stayUnder };
+                    const added = { hide: plan.hide.length, stayL1: plan.stayL1.map((c) => String(c.title || '')), stayUnder: plan.stayUnder, stayAs: plan.stayAs };
                     if (confirmRemoveTemplateSection(displaySectionNum((displayNumbers[majorId] || '').trim() || String(major)), majorTitle, subs, added)) deleteMajor(major);
                   }}
                   trailing={<span aria-hidden className={`text-sm opacity-70 ${openMajors[major] ? 'rotate-180' : ''}`}>▾</span>}

@@ -100,23 +100,24 @@ describe('MUST: a page before a custom first child under an empty parent-only he
   }
 });
 
-describe('S1: a page at the id of a stored level-1 custom that print uses as a template major heading', () => {
+describe('S1: a page at the id of a stored level-1 custom numbered after its template major', () => {
   // A draft saved with Section 1 hidden and no number overrides (stored before renumbering), with a
-  // level-1 custom in bucket 5 numbered '5': print takes it as emitTemplateMajor(5)'s majorCustom,
-  // so major 5 prints under the custom's title. Builder edits never produce this; stored drafts can.
+  // level-1 custom in bucket 5 numbered '5'. Template major 5 shows as 4.0, so the custom is a major of
+  // its own after it (5.0 CXHEAD) and every template major heading still prints, with no gap in the
+  // numbers (it used to replace major 5's heading and leave 5.0 unused). Builder edits never produce this; stored drafts can.
   const setup = (at: { insertBefore?: string; insertAfter?: string }) => {
     const st: St = { customs: {}, hidden: idsForMajor(tpl.fixed, 1), numbers: {} };
     return { ...st, customs: rebucketCustomSections({ ...st.customs, 5: [{ id: 'cX5', sectionNum: '5', title: 'CXHEAD', content: 'x', level: 1 } as CustomSection], 0: [page('pgX', 'PX', at)] }) };
   };
   it('page before the id: right before that major heading, once', () => {
     const a = around(setup({ insertBefore: 'cX5' }), 'PX');
-    expect(a.next).toMatch(/^4\.0 CXHEAD$/);
+    expect(a.next).toMatch(/^5\.0 CXHEAD$/);
     expect(a.n).toBe(1);
   });
   it('page after the id: after that major, before the next major, once', () => {
     const st = setup({ insertAfter: 'cX5' });
     const a = around(st, 'PX');
-    // the major after template major 5 (healed numbering prints it as 6.0)
+    // the major after CXHEAD (template major 6, shown as 6.0)
     expect(a.next).toBe('6.0 Troubleshooting Guide');
     expect(a.n).toBe(1);
     const b = html(st);

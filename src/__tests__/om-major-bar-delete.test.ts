@@ -54,7 +54,7 @@ function Canvas() {
     setOverrides((o) => withBookEditOverrides(o, next.sectionOverrides));
   };
   const titles = Object.fromEntries(tpl.fixed.map(([id, , , title]) => [id, title]));
-  const items = removedItemsWithAdded(removedItems(tpl.fixed, overrides.hidden || [], (id) => titles[id] || id), overrides.hiddenCustoms);
+  const items = removedItemsWithAdded(removedItems(tpl.fixed, overrides.hidden || [], (id) => titles[id] || id), overrides);
   const props = {
     ctx: draft.ctx, fields: { ...tpl.emptyFieldMap(), ...draft.fields }, setField: noop,
     customSections: cs, setCustomSections: noop,
@@ -181,7 +181,7 @@ describe("a search hit on a template major's title", () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     await deleteFromBar();
     expect(confirm).toHaveBeenCalledOnce();
-    expect(String(confirm.mock.calls[0][0]).endsWith(HIDE9 + '\n\nYour added level-1 section "Late L1" stays in the book.')).toBe(true);
+    expect(String(confirm.mock.calls[0][0]).endsWith(HIDE9 + '\n\nYour added level-1 section "Late L1" stays in the book (it becomes Section 1.0).')).toBe(true);
   });
 
   it('the confirm copy: none added, one or many go with it, an added level-1 stays (alone or with sections under it)', () => {
@@ -216,7 +216,7 @@ describe("a search hit on a template major's title", () => {
     expect(plan.stayL1).toEqual([]);
     expect(plan.stayUnder).toBe(0);
     // None added: nothing goes.
-    expect(majorDeletePlan({ ...input, customSections: { ...draft.customSections, [MAJOR]: [] } }, MAJOR, ids)).toEqual({ hide: [], stayL1: [], stayUnder: 0 });
+    expect(majorDeletePlan({ ...input, customSections: { ...draft.customSections, [MAJOR]: [] } }, MAJOR, ids)).toEqual({ hide: [], stayL1: [], stayUnder: 0, stayAs: [] });
     // Text boxes are not sections: they stay.
     const p = draft.customSections[MAJOR].find((c) => !c.box)!;
     const one = [p, { ...p, id: 'box1', box: true }, { ...p, id: 'box2', box: true }];

@@ -157,7 +157,7 @@ export function confirmRemoveTemplateSection(
   subsections?: number,
   /** A major's added sections (majorDeletePlan): how many are hidden with it, and the added level-1 sections
    * that stay (their titles) with how many sections under them stay too. */
-  added?: { hide: number; stayL1: string[]; stayUnder: number }
+  added?: { hide: number; stayL1: string[]; stayUnder: number; stayAs?: { num: string; was: string }[] }
 ): boolean {
   const hide = added?.hide || 0;
   // A major names how many of its subsections go with it.
@@ -173,11 +173,17 @@ export function confirmRemoveTemplateSection(
   const l1s = added?.stayL1 || [];
   const under = added?.stayUnder || 0;
   const withUnder = (them: string) => (under ? `, with the ${under === 1 ? '1 section' : `${under} sections`} under ${them}` : '');
+  // Its new number, from print's steps after the Delete, when it changes ("it becomes Section 2.0").
+  const as = (added?.stayAs || []).filter((a) => a.num);
+  const moved = as.length === l1s.length && as.some((a) => a.num !== a.was);
+  const nums = as.map((a) => a.num);
+  const list = nums.length > 1 ? `${nums.slice(0, -1).join(', ')} and ${nums[nums.length - 1]}` : nums[0];
+  const becomes = !moved ? '' : l1s.length === 1 ? ` (it becomes Section ${list})` : ` (they become Sections ${list})`;
   const stay = !l1s.length
     ? ''
     : l1s.length === 1
-      ? `\n\nYour added level-1 section "${l1s[0]}" stays in the book${withUnder('it')}.`
-      : `\n\nYour ${l1s.length} added level-1 sections stay in the book${withUnder('them')}.`;
+      ? `\n\nYour added level-1 section "${l1s[0]}" stays in the book${withUnder('it')}${becomes}.`
+      : `\n\nYour ${l1s.length} added level-1 sections stay in the book${withUnder('them')}${becomes}.`;
   return window.confirm(`${ask}\n\n${tail}${stay}`);
 }
 

@@ -8,6 +8,15 @@ import type { RemovedItem } from '@/lib/om-restore-removed';
  * Remove all sections) with their master numbers, each with Restore, plus Restore all. Editor-only:
  * print never shows it. Self-contained so it can move to the ribbon's Section tab as is.
  */
+/** "with 2 added sections and 1 page": what comes back with a deleted major besides its own subsections. */
+function withHidden(item: RemovedItem): string {
+  const parts = [
+    item.added ? `${item.added} added section${item.added === 1 ? '' : 's'}` : '',
+    item.pages ? `${item.pages} page${item.pages === 1 ? '' : 's'}` : '',
+  ].filter(Boolean);
+  return parts.length ? `with ${parts.join(' and ')}` : '';
+}
+
 export function OmRestoreRemoved(props: { items: RemovedItem[]; onRestore: (ids: string[], all?: boolean) => void }) {
   const [open, setOpen] = useState(false);
   const listId = useId();
@@ -53,13 +62,19 @@ export function OmRestoreRemoved(props: { items: RemovedItem[]; onRestore: (ids:
                 style={{ paddingLeft: 10 + Math.max(0, Math.min(item.depth, 4) - 1) * 12, marginTop: item.depth === 1 && i > 0 ? 8 : undefined }}
               >
                 <span className={`min-w-0 truncate text-[11px] text-[#2B2B2B]${item.depth === 1 ? ' font-semibold' : ''}`}>
-                  <span className="tabular-nums mr-1.5 text-[#4A4A4A]">{item.num}</span>
-                  {item.title}
-                  {item.added ? <span className="ml-1 text-[#4A4A4A]">(with {item.added} added section{item.added === 1 ? '' : 's'})</span> : null}
+                  {item.label ? (
+                    item.label
+                  ) : (
+                    <>
+                      <span className="tabular-nums mr-1.5 text-[#4A4A4A]">{item.num}</span>
+                      {item.title}
+                    </>
+                  )}
+                  {withHidden(item) ? <span className="ml-1 text-[#4A4A4A]">({withHidden(item)})</span> : null}
                 </span>
                 <button
                   type="button"
-                  aria-label={`Restore ${item.num} ${item.title}`}
+                  aria-label={`Restore ${item.label || `${item.num} ${item.title}`}`}
                   onClick={() => onRestore([item.id])}
                   className="shrink-0 text-[11px] font-semibold text-[#1565A3] px-1.5 rounded hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1565A3]/40"
                 >

@@ -96,6 +96,18 @@ describe('checkBook', () => {
     expect(hidden[0].message).toMatch(/hidden/);
   });
 
+  it('a cross-reference to an added section hidden with a deleted major says it comes back on Restore; a truly deleted one keeps the old text', () => {
+    const s2 = tpl.fixed.find(([id]) => id === 's2')!;
+    const stash = { with: 's2', bucket: 2, section: { id: 'c17955001', sectionNum: '2.9', title: 'Site Notes A', content: 'x', level: 2, insertAfter: B } };
+    const f = checkBook(clean({ fields: { [A]: 'See {xref:c17955001} and {xref:c17955099}.' }, sectionOverrides: { hidden: ['s2'], hiddenCustoms: [stash] } as never }));
+    expect(f.map((x) => x.token)).toEqual(['{xref:c17955001}', '{xref:c17955099}']);
+    expect(f[0].message).toBe(
+      `A cross-reference points to "Site Notes A", which is hidden with the deleted Section 2.0 ${s2[3]}. Restore that section to bring it back, or remove the reference.`
+    );
+    expect(f[0].blocking).toBe(true);
+    expect(f[1].message).toBe('A cross-reference points to a section that was deleted. Remove it or point it at another section.');
+  });
+
   it('fails a fresh RO Template book on its XX/XXX placeholders and passes once they are filled', async () => {
     const snap = await loadRoTemplate();
     const fresh = roTemplateDraft(N, { documentNumber: N, projectType: 'TRT' }, snap) as CheckableBook;

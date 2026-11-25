@@ -6,6 +6,7 @@
  */
 import {
   customsForCustomOnlyStep,
+  isAbsorbedMajorCustom,
   majorOfSectionNum,
 } from '@/lib/om-custom-buckets';
 import {
@@ -129,13 +130,8 @@ export function majorEmitStepsFromState(input: MajorHeadingInput): MajorEmitStep
     l1s.forEach((s) => {
       const shown = majorOfSectionNum(s.sectionNum, bucket);
       if (shown < 1) return;
-      const tShown = shownOfTemplate(bucket);
-      if (
-        visibleSet.has(bucket) &&
-        (shown === tShown || (shown === bucket && tShown <= bucket))
-      ) {
-        return;
-      }
+      // An L1 at its template major's own shown number replaces that major's heading (no step of its own).
+      if (visibleSet.has(bucket) && isAbsorbedMajorCustom(s.sectionNum, bucket, shownOfTemplate(bucket))) return;
       if (steps.some((x) => x.kind === 'custom' && x.bucket === bucket && x.shown === shown)) return;
       steps.push({ sort: shown, tie: bucket * 2 + 1, kind: 'custom', bucket, shown });
     });
@@ -226,11 +222,9 @@ export function majorHeadingsFromState(input: MajorHeadingInput): MajorHeading[]
       { ...sectionOverrides, numbers }
     );
     const tShown = parseInt(raw.replace(/\.0$/, '').split('.')[0], 10) || major;
-    const absorbed = (customSections[major] || []).find((s) => {
-      if (s.level !== 1 || s.box || s.page) return false;
-      const customMaj = parseInt(String(s.sectionNum).replace(/\.0$/, '').split('.')[0], 10) || 0;
-      return customMaj === tShown || (customMaj === major && tShown <= major);
-    });
+    const absorbed = (customSections[major] || []).find(
+      (s) => s.level === 1 && !s.box && !s.page && isAbsorbedMajorCustom(s.sectionNum, major, tShown)
+    );
     out.push({
       num: displaySectionNum(raw),
       title: absorbed ? String(absorbed.title || title) : title,
@@ -272,11 +266,13 @@ export type MajorDeletePlan = {
   stayL1: CustomSection[];
   /** Added sections under those level-1 sections, which stay with them. */
   stayUnder: number;
+  /** Each level-1 section that stays: the major heading number print gives it after the Delete ("2.0"), and before it. */
+  stayAs: { num: string; was: string }[];
 };
 
 export function majorDeletePlan(input: MajorHeadingInput, major: number, hideIds: string[]): MajorDeletePlan {
   const kept = (input.customSections[major] || []).filter((c) => !c.box && !isSoloPage(c));
-  const plan: MajorDeletePlan = { hide: [], stayL1: [], stayUnder: 0 };
+  const plan: MajorDeletePlan = { hide: [], stayL1: [], stayUnder: 0, stayAs: [] };
   if (!kept.length) return plan;
   const after: MajorHeadingInput = {
     ...input,
@@ -299,6 +295,20 @@ export function majorDeletePlan(input: MajorHeadingInput, major: number, hideIds
     if (c.level === 1) plan.stayL1.push(c);
     else if (underL1) plan.stayUnder += 1;
     else plan.hide.push(c);
+  }
+  if (plan.stayL1.length) {
+    // The book as it prints after the Delete (the hidden sections out of it): the heading print's steps give each level-1.
+    const gone = new Set(plan.hide.map((c) => c.id));
+    const real: MajorHeadingInput = { ...after, customSections: { ...input.customSections, [major]: (input.customSections[major] || []).filter((c) => !gone.has(c.id)) } };
+    const headOf = (state: MajorHeadingInput, id: string) => {
+      const num = (displayDensifiedFromState(state).customSections[major] || []).find((c) => c.id === id)?.sectionNum;
+      if (num === undefined) return '';
+      const shown = majorOfSectionNum(num, major);
+      const heads = majorHeadingsFromState(state).filter((h) => h.major === major);
+      // Its own heading, or (before the Delete) the template major's when it heads that major in print.
+      return (heads.find((h) => h.customOnly && h.shown === shown) || heads.find((h) => !h.customOnly && h.shown === shown))?.num || '';
+    };
+    plan.stayAs = plan.stayL1.map((c) => ({ num: headOf(real, c.id), was: headOf(input, c.id) }));
   }
   return plan;
 }

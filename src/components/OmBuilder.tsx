@@ -1373,8 +1373,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       const num = id.startsWith('parent:') ? id.slice(7) : id.replace(/^s/, '').replace(/_/g, '.');
       return resolveSectionTitle(id, tpl.parentHeadings[num] || `Section ${num}`, named);
     };
-    return removedItemsWithAdded(removedItems(tpl.fixed, sectionOverrides.hidden, titleOf), sectionOverrides.hiddenCustoms);
-  }, [tpl, sectionOverrides.hidden, sectionOverrides.titles, sectionOverrides.hiddenCustoms]);
+    return removedItemsWithAdded(removedItems(tpl.fixed, sectionOverrides.hidden, titleOf), sectionOverrides);
+  }, [tpl, sectionOverrides]);
   const toggleMajor = (n: number) => setOpenMajors((prev) => ({ ...prev, [n]: !prev[n] }));
   const toggleSub = (key: string) => setOpenSubs((prev) => ({ ...prev, [key]: !prev[key] }));
 

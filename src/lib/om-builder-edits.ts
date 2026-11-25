@@ -7,6 +7,8 @@ import { displayDensifiedFromState, majorDeletePlan, type MajorDeletePlan, type 
 import { recordRemoved, recordRemovedUnder, restoreRemoved, restoredEdit, withRemovedAfter, withRemovedUnder } from './om-restore-removed';
 import type { HiddenCustom, SectionOverrides } from './om-section-overrides';
 import { majorBodyFieldId } from './om-template';
+import { pageAnchorSlots } from './om-page-anchors';
+import { isSoloPage } from './om-solo-page';
 import { deleteCustomAndResequence, insertCustomAfter, moveCustomSibling, reflowSectionNumbers } from './om-section-numbering';
 
 /** The builder's sections as an edit starts: every custom section, the shown numbers and the hidden ids. */
@@ -149,15 +151,24 @@ export type BookSections = { customSections: Record<number, CustomSection[]>; se
 
 type EditTpl = { fixed: FixedSection[]; parentHeadings: Record<string, string> };
 
+const isPageEntry = (h: HiddenCustom) => isSoloPage(h.section);
+
 /**
- * The added sections with the ones hidden with a deleted major put back in their buckets. Delete and Restore
- * work on this whole book, so a hidden section keeps its place and its records (removedAfter, removedUnder)
- * exactly as an added section kept under a deleted major did before; only what the book shows leaves it out.
+ * The added sections with the ones hidden with a deleted major put back in their buckets, each at the place
+ * it had in its bucket's list (`at`). Delete and Restore work on this whole book, so a hidden section keeps its
+ * place and its records (removedAfter, removedUnder) exactly as an added section kept under a deleted major did
+ * before; only what the book shows leaves it out.
  */
 function withHiddenCustoms(customSections: Record<number, CustomSection[]>, hidden: HiddenCustom[] | undefined): Record<number, CustomSection[]> {
   if (!hidden?.length) return customSections;
   const out: Record<number, CustomSection[]> = { ...customSections };
-  hidden.forEach((h) => {
+  const placed = hidden.filter((h) => h.at !== undefined).sort((a, b) => (a.at as number) - (b.at as number));
+  placed.forEach((h) => {
+    const list = [...(out[h.bucket] || [])];
+    list.splice(Math.min(h.at as number, list.length), 0, h.section);
+    out[h.bucket] = list;
+  });
+  hidden.filter((h) => h.at === undefined).forEach((h) => {
     out[h.bucket] = [...(out[h.bucket] || []), h.section];
   });
   return out;
@@ -170,9 +181,9 @@ function splitHiddenCustoms(full: Record<number, CustomSection[]>, hide: Map<str
   Object.entries(full).forEach(([k, list]) => {
     const bucket = Number(k);
     const shown: CustomSection[] = [];
-    (list || []).forEach((c) => {
+    (list || []).forEach((c, at) => {
       const w = hide.get(c.id);
-      if (w) hidden.push({ with: w, bucket, section: c });
+      if (w) hidden.push({ with: w, bucket, section: c, at });
       else shown.push(c);
     });
     if (shown.length || !(list || []).length) customSections[bucket] = shown;
@@ -190,13 +201,33 @@ function withHiddenList(overrides: SectionOverrides, hidden: HiddenCustom[]): Se
 
 /**
  * Delete (hide) template sections, as the builder does it: the edit, the records Restore uses, and the
- * renumber. `alsoHide` are added sections hidden with them (a major's Delete, keyed to `withId`). A book
- * with no hidden added sections goes through exactly the edit it always did.
+ * renumber. `alsoHide` are added sections hidden with them, and `pages` full pages placed at anything they
+ * hide (a major's Delete, keyed to `withId`): a page is kept as it is, anchor and all, and the edit never sees
+ * it. A book with nothing hidden goes through exactly the edit it always did.
  */
-export function hideSectionsBookEdit(tpl: EditTpl, book: BookSections, ids: string[], alsoHide: string[] = [], withId = ''): BookSections {
+export function hideSectionsBookEdit(
+  tpl: EditTpl,
+  book: BookSections,
+  ids: string[],
+  alsoHide: string[] = [],
+  withId = '',
+  pages: string[] = []
+): BookSections {
   const so = book.sectionOverrides;
   const was = so.hiddenCustoms || [];
-  const full = withHiddenCustoms(book.customSections, was);
+  const wasPages = was.filter(isPageEntry);
+  const goPages = new Set(pages);
+  const newPages: HiddenCustom[] = [];
+  const visible: Record<number, CustomSection[]> = {};
+  Object.entries(book.customSections).forEach(([k, list]) => {
+    const bucket = Number(k);
+    visible[bucket] = (list || []).filter((c, at) => {
+      if (!goPages.has(c.id)) return true;
+      newPages.push({ with: withId, bucket, section: c, at });
+      return false;
+    });
+  });
+  const full = withHiddenCustoms(newPages.length ? visible : book.customSections, was.filter((h) => !isPageEntry(h)));
   const st = builderEditState(full, { numbers: so.numbers, hidden: so.hidden });
   const e = hideSectionsEdit(tpl, st, ids);
   const layout = { fixed: tpl.fixed, customs: st.customs, numberOverrides: st.numbers, parentTitles: tpl.parentHeadings };
@@ -204,32 +235,66 @@ export function hideSectionsBookEdit(tpl: EditTpl, book: BookSections, ids: stri
   const removedUnder = recordRemovedUnder(layout, so.hidden, e.hidden, so.removedUnder);
   const nextFull = zipBuilderEdit(full, e, tpl.fixed);
   const overrides = withRemovedUnder(withRemovedAfter({ ...so, hidden: e.hidden, numbers: e.numbers }, removedAfter), removedUnder);
-  const hide = new Map(was.map((h) => [h.section.id, h.with] as const));
+  const hide = new Map(was.filter((h) => !isPageEntry(h)).map((h) => [h.section.id, h.with] as const));
   alsoHide.forEach((id) => hide.set(id, withId));
-  if (!hide.size) return { customSections: nextFull, sectionOverrides: overrides };
+  if (!hide.size && !wasPages.length && !newPages.length) return { customSections: nextFull, sectionOverrides: overrides };
   const split = splitHiddenCustoms(nextFull, hide);
-  return { customSections: split.customSections, sectionOverrides: withHiddenList(overrides, split.hidden) };
+  return { customSections: split.customSections, sectionOverrides: withHiddenList(overrides, [...split.hidden, ...wasPages, ...newPages]) };
 }
 
 /**
- * A template major's Delete: the major and its template sections, and the added sections under it
- * (majorDeletePlan, from print's own steps) are hidden together. An added level-1 section under it, and
- * the sections under that, stay and print as before. Restore brings the hidden ones back with the major.
+ * Full pages placed (before or after) at a section of `major`, or at an added section `hide` takes with it.
+ * Anchors read the numbers the book shows (as print and the canvas place pages).
+ */
+function pagesAtMajor(tpl: EditTpl, shown: { numbers: Record<string, string>; customs: CustomSection[] }, hidden: string[], major: number, hide: Set<string>): string[] {
+  const customs = shown.customs;
+  const slots = pageAnchorSlots(tpl.fixed, customs, shown.numbers, hidden);
+  const inMajor = new Set([...idsForMajor(tpl.fixed, major), ...hide]);
+  const goes = (slot: (typeof slots)[number]) =>
+    inMajor.has(slot.id) || (!!slot.parent && slot.id.replace(/^parent:/, '').startsWith(major + '.'));
+  // Same reading as followPageAnchors: a custom id first, else the first section with that number.
+  const at = (stored: string | undefined, after: boolean) => {
+    if (!stored) return undefined;
+    const ok = (s: (typeof slots)[number]) => !(after && s.parent);
+    return slots.find((s) => s.custom && s.id === stored && ok(s)) || slots.find((s) => s.key === stored && ok(s));
+  };
+  return customs
+    .filter((c) => isSoloPage(c))
+    .filter((c) => {
+      const slot = at(c.insertBefore, false) || at(c.insertAfter, true);
+      return !!slot && goes(slot);
+    })
+    .map((c) => c.id);
+}
+
+/**
+ * A template major's Delete: the major and its template sections, the added sections under it
+ * (majorDeletePlan, from print's own steps) and the full pages placed at any of them are hidden together.
+ * An added level-1 section under it, and the sections under that, stay and print as before. Restore brings
+ * the hidden ones back with the major. The number the book showed for the major is kept for the Restore list.
  */
 export function majorDeleteEdit(tpl: MajorHeadingInput['tpl'] & EditTpl, book: BookSections, major: number): BookSections & { plan: MajorDeletePlan } {
   const ids = idsForMajor(tpl.fixed, major);
-  const plan = majorDeletePlan({ tpl, customSections: book.customSections, sectionOverrides: book.sectionOverrides }, major, ids);
-  return { ...hideSectionsBookEdit(tpl, book, ids, plan.hide.map((c) => c.id), majorBodyFieldId(major)), plan };
+  const input = { tpl, customSections: book.customSections, sectionOverrides: book.sectionOverrides };
+  const plan = majorDeletePlan(input, major, ids);
+  const hide = plan.hide.map((c) => c.id);
+  const densified = displayDensifiedFromState(input);
+  const pages = pagesAtMajor(tpl, densified, book.sectionOverrides.hidden || [], major, new Set(hide));
+  const withId = majorBodyFieldId(major);
+  const shown = (densified.numbers[withId] || '').trim() || String(major);
+  const next = hideSectionsBookEdit(tpl, book, ids, hide, withId, pages);
+  const removedShown = { ...(next.sectionOverrides.removedShown || {}), [withId]: shown };
+  return { ...next, sectionOverrides: { ...next.sectionOverrides, removedShown }, plan };
 }
 
 /**
  * Restore removed sections (Restore, Restore all): each comes back in its own place with its subsections,
- * and a restored major brings back the added sections hidden with it, in their places, as they were.
+ * and a restored major brings back the added sections and pages hidden with it, in their places, as they were.
  */
 export function restoreSectionsBookEdit(tpl: EditTpl, book: BookSections, ids: string[]): BookSections & { restored: string[] } {
   const so = book.sectionOverrides;
   const was = so.hiddenCustoms || [];
-  const full = withHiddenCustoms(book.customSections, was);
+  const full = withHiddenCustoms(book.customSections, was.filter((h) => !isPageEntry(h)));
   const res = restoreRemoved(
     { fixed: tpl.fixed, customs: Object.values(full).flat(), numberOverrides: so.numbers || {}, parentTitles: tpl.parentHeadings },
     so.hidden,
@@ -240,12 +305,22 @@ export function restoreSectionsBookEdit(tpl: EditTpl, book: BookSections, ids: s
   if (!res.restored.length) return { ...book, restored: [] };
   const e = restoredEdit({ numbers: so.numbers || {}, hidden: so.hidden }, res);
   const nextFull = zipBuilderEdit(full, e, tpl.fixed);
-  const overrides = withRemovedUnder(withRemovedAfter({ ...so, hidden: res.hidden, numbers: res.numberOverrides }, res.removedAfter), res.removedUnder);
+  let overrides = withRemovedUnder(withRemovedAfter({ ...so, hidden: res.hidden, numbers: res.numberOverrides }, res.removedAfter), res.removedUnder);
   const back = new Set(res.restored);
-  const hide = new Map(was.filter((h) => !back.has(h.with)).map((h) => [h.section.id, h.with] as const));
+  if (overrides.removedShown) {
+    const removedShown = Object.fromEntries(Object.entries(overrides.removedShown).filter(([id]) => !back.has(id)));
+    overrides = { ...overrides };
+    if (Object.keys(removedShown).length) overrides.removedShown = removedShown;
+    else delete overrides.removedShown;
+  }
   if (!was.length) return { customSections: nextFull, sectionOverrides: overrides, restored: res.restored };
+  const hide = new Map(was.filter((h) => !isPageEntry(h) && !back.has(h.with)).map((h) => [h.section.id, h.with] as const));
   const split = splitHiddenCustoms(nextFull, hide);
-  return { customSections: split.customSections, sectionOverrides: withHiddenList(overrides, split.hidden), restored: res.restored };
+  // Pages hidden with a restored major come back as they were, at their place in the list.
+  const pages = was.filter(isPageEntry);
+  const customSections = withHiddenCustoms(split.customSections, pages.filter((h) => back.has(h.with)));
+  const hidden = [...split.hidden, ...pages.filter((h) => !back.has(h.with))];
+  return { customSections, sectionOverrides: withHiddenList(overrides, hidden), restored: res.restored };
 }
 
 /**
@@ -254,7 +329,7 @@ export function restoreSectionsBookEdit(tpl: EditTpl, book: BookSections, ids: s
  */
 export function withBookEditOverrides(prev: SectionOverrides, next: SectionOverrides): SectionOverrides {
   const out: SectionOverrides = { ...prev, hidden: next.hidden, numbers: next.numbers };
-  for (const k of ['removedAfter', 'removedUnder', 'hiddenCustoms'] as const) {
+  for (const k of ['removedAfter', 'removedUnder', 'hiddenCustoms', 'removedShown'] as const) {
     if (next[k]) (out as Record<string, unknown>)[k] = next[k];
     else delete out[k];
   }
