@@ -305,9 +305,13 @@ export function applySearchHighlight(hit: SectionSearchHit): void {
   root.classList.add('om-search-hit');
   const needle = hit.matchText || '';
 
+  // A template major's title is on its bar, which sits above the section's block (#om-sec-*).
+  const bar = [...document.querySelectorAll('[data-om-bar-for]')].find((el) => el.getAttribute('data-om-bar-for') === hit.key) || null;
+  if (hit.where === 'title' && bar) bar.classList.add('om-search-hit');
+
   if (hit.where === 'title' && needle) {
-    const label = root.querySelector('label');
-    const range = label ? findNeedle(label, needle, hit.matchStart) : findNeedle(root, needle, hit.matchStart);
+    const heading = bar?.querySelector('h2') || root.querySelector<HTMLElement>('[data-om-section-row] h2') || root.querySelector('label');
+    const range = (heading && findNeedle(heading, needle, hit.matchStart)) || findNeedle(root, needle, hit.matchStart);
     if (range) {
       paintRange(range);
       (range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement)?.scrollIntoView({

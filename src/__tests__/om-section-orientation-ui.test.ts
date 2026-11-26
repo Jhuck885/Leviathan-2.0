@@ -41,22 +41,25 @@ describe('Landscape toggle', () => {
       projectType: 'TRT', major: 5, isFixed: true, onRename: () => {}, ...extra,
     } as never);
 
-  it('fixed section: shown next to Rename, pressed when landscape, click hands the toggle to the builder', async () => {
+  it('fixed section: shown next to the \u22ef menu (Rename, Delete), pressed when landscape, click hands the toggle to the builder', async () => {
     let calls = 0;
     const host = await mount(field({ landscape: false, onToggleLandscape: () => (calls += 1) }));
     const b = button(host, 's5_13')!;
     expect(b.getAttribute('aria-pressed')).toBe('false');
     expect(b.title).toMatch(/landscape pages \(11 x 8\.5\)/);
-    expect(b.nextElementSibling?.textContent?.trim()).toBe('Rename');
+    // One section row (D-P0-3): Landscape, then the \u22ef menu that holds Rename and Delete (D-P1-6).
+    expect(b.nextElementSibling?.getAttribute('aria-label')).toBe('More actions for section 5.13');
     await click(b);
     expect(calls).toBe(1);
     await act(async () => root!.render(field({ landscape: true, onToggleLandscape: () => {} })));
     expect(button(host, 's5_13')!.getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('fixed section without the builder handler: no toggle', async () => {
+  it('fixed section without the builder handler: the toggle shows disabled with the reason, never missing', async () => {
     const host = await mount(field({}));
-    expect(button(host, 's5_13')).toBeUndefined();
+    const b = button(host, 's5_13')!;
+    expect(b.disabled).toBe(true);
+    expect(b.title).toBe('This section can\u2019t print landscape');
   });
 
   it('custom section bar: pressed for the listed ids, click passes the section id; text boxes have none', async () => {

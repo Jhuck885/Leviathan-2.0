@@ -64,3 +64,14 @@ export function isHiddenParentGroup(key: string, hidden: string[] | undefined | 
   if (!k || !Array.isArray(hidden)) return false;
   return hidden.includes('parent:' + k) || hidden.includes('s' + k.replace(/\./g, '_'));
 }
+
+/**
+ * How many template subsections go with a template major when it is deleted (those still in the book).
+ * Custom sections filed under that major are not counted: deleting the major hides template sections
+ * only, and the custom ones stay in the book and in print (renumbered under the major's number).
+ */
+export function majorSubsectionCount(fixed: FixedSection[], major: number, overrides: { hidden?: string[] } | null | undefined): number {
+  const hidden = new Set(overrides?.hidden || []);
+  const prefix = String(major) + '.';
+  return fixed.filter(([id, , num]) => num.startsWith(prefix) && !hidden.has(id)).length;
+}

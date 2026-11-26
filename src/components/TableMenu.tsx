@@ -30,6 +30,7 @@ export function TableMenu({
   colMenuKey,
   text,
   bar,
+  glyph = '▾',
 }: {
   label: string;
   items: TableMenuItem[];
@@ -50,6 +51,8 @@ export function TableMenu({
    * nothing here changes.
    */
   bar?: { triggerClassName: string; busy?: boolean; below?: () => number };
+  /** The small button's glyph without `text` (default ▾; the section row's overflow uses ⋯). */
+  glyph?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number; width?: number } | null>(null);
@@ -263,7 +266,7 @@ export function TableMenu({
               setOpen(true);
             }
           }}
-          className={`inline-flex items-center justify-center ${text ? 'gap-1' : 'h-6 min-w-6 px-1 text-[10px] leading-none'} rounded border focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1565A3] ${trigger} ${className}`}
+          className={`inline-flex items-center justify-center ${text ? 'gap-1' : 'h-6 min-w-6 px-1 text-[10px] leading-none'} rounded border focus:outline-none ${tone === 'dark' && !text ? 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-1' : 'focus-visible:ring-2 focus-visible:ring-[#1565A3]'} ${trigger} ${className}`}
         >
           {text ? (
             <>
@@ -273,7 +276,7 @@ export function TableMenu({
               </svg>
             </>
           ) : (
-            '▾'
+            glyph
           )}
         </button>
       )}
