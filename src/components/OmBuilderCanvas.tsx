@@ -758,61 +758,88 @@ export function OmBuilderCanvas(props: {
             tpl,
             customSections,
             sectionOverrides,
-          }).map(({ major, customOnly, shown }) => ({
+          }).map(({ major, customOnly, shown, also }) => ({
             major,
             shown,
+            also: also || [],
             subs: customOnly ? [] : groupSubs.get(major) || [],
             customOnly,
           }));
 
-          return ordered.map(({ major, shown, subs, customOnly: onlyCustom }) => {
-            if (onlyCustom) {
+          // A custom-only block: the sections shown under major `shown` from bucket `major` and from any
+          // `also` buckets, as one list in shown-number order (the order print and the TOC use). Each row
+          // keeps its own bucket's handlers.
+          const customOnlyBlock = (major: number, shown: number, also: number[] = []) => {
+            const bucketOf = new Map<string, number>();
+            const slices = [major, ...also].map((bucket) => {
               // Filter on the same densified numbers the steps (and nav/TOC) use; keep stored rows.
               const shownIds = new Set(
-                customsForCustomOnlyStep(densifiedCustoms[major] || [], shown).map((s) => s.id)
+                customsForCustomOnlyStep(densifiedCustoms[bucket] || [], shown).map((s) => s.id)
               );
-              const onlySections = customsForCustomOnlyStep(customSections[major] || []).filter((s) =>
-                shownIds.has(s.id)
-              );
-              return (
-                <div key={'extra-' + major + '-' + (shown ?? 'x')}>
-                  <CustomSectionsBlock
-                    templateLegendIds={templateLegendIds}
-                    legendDroppedIds={legendDroppedIds}
-                    major={shown && shown > 0 ? shown : major}
-                    fixedNums={[]}
-                    fixed={tpl.fixed}
-                    hiddenIds={sectionOverrides.hidden}
-                    landscapeIds={sectionOverrides.landscape}
-                    onToggleLandscape={toggleLandscape}
-                    landscapeFrom={landscapeFrom}
-                    sections={onlySections}
-                    onChange={(next) => patchSlice(major, onlySections, next)}
-                    onDeleteCustom={(id) => handleDeleteCustom(major, id)}
-                    onMoveCustom={(id, dir) => handleMoveCustom(major, id, dir)}
-                    onChangeLevel={(id, level) => handleChangeLevel(major, id, level)}
-                    canMoveCustom={(id, dir) => canMove(major, id, dir)}
-                    mediaMap={viewMediaMap}
-                    onMediaChange={onMediaChange}
-                    projectType={ctx.projectType}
-                    brandType={brandType}
-                    onAddSection={(data) => handleAddSection(major, data)}
-                    previewFrom={insertPreviewFrom}
-                    afterSection={pagesAt}
-                    beforeSection={pagesBefore}
-                    displayNums={displayNums}
-                  />
-                  <OmSectionInsert
-                    major={shown && shown > 0 ? shown : major}
-                    contextNum={String(shown && shown > 0 ? shown : major)}
-                    fixedNums={[]}
-                    existing={onlySections}
-                    previewFrom={insertPreviewFrom}
-                    onAdd={(data) => handleAddSection(major, data)}
-                  />
-                </div>
-              );
-            }
+              const list = customsForCustomOnlyStep(customSections[bucket] || []).filter((s) => shownIds.has(s.id));
+              list.forEach((s) => bucketOf.set(s.id, bucket));
+              return { bucket, list };
+            });
+            const onlySections = slices.flatMap((x) => x.list);
+            const own = (id: string) => bucketOf.get(id) ?? major;
+            const ownOfAdd = (data: AddSectionPayload) => {
+              const ref = String(data.insertBefore || data.insertAfter || '');
+              const hit = bucketOf.has(ref) ? ref : onlySections.find((s) => (displayNums[s.id] ?? s.sectionNum) === ref)?.id;
+              return hit ? own(hit) : major;
+            };
+            return (
+              <div key={'extra-' + major + '-' + (shown ?? 'x')}>
+                <CustomSectionsBlock
+                  templateLegendIds={templateLegendIds}
+                  legendDroppedIds={legendDroppedIds}
+                  major={shown && shown > 0 ? shown : major}
+                  fixedNums={[]}
+                  fixed={tpl.fixed}
+                  hiddenIds={sectionOverrides.hidden}
+                  landscapeIds={sectionOverrides.landscape}
+                  onToggleLandscape={toggleLandscape}
+                  landscapeFrom={landscapeFrom}
+                  sections={onlySections}
+                  onChange={(next) =>
+                    slices.forEach(({ bucket, list }) =>
+                      patchSlice(
+                        bucket,
+                        list,
+                        next.filter((s) => (bucketOf.has(s.id) ? own(s.id) === bucket : bucket === major))
+                      )
+                    )
+                  }
+                  onDeleteCustom={(id) => handleDeleteCustom(own(id), id)}
+                  onMoveCustom={(id, dir) => handleMoveCustom(own(id), id, dir)}
+                  onChangeLevel={(id, level) => handleChangeLevel(own(id), id, level)}
+                  canMoveCustom={(id, dir) => canMove(own(id), id, dir)}
+                  mediaMap={viewMediaMap}
+                  onMediaChange={onMediaChange}
+                  projectType={ctx.projectType}
+                  brandType={brandType}
+                  onAddSection={(data) => handleAddSection(ownOfAdd(data), data)}
+                  previewFrom={insertPreviewFrom}
+                  afterSection={pagesAt}
+                  beforeSection={pagesBefore}
+                  displayNums={displayNums}
+                />
+                <OmSectionInsert
+                  major={shown && shown > 0 ? shown : major}
+                  contextNum={String(shown && shown > 0 ? shown : major)}
+                  fixedNums={[]}
+                  existing={onlySections}
+                  previewFrom={insertPreviewFrom}
+                  onAdd={(data) => handleAddSection(major, data)}
+                />
+              </div>
+            );
+          };
+          // Under a template major (a saved book whose deleted major's sections were never refiled), the
+          // other buckets' sections paint after its block; any edit refiles them into the template bucket.
+          const alsoBlocks = (also: number[], shown: number) => also.map((b) => customOnlyBlock(b, shown));
+
+          return ordered.map(({ major, shown, subs, also, customOnly: onlyCustom }) => {
+            if (onlyCustom) return customOnlyBlock(major, shown, also);
             const majorId = majorBodyFieldId(major);
           const isPackSection = tpl.isPackMajor(major);
           const majorTitle = resolveSectionTitle(
@@ -1067,7 +1094,11 @@ export function OmBuilderCanvas(props: {
                           />
                         );
                       })()}
-                      {renderSlice(String(major), firstFieldNum)}
+                      {/* Added sections before the first template section, by the number the major shows
+                          (a template major shown under an earlier number once a major before it is deleted).
+                          Text boxes anchored at the template number still paint here. */}
+                      {renderSlice(String(shown), firstFieldNum)}
+                      {shown !== major ? renderSlice(String(major), firstFieldNum) : null}
                     </div>
                     {filteredSubs.map((sub) => {
                       const parentId = fieldIdFromSectionNum(sub.key);
@@ -1169,6 +1200,7 @@ export function OmBuilderCanvas(props: {
                 previewFrom={insertPreviewFrom}
                 onAdd={(data) => handleAddSection(major, data)}
               />
+              {alsoBlocks(also, shown)}
             </div>
             );
           });
