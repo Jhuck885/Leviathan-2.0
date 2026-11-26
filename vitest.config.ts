@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import { CHROME_PRINT_TESTS, chromePrintMode } from './test-support/chrome-print-tests';
+import SlowFirstSequencer from './test-support/slow-first-sequencer';
 
 // On CI the Chrome print tests run apart (npm run test:chrome); see test-support/chrome-print-tests.ts.
 const mode = chromePrintMode();
@@ -19,6 +20,8 @@ export default defineConfig({
     include: mode === 'only' ? CHROME_PRINT_TESTS : ['src/**/*.test.ts'],
     exclude: ['src/**/*.evidence.test.ts', 'node_modules/**', ...(mode === 'without' ? CHROME_PRINT_TESTS : [])],
     reporters: ['default', './test-support/failures-as-they-happen.ts'],
+    // Longest files first, so the two CI workers finish together (test-support/slow-first-sequencer.ts).
+    sequence: { sequencer: SlowFirstSequencer },
     ...(onCi ? { maxWorkers: 2, testTimeout: 30_000 } : {}),
   },
 });
