@@ -63,7 +63,8 @@ describe('RO Template book on the builder canvas', () => {
     const text = host.textContent || '';
     for (const title of ['System Description', 'Reverse Osmosis Membranes']) expect(text).toContain(title);
     // Every major the nav/TOC lists has its heading painted on the canvas (main painted only 1.x).
-    const painted = [...host.querySelectorAll('[data-om-section]')].map((el) => el.textContent || '');
+    // A major's heading is its section row in the major bar (one row per section), so the bar counts too.
+    const painted = [...host.querySelectorAll('[data-om-section], [data-om-major-bar]')].map((el) => el.textContent || '');
     for (const m of majors) expect(painted.some((t) => t.includes(m.title))).toBe(true);
     expect([...host.querySelectorAll('textarea,input,[data-om-rich-cell]')].some(
       (e) => ((e as HTMLTextAreaElement).value ?? e.textContent) === 'Surface Area'

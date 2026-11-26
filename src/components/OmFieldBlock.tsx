@@ -8,7 +8,10 @@ import { HmiPlateEditor, appendEmptyHmiPlate } from './HmiPlateEditor';
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import { RichTextArea } from './RichTextArea';
 import { OmPageBreakMarker } from './OmPageBreakMarker';
-import { LandscapeCanvasContext, OmLandscapeBadge, landscapeCanvasStyle, landscapeToggleTitle } from './OmLandscapeBadge';
+import { LandscapeCanvasContext, OmLandscapeBadge, landscapeCanvasStyle } from './OmLandscapeBadge';
+import { FIXED_LEVEL_REASON, FIXED_MOVE_REASON, OmSectionRow } from './OmSectionRow';
+import { customHeadingBar } from '@/lib/om-heading-color';
+import type { SectionLevel } from '@/lib/om-template';
 import {
   type MediaMap,
   type SectionMedia,
@@ -67,6 +70,8 @@ interface Props {
   /** Number of the landscape section this one prints landscape with (a parent's setting), or null. */
   landscapeFrom?: string | null;
   isFixed?: boolean;
+  /** A major's own row is its card bar (OmBuilderCanvas): no second row here. */
+  rowInBar?: boolean;
   /** The template already prints the safety legend in this section. */
   templateLegend?: boolean;
   /** This section never prints, so a legend flag here never prints (legendPlacement). */
@@ -142,6 +147,49 @@ export function TextBoxEditor({
 /** Border + side padding of a landscape fixed section's frame, set outside its text (OmBuilderCanvas pads sections 14px). */
 const LANDSCAPE_FRAME_PX = 14;
 
+/**
+ * The one confirm before a template section leaves the book, for its row's Delete wherever the row
+ * is drawn (the section's own block, or a template major's bar). True when the person confirms.
+ */
+export function confirmRemoveTemplateSection(
+  sectionNum: string,
+  name: string,
+  subsections?: number,
+  /** A major's added (custom, non-box) sections, which stay in the book; the one heading print then shows over
+   * them (null when they print under more than one); whether the Table of Contents lists that heading (an added
+   * level-1 section) or not (the stand-in); how many of them print under it (all, unless given); `into`, the shown
+   * number of the template major they move into instead (with `intoNum`, the one section's new number). */
+  kept?: { count: number; heading: string | null; listed: boolean; under?: number; into?: number; intoNum?: string | null }
+): boolean {
+  const tail = 'It will drop from the body and the Table of Contents. You can restore it later from the section list.';
+  // A major names how many sections go with it.
+  const ask =
+    subsections === undefined
+      ? `Remove section ${sectionNum} "${name}" from this manual?`
+      : subsections > 0
+        ? `Delete Section ${sectionNum} and its ${subsections} subsection${subsections === 1 ? '' : 's'}?`
+        : `Delete Section ${sectionNum}?`;
+  const one = kept?.count === 1;
+  const stay = kept && kept.count > 0 ? (one ? 'Your 1 added section stays' : `Your ${kept.count} added sections stay`) : '';
+  const some = kept && kept.under !== undefined && kept.under < kept.count;
+  const keep = !kept || kept.count <= 0
+    ? ''
+    : kept.into !== undefined
+      ? `\n\n${stay} in the book. ${
+          some ? `${kept.under} of them ${kept.under === 1 ? 'moves' : 'move'}` : one ? 'It moves' : 'They move'
+        } into Section ${kept.into}${kept.intoNum && (one || kept.under === 1) ? ` as ${kept.intoNum}` : ''}.`
+    : kept.heading === null
+      ? `\n\n${stay} in the book under their own headings.`
+      : kept.listed
+      ? `\n\n${stay} in the book under a heading named "${kept.heading}".`
+      : `\n\n${stay} in the book. ${
+          kept.under !== undefined && kept.under < kept.count
+            ? `${kept.under} of them ${kept.under === 1 ? 'prints' : 'print'}`
+            : one ? 'It prints' : 'They print'
+        } under a heading named "${kept.heading}", which the Table of Contents does not list.`;
+  return window.confirm(`${ask}\n\n${tail}${keep}`);
+}
+
 export function OmFieldBlock({
   id,
   label,
@@ -166,6 +214,7 @@ export function OmFieldBlock({
   onRename,
   onDelete,
   isFixed = false,
+  rowInBar = false,
   landscape = false,
   onToggleLandscape,
   landscapeFrom = null,
@@ -208,18 +257,12 @@ export function OmFieldBlock({
   };
   const isHmiSection = id === 's3_5' && isFlowtronexFamily(projectType);
   const [addSectionOpen, setAddSectionOpen] = useState(false);
-  const [editingTitle, setEditingTitle] = useState(false);
-  const [titleDraft, setTitleDraft] = useState(sectionTitle || '');
   const shownMajor = parseInt(String(sectionNum || '').split('.')[0], 10) || major;
   const nextCaptionFor = useTablePrintContext()?.nextCaptionFor;
   // Print numbers new tables when the builder provides it; the bucket count is the fallback off the builder.
   const nextTableTitle = nextCaptionFor
     ? () => nextCaptionFor(id)
     : nextTableCaptionForMajor(major, mediaMap, existingCustoms || [], id, shownMajor);
-
-  useEffect(() => {
-    setTitleDraft(sectionTitle || '');
-  }, [sectionTitle]);
 
   useEffect(() => {
     if ((projectType || '').toUpperCase() !== 'PS') return;
@@ -233,22 +276,10 @@ export function OmFieldBlock({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, projectType]);
 
-  const commitTitle = () => {
-    setEditingTitle(false);
-    const next = titleDraft.trim();
-    if (onRename && next) onRename(next);
-  };
 
   const handleDelete = () => {
     if (!onDelete) return;
-    const name = sectionTitle || label || sectionNum;
-    if (
-      !window.confirm(
-        `Remove section ${sectionNum} "${name}" from this manual?\n\nIt will drop from the body and the Table of Contents. You can restore it later from the section list.`
-      )
-    ) {
-      return;
-    }
+    if (!confirmRemoveTemplateSection(sectionNum, sectionTitle || label || sectionNum)) return;
     onDelete();
   };
 
@@ -256,6 +287,9 @@ export function OmFieldBlock({
   // A level 1 section always starts a new page, so its Page break is shown on and locked.
   const isMajorCard = !String(sectionNum || '').includes('.');
   const displayLabel = sectionTitle ? `${shownNum} ${sectionTitle}` : label;
+  // A template section's level is its depth (1.2 is level 2, 1.2.3 level 3); it can't change.
+  const rowNum = shownNum || (label.match(/^\d+(\.\d+)*/)?.[0] ?? '');
+  const fixedLevel = Math.min(4, Math.max(1, rowNum.split('.').filter(Boolean).length)) as SectionLevel;
 
   const commitMedia = (m: SectionMedia) =>
     onMediaChange(id, {
@@ -274,78 +308,27 @@ export function OmFieldBlock({
       {media.startOnNewPage === true && !isMajorCard ? (
         <OmPageBreakMarker onClear={() => onMediaChange(id, withStartOnNewPage(media, false))} />
       ) : null}
-      <div className="flex flex-wrap items-center gap-2 mb-1">
-        {isFixed && onRename && editingTitle ? (
-          <div className="flex items-center gap-1.5 flex-1 min-w-0">
-            <span className="text-[11px] font-mono text-gray-500 shrink-0">{shownNum}</span>
-            <input
-              type="text"
-              value={titleDraft}
-              onChange={(e) => setTitleDraft(e.target.value)}
-              onBlur={commitTitle}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') commitTitle();
-                if (e.key === 'Escape') {
-                  setTitleDraft(sectionTitle || '');
-                  setEditingTitle(false);
-                }
-              }}
-              autoFocus
-              className="flex-1 min-w-0 text-[12px] font-semibold px-2 py-1 border border-[#1565A3] rounded focus:outline-none"
-            />
-            <button type="button" onClick={commitTitle} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-[#1565A3] text-white">
-              Save
-            </button>
-          </div>
-        ) : (
+      {isFixed ? (
+        rowInBar ? null : (
+          <OmSectionRow
+            num={rowNum}
+            title={sectionTitle || label.replace(/^\d+(\.\d+)*\s*/, '')}
+            major={fixedLevel === 1}
+            barColor={customHeadingBar(fixedLevel)}
+            className="rounded-[4px] mb-1.5"
+            move={{ reason: FIXED_MOVE_REASON }}
+            levels={{ current: fixedLevel, reason: FIXED_LEVEL_REASON }}
+            landscape={onToggleLandscape ? { own: !!landscape, from: landscape ? null : landscapeFrom ?? null, onToggle: onToggleLandscape } : undefined}
+            onRename={onRename ? (t) => t && onRename(t) : undefined}
+            onDelete={onDelete ? handleDelete : undefined}
+          />
+        )
+      ) : (
+        <div className="flex flex-wrap items-center gap-2 mb-1">
           <label className="text-[11px] font-semibold text-gray-600 block flex-1 min-w-0">{displayLabel}</label>
-        )}
-        {(landscape || landscapeFrom) && !editingTitle && <OmLandscapeBadge from={landscape ? null : landscapeFrom} />}
-        {isFixed && (
-          <div className="flex items-center gap-1 shrink-0">
-            {onToggleLandscape && !editingTitle && (
-              <button
-                type="button"
-                aria-pressed={landscape || !!landscapeFrom}
-                data-om-inherited={!landscape && landscapeFrom ? landscapeFrom : undefined}
-                disabled={!landscape && !!landscapeFrom}
-                title={landscapeToggleTitle(landscape, landscapeFrom)}
-                onClick={onToggleLandscape}
-                className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${
-                  landscape
-                    ? 'bg-[#1565A3] border-[#1565A3] text-white'
-                    : landscapeFrom
-                      ? 'bg-[#1565A3]/15 border-[#1565A3]/40 text-[#1565A3] cursor-default'
-                      : 'border-gray-300 text-gray-600 hover:border-[#1565A3] hover:text-[#1565A3]'
-                }`}
-              >
-                Landscape
-              </button>
-            )}
-            {onRename && !editingTitle && (
-              <button
-                type="button"
-                onClick={() => {
-                  setTitleDraft(sectionTitle || label.replace(/^\d+(\.\d+)*\s*/, '') || '');
-                  setEditingTitle(true);
-                }}
-                className="text-[10px] font-semibold px-2 py-0.5 rounded border border-gray-300 text-gray-600 hover:border-[#1565A3] hover:text-[#1565A3]"
-              >
-                Rename
-              </button>
-            )}
-            {onDelete && (
-              <button
-                type="button"
-                onClick={handleDelete}
-                className="text-[10px] font-semibold px-2 py-0.5 rounded border border-red-200 text-red-700 hover:bg-red-50"
-              >
-                Delete
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+          {(landscape || landscapeFrom) && <OmLandscapeBadge from={landscape ? null : landscapeFrom} />}
+        </div>
+      )}
       {id === 's1_4' && (
         <p className="text-[11px] text-[#00468B] mb-1.5">
           <strong>Dynamic:</strong> fill the <em>Specifications</em> column in Table 1-1 below for this project.
@@ -356,6 +339,7 @@ export function OmFieldBlock({
       <RichTextArea
         value={value ?? ''}
         onChange={onChange}
+        ariaLabel={isFixed ? `${rowNum} ${sectionTitle || label.replace(/^\d+(\.\d+)*\s*/, '')}`.trim() : displayLabel}
         alignButtons
         rows={id === 's1_4' ? 2 : isHmiSection ? 4 : rows}
         placeholder={
