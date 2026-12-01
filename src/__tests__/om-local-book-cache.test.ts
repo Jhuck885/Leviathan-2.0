@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BLANK_UNSAVED_PREFIX,
+  blankFromIdentity,
   isBlankUnsaved,
   KEEP_RECENT,
   localCopyFingerprint,
@@ -236,7 +237,12 @@ describe('File > Blank document (F12)', () => {
     const doc = 'MCI-PS-9999997-BLANKTEST-OMM-REV0';
     s.setItem('mci_om_context', JSON.stringify({ documentNumber: doc, projectType: 'PS', psTemplateId: 'ps-goby' }));
     s.setItem('mci_om_fields_' + doc, JSON.stringify({ fields: { s1: 'OLD', s2: 'OLD' }, cover: { projectTitle: 'OLD TITLE' } }));
-    const fetchFn = vi.fn();
+    // The only server call reads the saved book's template (blank-start takes identity from it).
+    const fetchFn = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ draft: { ctx: { documentNumber: doc, projectType: 'PS', psTemplateId: 'ps-go-by' } } }),
+    }));
     const confirm = vi.fn(() => true);
     const reload = vi.fn();
     vi.stubGlobal('localStorage', s);
@@ -244,7 +250,11 @@ describe('File > Blank document (F12)', () => {
     vi.stubGlobal('alert', vi.fn());
     vi.stubGlobal('window', { confirm, location: { reload } });
     expect(await startBlankOmSession()).toBe(true);
-    expect(fetchFn).not.toHaveBeenCalled();
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    const call = fetchFn.mock.calls[0] as unknown as [string, RequestInit | undefined];
+    expect(call[0]).toBe('/api/drafts/' + encodeURIComponent(doc));
+    expect(call[1]?.method ?? 'GET').toBe('GET');
+    expect(blankFromIdentity((k) => s.getItem(k), doc)).toBeTruthy();
     expect(reload).toHaveBeenCalled();
     expect(String(confirm.mock.calls[0])).toMatch(/server stays as it is until you click Save Draft/);
     expect(JSON.parse(s.getItem('mci_om_draft_' + doc)!).fields).toEqual({ s1: '' });

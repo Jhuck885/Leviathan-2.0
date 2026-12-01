@@ -4,12 +4,14 @@
  *
  * `mci_om_context` is shared by every tab and holds whatever manual was opened or saved last. The
  * Generator, Dashboard, Copy and Rename write it for the number they open, so when its number matches
- * the manual being opened it is used as is. When it was written for a different manual (another tab,
- * an older session, a bookmark or reload), it is not used at all: the opened manual's own saved
- * details are, first from its local draft and then from the server copy once that loads.
+ * the manual being opened it is used for the job details. When it was written for a different manual
+ * (another tab, an older session, a bookmark or reload), it is not used at all: the opened manual's
+ * own saved details are, first from its local draft and then from the server copy once that loads.
+ * The template identity of a book the server has always comes from the server copy (contextAfterLoad).
  */
 import { owedServerSaveKey } from './om-save-command';
 import { looksPlaceholder } from './om-book-role';
+import { IDENTITY_KEYS, sameBookIdentity, withIdentityOf } from './om-book-identity';
 
 /** Set on a context built from the opened manual, so the builder knows to take the loaded book's details. */
 export const OPENED_FROM_MANUAL = 'openedFromManual';
@@ -67,16 +69,31 @@ export function isOpenedFromManual(ctx: Ctx | null | undefined): boolean {
 }
 
 /**
- * After the book loads: a context built from the manual takes the loaded book's saved details
- * (server or local, whichever is newer). Launcher contexts are returned unchanged.
+ * After the book loads. `loadedCtx` is the saved context of the copy shown (server or this browser's,
+ * whichever is newer); `serverCtx` is the server copy's, or undefined when the server does not have
+ * the book (a new book) or the open is an explicit identity change (Blank Doc not saved yet).
+ *
+ * A context built from the manual takes the loaded copy's saved details. A launcher's context whose
+ * template identity differs from the server copy's was written for another book under this number
+ * (the shared slot is per browser, not per book), so it is not used at all: the loaded copy's details
+ * are. Either way the template identity (division, kind, template ids, blank) is the server copy's.
  */
-export function contextAfterLoad(current: Ctx, loadedCtx: unknown): Ctx {
-  if (!isOpenedFromManual(current)) return current;
-  if (!loadedCtx || typeof loadedCtx !== 'object') return current;
+export function contextAfterLoad(current: Ctx, loadedCtx: unknown, serverCtx: unknown = loadedCtx): Ctx {
+  const server = serverCtx && typeof serverCtx === 'object' ? (serverCtx as Ctx) : null;
   const doc = docOf(current);
-  const saved = { ...(loadedCtx as Ctx) };
-  delete saved[OPENED_FROM_MANUAL];
-  return { ...saved, documentNumber: doc, num: doc, [OPENED_FROM_MANUAL]: true };
+  const fromManual = isOpenedFromManual(current);
+  const foreign = !fromManual && !!server && !sameBookIdentity(current, server, doc);
+  let next = current;
+  const loaded = loadedCtx && typeof loadedCtx === 'object' ? (loadedCtx as Ctx) : foreign ? server : null;
+  if ((fromManual || foreign) && loaded) {
+    const saved = { ...loaded };
+    delete saved[OPENED_FROM_MANUAL];
+    next = { ...saved, documentNumber: doc, num: doc, ...(fromManual ? { [OPENED_FROM_MANUAL]: true } : {}) };
+  }
+  if (!server) return next;
+  const fixed = withIdentityOf(next, server);
+  // Already the server's identity: the same context, not a copy (nothing for React to repaint).
+  return IDENTITY_KEYS.every((k) => fixed[k] === next[k]) ? next : fixed;
 }
 
 /** Set once the server has this number (loaded or saved), so a later 404 means it was moved or deleted. */

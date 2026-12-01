@@ -24,7 +24,7 @@ import { majorBodyFieldId, type SectionLevel } from '@/lib/om-template';
 import { looksLikeWrittenSpec, docTypeNameFor } from '@/lib/om-wsp-detect';
 import { coverDocTypeCode } from '@/lib/om-cover-project-number';
 import { DEFAULT_CP_TEMPLATE_ID, isCpVmsTemplate } from '@/lib/om-cp-templates';
-import { lockSession } from '@/lib/om-division-lock';
+import { bookIdentityDetail } from '@/lib/om-book-identity';
 import { manualStatusFields, type ManualStatus } from '@/lib/om-unnumbered';
 import { isPsWtp } from '@/lib/om-ps-templates';
 import type { PersistableDraftSlice } from '@/lib/om-persist-baseline';
@@ -144,24 +144,15 @@ export function draftHasPayload(draft: LoadedDraft | null): boolean {
 export function normalizeContext(raw: Record<string, unknown>): OmBuilderContext | null {
   const documentNumber = String(raw.documentNumber || raw.num || '');
   if (!documentNumber) return null;
-  const locked = lockSession({
-    projectType: String(raw.projectType || raw.proj || ''),
-    documentNumber,
-    docType: String(raw.docType || raw.type || ''),
-    wetTemplateId: raw.wetTemplateId ? String(raw.wetTemplateId) : undefined,
-    psTemplateId: raw.psTemplateId ? String(raw.psTemplateId) : undefined,
-    wspTemplateId: raw.wspTemplateId ? String(raw.wspTemplateId) : undefined,
-    blankDocument: raw.blankDocument,
-  });
-  const kind = locked.kind === 'OTHER' ? coverDocTypeCode(documentNumber, String(raw.docType || raw.type || '')) : locked.kind;
-  const isWsp = locked.kind === 'WSP';
+  // Division, kind and template ids: the shared reading every builder and the save guard use.
+  const { identity, kind, isWsp } = bookIdentityDetail(raw, documentNumber);
   return {
     documentNumber,
-    projectType: locked.division,
+    projectType: identity.projectType,
     projectNumber: String(raw.projectNumber || raw.projNum || ''),
     client: String(raw.client || ''),
     description: String(raw.description || raw.desc || ''),
-    docType: kind || String(raw.docType || raw.type || ''),
+    docType: identity.docType,
     docTypeName: kind === 'PCN'
       ? 'Project Change Notification'
       : isWsp
@@ -169,10 +160,10 @@ export function normalizeContext(raw: Record<string, unknown>): OmBuilderContext
         : docTypeNameFor(kind || String(raw.docType || '')) || String(raw.docTypeName || raw.typeName || ''),
     revision: String(raw.revision || raw.rev || ''),
     revisionLabel: String(raw.revisionLabel || ''),
-    wetTemplateId: isWsp ? undefined : locked.wetTemplateId,
-    psTemplateId: isWsp ? undefined : locked.psTemplateId,
-    wspTemplateId: isWsp ? locked.wspTemplateId : undefined,
-    blankDocument: locked.blank,
+    wetTemplateId: identity.wetTemplateId,
+    psTemplateId: identity.psTemplateId,
+    wspTemplateId: identity.wspTemplateId,
+    blankDocument: identity.blankDocument,
     // Label only. An unnumbered manual is Master or Working; a numbered book is a Master only on the
     // number it was given, so a context copied from a Master onto a new number is not one.
     ...manualStatusFields(raw, documentNumber),

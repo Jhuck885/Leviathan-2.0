@@ -55,6 +55,7 @@ import {
 import { localCopyWins, resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
 import {
   BASE_VERSION_PREFIX,
+  blankFromIdentity,
   clearBlankUnsaved,
   dropLocalBookCopy,
   isBlankUnsaved,
@@ -62,7 +63,11 @@ import {
   markCopyConfirmed,
   pictureCount,
   pruneLocalBookCopiesWithServer,
+  setAsideLocalCopy,
+  takeHeldCopyNotice,
 } from '@/lib/om-local-book-cache';
+import { IDENTITY_CHANGE_KEY, localCopyIdentityDiffers } from '@/lib/om-book-identity';
+import { OmHeldCopyNotice } from './OmHeldCopyNotice';
 import { bootDocumentNumberFromWindow } from '@/lib/om-draft-boot';
 import {
   contextAfterLoad,
@@ -193,6 +198,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   const [serverHold, setServerHold] = useState<{ status: number | null; flagged: boolean } | null>(null);
   // The hold lifted, but the server copy was saved elsewhere after this tab's held save: stay, and say so.
   const [newerElsewhere, setNewerElsewhere] = useState(false);
+  // This browser's copy had another template identity than the server copy: it was put aside on open.
+  const [heldCopy, setHeldCopy] = useState(false);
   const newerElsewhereRef = useRef(false);
   newerElsewhereRef.current = newerElsewhere;
   // Why the newer-elsewhere notice shows: the server refused a save as stale (another tab or computer
@@ -441,6 +448,15 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         status: 'draft' as const,
         savedAt,
       };
+      // Save Draft of a Blank document names the identity it changes, so the server accepts the switch.
+      if (!silent && blankPendingRef.current) {
+        try {
+          const from = blankFromIdentity((k) => localStorage.getItem(k), ctx.documentNumber);
+          if (from) serverPayload[IDENTITY_CHANGE_KEY] = from;
+        } catch {
+          // No localStorage: no change is named, and the server keeps the book's identity.
+        }
+      }
       // Master saves carry the stamp they were loaded at so a stale tab cannot overwrite a republish.
       if (bookRole(ctx.documentNumber, ctx) === 'master') {
         if (serverSavedAtRef.current) serverPayload.baseUpdatedAt = serverSavedAtRef.current;
@@ -1183,10 +1199,31 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         // This browser's copy was saved by this browser's clock; a clock minutes off would otherwise
         // pick the wrong copy (and drop held work), so it is compared in server time.
         const shift = loadClockShift(openClock);
+        // The book's template identity is the server copy's. Only a Blank document not saved yet
+        // (an explicit change on this number) opens with another one.
+        const identityChange = blankPendingRef.current;
+        const serverIdentityCtx = serverDraft?.ctx && !identityChange ? serverDraft.ctx : undefined;
+        if (serverDraft && localDraft && !identityChange && localCopyIdentityDiffers(serverDraft.ctx, localDraft.ctx, parsed.documentNumber)) {
+          // A copy made here under another division's or template's context: never shown, merged or
+          // sent. It is put aside (not deleted) and the page says so.
+          try {
+            setAsideLocalCopy(localStorage, parsed.documentNumber);
+          } catch {
+            // No localStorage: the copy is not used either way.
+          }
+          localDraft = null;
+          localSavedAt = undefined;
+        }
+        try {
+          // Put aside here or by the Drafts list just before this open.
+          if (takeHeldCopyNotice(localStorage, parsed.documentNumber) && !cancelled) setHeldCopy(true);
+        } catch {
+          // No localStorage: nothing was put aside.
+        }
         // A Blank document not saved yet is shown as it is: nothing of the old server copy is filled back in.
-        const blankWins = blankPendingRef.current && localCopyWins(serverDraft, localDraft, shift);
+        const blankWins = blankPendingRef.current && localCopyWins(serverDraft, localDraft, shift, { identityChange });
         const draft = (blankWins ? localDraft : resolveDraftForLoad(serverDraft, localDraft, shift)) as LoadedDraft | null;
-        if (blankPendingRef.current && serverDraft && !localCopyWins(serverDraft, localDraft, shift)) {
+        if (blankPendingRef.current && serverDraft && !localCopyWins(serverDraft, localDraft, shift, { identityChange })) {
           // The server copy is newer than the blank: it is the one shown, so nothing is left unsaved.
           blankPendingRef.current = false;
           clearBlankUnsaved(localStorage, parsed.documentNumber);
@@ -1200,22 +1237,24 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           }
         }
         let adopted = false;
-        if (draft && isOpenedFromManual(openedCtx) && draft.ctx) {
-          const next = normalizeContext(contextAfterLoad(openedCtx, draft.ctx));
+        if (draft && (isOpenedFromManual(openedCtx) || serverIdentityCtx)) {
+          const next = normalizeContext(contextAfterLoad(openedCtx, draft.ctx, serverIdentityCtx));
           if (next) {
+            adopted = isOpenedFromManual(openedCtx) || JSON.stringify(next) !== JSON.stringify(parsed);
             parsed = next;
-            adopted = true;
+          }
+        }
+        // The shared context now names this book as the server has it, so nothing that reads it later
+        // (Blank Doc, Rename, another tab) carries another book's division onto it.
+        if (!cancelled && ((waitForServer && fromManual) || serverIdentityCtx)) {
+          try {
+            localStorage.setItem('mci_om_context', JSON.stringify(parsed));
+          } catch {
+            
           }
         }
         if (waitForServer) {
           if (!cancelled) {
-            if (fromManual) {
-              try {
-                localStorage.setItem('mci_om_context', JSON.stringify(parsed));
-              } catch {
-                
-              }
-            }
             paint((draft || localDraft) as LoadedDraft | null);
             setChecked(true);
           }
@@ -1262,6 +1301,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     setFields((prev) => ({ ...prev, [id]: value }));
   }, []);
 
+  // Unreachable today (the cover panel never calls it). It moves this page's own context, whose
+  // identity came from the server copy on open, never the shared slot's.
   const handleDocumentNumberChange = useCallback((n: string) => {
     setCtx((prev) => {
       if (!prev) return prev;
@@ -1747,6 +1788,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     <OmBuilderCanvas
       checkPanel={
         <>
+        {heldCopy ? <OmHeldCopyNotice onDismiss={() => setHeldCopy(false)} /> : null}
         {newerCopyNotice}
         <OmCheckPanel
           key={ctx.documentNumber}

@@ -3,6 +3,7 @@
 import { useState, useEffect, useContext } from 'react';
 import { OmPopupClose } from './OmPopupClose';
 import { omBuilderHref } from '@/lib/om-draft-boot';
+import { contextForNumber } from '@/lib/om-book-identity';
 import { BOOK_EXISTS_CODE, BOOK_EXISTS_MESSAGE } from '@/lib/draft-number-guard';
 import {
   isPlaceholderDocNumber,
@@ -144,18 +145,21 @@ function retargetLocal(
   if (mode === 'move' && from !== to) localStorage.removeItem(prefix + from);
 }
 
-function rememberNumber(to: string, extra: Record<string, unknown>, updateUrl = true) {
-  let ctx: Record<string, unknown> = {};
+function rememberNumber(to: string, extra: Record<string, unknown>, updateUrl = true, from = to) {
+  let stored: Record<string, unknown> | null = null;
   try {
     const raw = localStorage.getItem('mci_om_context');
-    if (raw) ctx = JSON.parse(raw) as Record<string, unknown>;
+    if (raw) stored = JSON.parse(raw) as Record<string, unknown>;
   } catch {
-    ctx = {};
+    stored = null;
   }
+  // `extra` is what the server stored under `to`. The shared context adds to it only when it is this
+  // same book, so another book's division, template or job details never move onto `to`.
+  const ctx = contextForNumber({ to, from, stored, target: extra });
   // The label comes only from the book the server just stored under `to`: a renumbered Master keeps
   // it (marked with its new number); a copy or new revision never has one.
   const next: Record<string, unknown> = {
-    ...withoutManualStatus({ ...ctx, ...extra, documentNumber: to, num: to }),
+    ...withoutManualStatus(ctx),
     ...manualStatusFields(extra, to),
   };
   localStorage.setItem('mci_om_context', JSON.stringify(next));
@@ -356,7 +360,7 @@ export function RenameDocumentDialog({
         retargetLocal('mci_om_customs_', from, next, move, ctx);
         retargetLocal('mci_om_coverimg_', from, next, move, ctx);
       }
-      rememberNumber(next, ctx, builderOpen);
+      rememberNumber(next, ctx, builderOpen, from);
     } catch {
       
     }

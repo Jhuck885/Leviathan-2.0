@@ -7,6 +7,8 @@ import { omBuilderHref } from '@/lib/om-draft-boot';
 import { draftDeletePrompt, draftsBulkDeletePrompt, isPlaceholderDocNumber, masterDisplayTitle, publishedDateCentral, unnumberedDisplayName, unnumberedLabel } from '@/lib/om-unnumbered';
 import { formatPublishedOnYmd } from '@/lib/master-public-view';
 import { forgetDeletedBook } from '@/lib/om-open-context';
+import { localCopyIdentityDiffers } from '@/lib/om-book-identity';
+import { setAsideLocalCopy } from '@/lib/om-local-book-cache';
 import { isOwner } from '@/lib/owner';
 import { bookRole } from '@/lib/om-book-role';
 import { ManualStatusBadge } from './ManualStatusBadge';
@@ -215,8 +217,20 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
       try {
         const localRaw = localStorage.getItem('mci_om_draft_' + docNum);
         const sideRaw = localStorage.getItem('mci_om_fields_' + docNum);
-        const localDraft = localRaw ? (JSON.parse(localRaw) as { savedAt?: string }) : null;
-        const side = sideRaw ? (JSON.parse(sideRaw) as { savedAt?: string }) : null;
+        let localDraft = localRaw ? (JSON.parse(localRaw) as { savedAt?: string; ctx?: Record<string, unknown> }) : null;
+        let side = sideRaw ? (JSON.parse(sideRaw) as { savedAt?: string; ctx?: Record<string, unknown> }) : null;
+        // A copy here made under another template identity than the server copy's never wins: it is
+        // put aside, and the builder opens the server copy (and says so).
+        const serverCtxForCheck = draftPayload?.ctx as Record<string, unknown> | undefined;
+        if (
+          draftPayload &&
+          (localCopyIdentityDiffers(serverCtxForCheck, localDraft?.ctx, docNum) ||
+            localCopyIdentityDiffers(serverCtxForCheck, side?.ctx, docNum))
+        ) {
+          setAsideLocalCopy(localStorage, docNum);
+          localDraft = null;
+          side = null;
+        }
         const localTime = Math.max(
           Date.parse(String(localDraft?.savedAt || '')) || 0,
           Date.parse(String(side?.savedAt || '')) || 0

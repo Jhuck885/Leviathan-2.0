@@ -88,7 +88,7 @@ describe('builder context for the opened manual', () => {
     const ctx = contextForOpenedManual(B, edited, readOwnContext(B, storage({ ['mci_om_draft_' + B]: { ctx: ctxB } })));
     expect(isOpenedFromManual(ctx)).toBe(false);
     expect(ctx.client).toBe('Bravo Client (edited)');
-    // A launcher context is never replaced by the loaded copy.
+    // A launcher context is never replaced by the loaded copy (same identity: the same object).
     expect(contextAfterLoad(ctx, ctxB)).toBe(ctx);
   });
 

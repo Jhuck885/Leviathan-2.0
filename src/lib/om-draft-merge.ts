@@ -2,6 +2,7 @@
 
 import type { MediaMap, SectionPdfAttachment, SectionTable } from './om-media';
 import { sectionTextBoxes, withCellImages } from './om-media';
+import { localCopyIdentityDiffers } from './om-book-identity';
 
 export type DraftLike = {
   fields?: Record<string, string>;
@@ -180,12 +181,31 @@ function fillMissingPictureBytes(newer: MediaMap | undefined, older: MediaMap | 
  * The load keeps this browser's copy (no server copy, or this browser's is as new or newer).
  * `localShiftMs` moves this browser's savedAt into server time when its clock is clearly off
  * (see loadClockShift); 0 compares them as they are.
+ *
+ * A copy whose template identity differs from the server copy's never wins, however new: it was
+ * made under another division's or template's context (see om-book-identity). Only an explicit
+ * identity change (`identityChange`: a Blank Doc not saved yet) lets it.
  */
-export function localCopyWins(server: DraftLike | null, local: DraftLike | null, localShiftMs = 0): boolean {
+export function localCopyWins(
+  server: DraftLike | null,
+  local: DraftLike | null,
+  localShiftMs = 0,
+  opts: { identityChange?: boolean } = {}
+): boolean {
   if (!local) return false;
   if (!server) return true;
+  if (!opts.identityChange && localCopyIdentityDiffers(server.ctx, local.ctx, docOfDraft(server, local))) return false;
   const l = ts(local);
   return (l ? l + localShiftMs : 0) >= ts(server);
+}
+
+function docOfDraft(server: DraftLike, local: DraftLike): string {
+  for (const d of [server, local]) {
+    const c = d.ctx;
+    const n = c && typeof c === 'object' ? String(c.documentNumber || c.num || '').trim() : '';
+    if (n) return n;
+  }
+  return '';
 }
 
 export function resolveDraftForLoad(
@@ -196,6 +216,8 @@ export function resolveDraftForLoad(
   if (!server && !local) return null;
   if (!server) return local;
   if (!local) return server;
+  // A local copy with another identity is set aside by the caller; it fills nothing in here either.
+  if (localCopyIdentityDiffers(server.ctx, local.ctx, docOfDraft(server, local))) return server;
 
   const newer = localCopyWins(server, local, localShiftMs) ? local : server;
   const older = newer === local ? server : local;

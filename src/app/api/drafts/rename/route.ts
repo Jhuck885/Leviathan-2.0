@@ -21,6 +21,7 @@ import { getPrismaDocumentRegisterRepository } from '@/repositories/implementati
 import { RegisterGateError } from '@/lib/register-new-book';
 import { assertBookAccess, BookAccessError, MasterKeepsKeyError, MasterStaleError } from '@/lib/book-access';
 import { BodyFontSizeError } from '@/lib/om-body-typo';
+import { BookIdentityError } from '@/lib/om-book-identity';
 import { errorResponse, readJsonBody } from '@/lib/api-errors';
 
 export const runtime = 'nodejs';
@@ -88,6 +89,9 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     if (err instanceof BodyFontSizeError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    if (err instanceof BookIdentityError) {
+      return NextResponse.json({ error: err.message, code: err.code, stored: err.stored, incoming: err.incoming }, { status: 409 });
     }
     if (err instanceof BookAccessError) return NextResponse.json(err.body, { status: err.status });
     if (err instanceof MasterKeepsKeyError) return NextResponse.json({ error: err.message, code: err.code }, { status: 409 });

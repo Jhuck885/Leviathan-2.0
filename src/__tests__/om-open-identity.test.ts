@@ -1,0 +1,390 @@
+/**
+ * A book's template identity (division, kind, template ids, blank) comes from the server copy on
+ * open, for every builder: never from the browser's shared last-opened context ('mci_om_context')
+ * or a local copy made under another division. A save that would change it is refused (409), and
+ * the writers that move a context onto another number never carry another book's identity.
+ *
+ * Real shapes: minimal same-shape fixtures (fixtures/open-identity, no book text) of a PS go-by book
+ * with no division in its number, the WET plh-goby master, a WET book printing Table 5-1 and the
+ * 9999997 test book. Opening each under another division's stale context prints byte-identical HTML
+ * to a clean open, with the expected heading-to-body map.
+ */
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { contextAfterLoad, readBootContext } from '@/lib/om-open-context';
+import { applyDraftToState, normalizeContext, type LoadedDraft, type OmBuilderContext } from '@/lib/om-builder-model';
+import { localCopyWins, resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
+import {
+  assertSameBookIdentity,
+  BookIdentityError,
+  bookIdentity,
+  contextForNumber,
+  identitySignature,
+  localCopyIdentityDiffers,
+  sameBookIdentity,
+} from '@/lib/om-book-identity';
+import { readHeldCopy, setAsideLocalCopy, takeHeldCopyNotice } from '@/lib/om-local-book-cache';
+import { selectOmTemplate } from '@/lib/om-template-select';
+import { getOmTemplate } from '@/lib/om-template';
+import { buildOmDocumentHtml } from '@/lib/om-document-html';
+import { defaultRevisionRows } from '@/lib/om-front-matter';
+import { PRINT_CASES } from './fixtures/builder-print-cases';
+
+type Ctx = Record<string, unknown>;
+type Book = { documentNumber: string; ctx: Ctx; fields: Record<string, string>; customSections?: unknown; mediaMap?: DraftLike['mediaMap']; cover?: Record<string, unknown>; revisionRows?: unknown[]; createdAt?: string; updatedAt?: string };
+
+function memStore(init: Record<string, string> = {}) {
+  const m = new Map(Object.entries(init));
+  return {
+    map: m,
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: (k: string, v: string) => void m.set(k, v),
+    removeItem: (k: string) => void m.delete(k),
+  };
+}
+
+const fixture = (name: string): Book =>
+  JSON.parse(readFileSync(new URL(`./fixtures/open-identity/${name}`, import.meta.url), 'utf8'));
+
+const docOf = (b: Book) => b.documentNumber;
+
+/**
+ * The builder's open (OmBuilder boot) over the shared functions it uses: the boot context, the local
+ * copy check, the load merge, the identity from the server copy, then the paint into state.
+ */
+function openAsBuilderDoes(server: Book | null, opts: { store?: ReturnType<typeof memStore>; local?: Book | null; doc?: string } = {}) {
+  const store = opts.store ?? memStore();
+  const doc = opts.doc ?? (server ? docOf(server) : '');
+  const boot = readBootContext(doc, store)!;
+  const openedCtx = boot.ctx as Ctx;
+  let parsed = normalizeContext(openedCtx)!;
+  let local: Book | null = opts.local ?? null;
+  let setAside = false;
+  if (server && local && localCopyIdentityDiffers(server.ctx, local.ctx, doc)) {
+    setAside = setAsideLocalCopy(store, doc);
+    local = null;
+  }
+  const draft = resolveDraftForLoad(
+    server ? { ...server, savedAt: server.updatedAt } : null,
+    local ? { ...local, savedAt: local.updatedAt } : null
+  ) as LoadedDraft | null;
+  const next = normalizeContext(contextAfterLoad(openedCtx, draft?.ctx, server?.ctx));
+  if (next) parsed = next;
+  const out: { fields?: Record<string, string>; ctx?: OmBuilderContext; state?: Record<string, unknown> } = {};
+  const state: Record<string, unknown> = {};
+  applyDraftToState(parsed, draft ? ({ ...draft, sectionOverrides: (draft.ctx as Ctx | undefined)?.sectionOverrides } as LoadedDraft) : null, {
+    setFields: (v) => (state.fields = v),
+    setMediaMap: (v) => (state.mediaMap = v),
+    setCustomSections: (v) => (state.customSections = v),
+    setCover: (v) => (state.cover = v),
+    setRevisionRows: (v) => (state.revisionRows = v),
+    setCtx: (v) => (state.ctx = v),
+    setSectionOverrides: (v) => (state.sectionOverrides = v),
+  });
+  out.ctx = state.ctx as OmBuilderContext;
+  out.fields = state.fields as Record<string, string>;
+  out.state = state;
+  return { ...out, setAside, store, createdAt: draft?.createdAt };
+}
+
+/** The print HTML of an opened state (OmBuilder buildPreviewHTML, as open-render renders it). */
+function printOf(opened: ReturnType<typeof openAsBuilderDoes>): string {
+  const st = opened.state as Record<string, never>;
+  const ctx = opened.ctx!;
+  const tpl = getOmTemplate(ctx.projectType, {
+    wetTemplateId: ctx.wetTemplateId,
+    psTemplateId: ctx.psTemplateId,
+    blankDocument: ctx.blankDocument,
+    docType: ctx.docType,
+    documentNumber: ctx.documentNumber,
+    wspTemplateId: ctx.wspTemplateId,
+  });
+  const rows = st.revisionRows as unknown[];
+  return buildOmDocumentHtml({
+    ctx: ctx as never,
+    cover: st.cover,
+    revisionRows: rows.length ? (rows as never) : defaultRevisionRows(ctx, opened.createdAt),
+    fields: st.fields,
+    fixed: tpl.fixed,
+    customSections: st.customSections,
+    mediaMap: st.mediaMap,
+    sectionOverrides: st.sectionOverrides,
+  });
+}
+
+/** Printed headings in order, each with the start of the text under it. */
+function headingMap(html: string): { heading: string; body: string }[] {
+  const re = /<h([1-4])([^>]*)>([\s\S]*?)<\/h\1>/gi;
+  const hits: { i: number; end: number; t: string }[] = [];
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html))) {
+    const t = m[3].replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ').replace(/\s+/g, ' ').trim();
+    if (/om-(major|sub)-heading/.test(m[2]) || /^Section\s/i.test(t)) hits.push({ i: m.index, end: re.lastIndex, t: t.replace(/^Section\s+/i, '') });
+  }
+  return hits.map((h, k) => ({
+    heading: h.t,
+    body: html
+      .slice(h.end, k + 1 < hits.length ? hits[k + 1].i : h.end + 4000)
+      .replace(/<style[\s\S]*?<\/style>/g, '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&[a-z#0-9]+;/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 200),
+  }));
+}
+
+/** Another division's context (the WET master's or a PS go-by book's) written under `doc`. */
+function foreignCtx(identityOf: Ctx, doc: string): Ctx {
+  const div = bookIdentity(identityOf, doc).projectType;
+  const other = div === 'TRT'
+    ? { projectType: 'PS', psTemplateId: 'ps-housing-unit', docType: 'OMM' }
+    : { projectType: 'TRT', wetTemplateId: 'plh-goby', docType: 'OMM' };
+  return {
+    client: '', description: '', revision: '', revisionLabel: '', projectNumber: '', docTypeName: 'O&M Manual',
+    blankDocument: false, ...other, documentNumber: doc, num: doc,
+  };
+}
+
+/** A template id another book of the same division could carry (numbered books lock the division by number). */
+function sameDivisionOther(identityOf: Ctx, doc: string): Ctx {
+  const id = bookIdentity(identityOf, doc);
+  const tpl = id.projectType === 'TRT'
+    ? { wetTemplateId: id.wetTemplateId === 'plh-goby' ? 'mmf-filter-maint' : 'plh-goby' }
+    : id.projectType === 'CP'
+      ? { psTemplateId: id.psTemplateId === 'blank' ? 'cp-vms-omm' : 'blank', blankDocument: id.psTemplateId !== 'blank' }
+      : { psTemplateId: id.psTemplateId === 'ps-wtp' ? 'ps-housing-unit' : 'ps-wtp' };
+  return { projectType: id.projectType, docType: id.docType, ...tpl, documentNumber: doc, num: doc };
+}
+
+/**
+ * Contexts another book could have left under `doc`: another division's, another template of the
+ * same division, blank and WSP variants. Numbered books lock their division (and some their kind) by
+ * the number, so only those whose identity really differs from the server copy's are returned.
+ */
+function otherIdentities(server: Ctx, doc: string): Ctx[] {
+  const cands = [
+    foreignCtx(server, doc),
+    sameDivisionOther(server, doc),
+    { ...foreignCtx(server, doc), projectType: '', wetTemplateId: 'plh-goby' },
+    { projectType: bookIdentity(server, doc).projectType, psTemplateId: 'blank', wetTemplateId: 'blank', blankDocument: true, documentNumber: doc, num: doc },
+    { projectType: bookIdentity(server, doc).projectType, docType: 'WSP', wspTemplateId: 'wsp-blank', documentNumber: doc, num: doc },
+    { projectType: 'PS', psTemplateId: 'ps-go-by', docType: 'OMM', documentNumber: doc, num: doc },
+    { projectType: bookIdentity(server, doc).projectType, wspTemplateId: 'wsp-trt-blank', documentNumber: doc, num: doc },
+    // A saved user template of the same division (the only other outline some numbers allow).
+    { projectType: bookIdentity(server, doc).projectType, psTemplateId: 'user:9999997-a', wetTemplateId: 'user:9999997-a', wspTemplateId: 'user:9999997-a', documentNumber: doc, num: doc },
+  ];
+  const seen = new Set<string>([identitySignature(bookIdentity(server, doc))]);
+  return cands.filter((c) => {
+    const sig = identitySignature(bookIdentity(c, doc));
+    if (seen.has(sig)) return false;
+    seen.add(sig);
+    return true;
+  });
+}
+
+/** A stock-seeded server copy of a print case: what a saved book of that builder holds. */
+function serverBookFor(key: string): Book {
+  const c = PRINT_CASES[key];
+  const doc = String(c.ctx.documentNumber);
+  return {
+    documentNumber: doc,
+    ctx: { ...c.ctx, sectionOverrides: { hidden: [], titles: {}, numbers: {} } },
+    fields: { s1: 'Saved body s1', s1_1: 'Saved body s1_1' },
+    customSections: {},
+    mediaMap: {},
+    cover: { documentNumber: doc, projectTitle: 'Saved' },
+    revisionRows: [],
+    createdAt: '2026-11-01T12:00:00.000Z',
+    updatedAt: '2026-12-01T16:00:00.000Z',
+  };
+}
+
+const BUILDERS = Object.keys(PRINT_CASES);
+
+describe('every builder: identity on open is the server copy\'s', () => {
+  it('every builder case has a context of another identity to test with, except books whose number fixes it', () => {
+    const fixed = BUILDERS.filter((k) => otherIdentities(serverBookFor(k).ctx, docOf(serverBookFor(k))).length === 0);
+    // ENG is always blank, and a PCN number always opens the PCN outline.
+    expect(fixed).toEqual(['eng-omm', 'pcn-template']);
+  });
+
+  it.each(BUILDERS)('%s: a stale shared context of another identity does not change it', (key) => {
+    const server = serverBookFor(key);
+    const doc = docOf(server);
+    const clean = openAsBuilderDoes(server);
+    const stales = [...otherIdentities(server.ctx, doc), foreignCtx(server.ctx, doc)];
+    for (const stale of stales) {
+      const store = memStore({ mci_om_context: JSON.stringify(stale) });
+      const opened = openAsBuilderDoes(server, { store });
+      expect(identitySignature(bookIdentity(opened.ctx as never, doc))).toBe(identitySignature(bookIdentity(server.ctx, doc)));
+      expect(opened.fields).toEqual(clean.fields);
+      if (!sameBookIdentity(stale, server.ctx, doc)) {
+        // Another book's context: nothing of it is used, so the open and the print are the clean ones.
+        expect(opened.ctx).toEqual(clean.ctx);
+        expect(printOf(opened)).toBe(printOf(clean));
+      }
+      // Opening writes nothing: the shared context is only read here.
+      expect(store.map.get('mci_om_context')).toBe(JSON.stringify(stale));
+    }
+  });
+
+  it.each(BUILDERS)('%s: a newer local copy made under another identity never wins and is put aside', (key) => {
+    const server = serverBookFor(key);
+    const doc = docOf(server);
+    for (const other of otherIdentities(server.ctx, doc)) {
+      const local: Book = { ...server, ctx: other, fields: { s1: 'Foreign stock text' }, updatedAt: '2026-12-01T17:00:00.000Z' };
+      expect(localCopyWins(server, local)).toBe(false);
+      expect(resolveDraftForLoad(server, local)).toBe(server);
+      const store = memStore({ ['mci_om_draft_' + doc]: JSON.stringify(local), ['mci_om_owed_server_save_' + doc]: '1' });
+      const opened = openAsBuilderDoes(server, { store, local });
+      expect(opened.setAside).toBe(true);
+      expect(opened.fields?.s1).toBe('Saved body s1');
+      expect(store.getItem('mci_om_draft_' + doc)).toBeNull();
+      expect(store.getItem('mci_om_owed_server_save_' + doc)).toBeNull();
+      expect(JSON.parse(readHeldCopy(store.getItem, doc)!.keys['mci_om_draft_']).fields.s1).toBe('Foreign stock text');
+      expect(takeHeldCopyNotice(store, doc)).toBe(true);
+      expect(takeHeldCopyNotice(store, doc)).toBe(false);
+      // Only an explicit change (a Blank Doc not saved yet) lets another identity win.
+      expect(localCopyWins(server, local, 0, { identityChange: true })).toBe(true);
+    }
+    // The same identity still wins when newer (edits held in this browser are kept as before).
+    const sameLocal: Book = { ...server, fields: { s1: 'Newer edit' }, updatedAt: '2026-12-01T17:00:00.000Z' };
+    expect(localCopyWins(server, sameLocal)).toBe(true);
+  });
+
+  it.each(BUILDERS)('%s: the save guard refuses an identity change without the token; a normal save passes', (key) => {
+    const server = serverBookFor(key);
+    const doc = docOf(server);
+    for (const stale of [null, ...otherIdentities(server.ctx, doc)]) {
+      // What the builder saves back after an open (clean or under a stale context) keeps the identity: never a 409.
+      const opened = openAsBuilderDoes(server, { store: memStore(stale ? { mci_om_context: JSON.stringify(stale) } : {}) });
+      expect(() => assertSameBookIdentity(doc, server.ctx, opened.ctx as never)).not.toThrow();
+    }
+    for (const changed of otherIdentities(server.ctx, doc)) {
+      expect(() => assertSameBookIdentity(doc, server.ctx, changed)).toThrow(BookIdentityError);
+      expect(() => assertSameBookIdentity(doc, server.ctx, changed, 'some other identity')).toThrow(BookIdentityError);
+      expect(() => assertSameBookIdentity(doc, server.ctx, changed, identitySignature(bookIdentity(server.ctx, doc)))).not.toThrow();
+    }
+  });
+
+  it.each(BUILDERS)('%s: rename, copy and new-revision writers take identity from the server row for the target', (key) => {
+    const server = serverBookFor(key);
+    const to = docOf(server);
+    const otherBook = { ...foreignCtx(server.ctx, 'UNNUMBERED-otherbook0000000000001'), client: 'Other client' };
+    // The server's reply names the identity: it wins over a stored context of another book.
+    const fromServer = contextForNumber({ to, from: 'UNNUMBERED-source0000000000000001', stored: otherBook, target: server.ctx });
+    expect(sameBookIdentity(fromServer, server.ctx, to)).toBe(true);
+    expect(fromServer.client).not.toBe('Other client');
+    // A sparse reply (number edit) with another book last opened: nothing of that book moves over.
+    const sparse = contextForNumber({ to, from: 'UNNUMBERED-source0000000000000001', stored: otherBook, target: { client: 'Kept' } });
+    for (const k of ['projectType', 'psTemplateId', 'wetTemplateId', 'wspTemplateId', 'blankDocument']) expect(sparse[k]).toBeUndefined();
+    expect(sparse.client).toBe('Kept');
+    // The same book moved: its own identity moves with it.
+    const own = contextForNumber({ to, from: 'OLD-NUMBER', stored: { ...server.ctx, documentNumber: 'OLD-NUMBER' }, target: {} });
+    expect(sameBookIdentity(own, server.ctx, to)).toBe(true);
+  });
+});
+
+describe('real print shapes: stale context of another division prints the same book', () => {
+  const SHAPES: { name: string; check: (map: { heading: string; body: string }[], html: string, book: Book) => void }[] = [
+    {
+      // The book that printed WET titles and stock text: PS go-by, no division in its number.
+      name: 'ps-no-division-shape.json',
+      check: (map, html, book) => {
+        // 1.4.3 printed "Coupling Guards Precautions" under WET: here the PS title and its own body.
+        expect(at(map, /^1\.4\.3\s/)?.heading).toBe('1.4.3 Operation');
+        expect(at(map, /^1\.4\.3\s/)?.body.startsWith(book.fields.s1_3_3)).toBe(true);
+        // 8.0 is the PS s6 chapter holding only its attachment index; no 6.1 / 6.2 stock bodies under it.
+        const eight = map.findIndex((h) => /^8\.0\s/.test(h.heading));
+        expect(map[eight]?.heading).toBe('8.0 Pumps and Motors');
+        expect(map[eight].body.startsWith('Cell 1.1 Cell 1.2')).toBe(true);
+        expect(map[eight + 1]?.heading).toBe('9.0 Mechanical Components');
+        expect(map.find((h) => /^6\.1\s/.test(h.heading))?.heading).toBe('6.1 Winterizing the Pump Station');
+        expect(map.some((h) => /^6\.2\s/.test(h.heading))).toBe(false);
+        expect(html).not.toContain('Coupling Guards Precautions');
+        expect(html).not.toContain('Troubleshooting Guide');
+      },
+    },
+    {
+      // The WET plh-goby master: WET titles (Chemical Safety is a WET-only section).
+      name: 'wet-master-shape.json',
+      check: (map, _html, book) => {
+        expect(at(map, /^1\.3\.1\s/)?.heading).toBe('1.3.1 Chemical Safety');
+        expect(at(map, /^1\.3\.1\s/)?.body.startsWith(book.fields.s1_3_7)).toBe(true);
+      },
+    },
+    {
+      // A WET plh-goby book whose register template column says ro-template: its saved ctx decides.
+      name: 'trt-table-5-1-shape.json',
+      check: (map, html) => {
+        expect(at(map, /^5\.0\s/)?.heading).toBe('5.0 Custom 5');
+        expect(at(map, /^5\.1\s/)?.body).toMatch(/^Table 5-2 – Fixture table/);
+        // Its "Table 5-1" sits in s5_3 under the hidden WET s5 and does not print, as on main.
+        expect(html).not.toContain('Table 5-1');
+      },
+    },
+    {
+      name: 'ps-9999997-shape.json',
+      check: (map, html, book) => {
+        expect(at(map, /^1\.3\.3\s/)?.heading).toBe('1.3.3 Operation');
+        expect(at(map, /^1\.3\.3\s/)?.body.startsWith(book.fields.s1_3_3)).toBe(true);
+        expect(at(map, /^5\.1\s/)?.body).toMatch(/^Body s5-1 Table 5-1 – Fixture table/);
+        expect(html).toContain('Table 5-1');
+      },
+    },
+  ];
+  function at(map: { heading: string; body: string }[], re: RegExp) {
+    return map.find((h) => re.test(h.heading));
+  }
+
+  it.each(SHAPES.map((s) => [s.name, s] as const))('%s', (_name, shape) => {
+    const book = fixture(shape.name);
+    const doc = docOf(book);
+    const clean = openAsBuilderDoes(book);
+    const cleanHtml = printOf(clean);
+    const map = headingMap(cleanHtml);
+    expect(map.length).toBeGreaterThan(3);
+    shape.check(map, cleanHtml, book);
+    // The same book under another division's stale shared context and a newer foreign local copy.
+    // Another division where the number allows it, else another template of the same division.
+    const stale = otherIdentities(book.ctx, doc)[0];
+    expect(stale).toBeDefined();
+    const local: Book = { ...book, ctx: stale, fields: { s1: 'Foreign stock text' }, updatedAt: '2026-12-02T00:00:00.000Z' };
+    const store = memStore({ mci_om_context: JSON.stringify(stale), ['mci_om_draft_' + doc]: JSON.stringify(local) });
+    const opened = openAsBuilderDoes(book, { store, local });
+    expect(opened.setAside).toBe(true);
+    expect(printOf(opened)).toBe(cleanHtml);
+    expect(sameBookIdentity(opened.ctx as never, book.ctx, doc)).toBe(true);
+  });
+
+  it('the PS book with no division in its number: the stale WET context of the WET master no longer opens it as WET', () => {
+    const book = fixture('ps-no-division-shape.json');
+    const doc = docOf(book);
+    const staleWet = {
+      client: '', docType: 'OMM', revision: '', description: '', docTypeName: 'O&M Manual', projectType: 'TRT',
+      blankDocument: false, projectNumber: '', revisionLabel: '', wetTemplateId: 'plh-goby', documentNumber: doc, num: doc,
+    };
+    const opened = openAsBuilderDoes(book, { store: memStore({ mci_om_context: JSON.stringify(staleWet) }) });
+    expect(opened.ctx?.projectType).toBe('PS');
+    expect(opened.ctx?.psTemplateId).toBe('ps-go-by');
+    expect(opened.ctx?.wetTemplateId).toBeUndefined();
+    const tpl = selectOmTemplate(opened.ctx!.projectType, opened.ctx as never);
+    expect(tpl.fixed.find(([id]) => id === 's1_3_3')?.[3]).toBe('Operation');
+    // No WET stock text is filled in and no PS text dropped (what AutoSave would then have written).
+    expect(opened.fields).toEqual(openAsBuilderDoes(book).fields);
+    expect(opened.fields?.s6_1).toBeUndefined();
+    // Saving that state back keeps the book's identity.
+    expect(() => assertSameBookIdentity(doc, book.ctx, opened.ctx as never)).not.toThrow();
+    expect(() => assertSameBookIdentity(doc, book.ctx, staleWet)).toThrow(BookIdentityError);
+  });
+
+  it('a book the server does not have yet keeps the identity it was launched with', () => {
+    const doc = 'UNNUMBERED-newbookfixture000000001';
+    const launched = { projectType: 'TRT', wetTemplateId: 'plh-goby', docType: 'OMM', documentNumber: doc, num: doc, launchedHere: true };
+    const opened = openAsBuilderDoes(null, { store: memStore({ mci_om_context: JSON.stringify(launched) }), doc });
+    expect(opened.ctx?.projectType).toBe('TRT');
+    expect(opened.ctx?.wetTemplateId).toBe('plh-goby');
+  });
+});
+

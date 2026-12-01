@@ -292,8 +292,15 @@ export function writeWithRoom(store: Store, write: () => void, opts: PruneOption
 }
 
 /** File > Blank document cleared this book in this browser only; the server keeps its copy until Save Draft. */
-export function markBlankUnsaved(store: Pick<Storage, 'setItem'>, doc: string): void {
+/**
+ * The identity the book had when Blank Doc cleared it (om-book-identity identitySignature): the save
+ * of that blank sends it as the explicit identity change, so the server accepts the switch to blank.
+ */
+export const BLANK_FROM_PREFIX = 'mci_om_blank_from_';
+
+export function markBlankUnsaved(store: Pick<Storage, 'setItem'>, doc: string, fromIdentity?: string): void {
   store.setItem(BLANK_UNSAVED_PREFIX + doc.trim(), String(Date.now()));
+  if (fromIdentity) store.setItem(BLANK_FROM_PREFIX + doc.trim(), fromIdentity);
 }
 
 export function isBlankUnsaved(read: (key: string) => string | null, doc: string): boolean {
@@ -304,9 +311,20 @@ export function isBlankUnsaved(read: (key: string) => string | null, doc: string
   }
 }
 
+/** The identity Blank Doc changed `doc` from, while that blank is not saved yet ('' when none). */
+export function blankFromIdentity(read: (key: string) => string | null, doc: string): string {
+  try {
+    if (!isBlankUnsaved(read, doc)) return '';
+    return read(BLANK_FROM_PREFIX + doc.trim()) || '';
+  } catch {
+    return '';
+  }
+}
+
 export function clearBlankUnsaved(store: Pick<Storage, 'removeItem'>, doc: string): void {
   try {
     store.removeItem(BLANK_UNSAVED_PREFIX + doc.trim());
+    store.removeItem(BLANK_FROM_PREFIX + doc.trim());
   } catch {
     // nothing to clear
   }
@@ -349,11 +367,82 @@ export function pictureCount(map: unknown): number {
  * server copy. Owed-save marks are the caller's (clearOwedServerSave).
  */
 export function dropLocalBookCopy(store: Pick<Storage, 'removeItem'>, doc: string): void {
-  for (const prefix of [...COPY_PREFIXES, SYNCED_PREFIX, BLANK_UNSAVED_PREFIX]) {
+  for (const prefix of [...COPY_PREFIXES, SYNCED_PREFIX, BLANK_UNSAVED_PREFIX, BLANK_FROM_PREFIX]) {
     try {
       store.removeItem(prefix + doc);
     } catch {
       // removing never fails in practice
     }
+  }
+}
+
+/** A local copy put aside because its template identity differs from the server copy's (see om-book-identity). */
+export const HELD_COPY_PREFIX = 'mci_om_held_copy_';
+const HELD_KEYS = ['mci_om_draft_', 'mci_om_fields_', 'mci_om_customs_', 'mci_om_media_', 'mci_om_coverimg_'];
+
+/**
+ * Puts this browser's copy of `doc` aside under HELD_COPY_PREFIX + doc: it is never applied, merged
+ * or sent, and a save owed for it is no longer owed. The copy's keys are kept as they were, so the
+ * work in it can still be recovered by hand. Returns false when there was nothing to put aside.
+ */
+export function setAsideLocalCopy(store: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>, doc: string, heldAt = Date.now()): boolean {
+  const d = doc.trim();
+  if (!d) return false;
+  const keys: Record<string, string> = {};
+  for (const prefix of HELD_KEYS) {
+    try {
+      const raw = store.getItem(prefix + d);
+      if (raw !== null) keys[prefix] = raw;
+    } catch {
+      // unreadable: nothing to keep for this key
+    }
+  }
+  if (!Object.keys(keys).length) return false;
+  const held = JSON.stringify({ documentNumber: d, heldAt: new Date(heldAt).toISOString(), keys });
+  try {
+    store.setItem(HELD_COPY_PREFIX + d, held);
+  } catch {
+    // No room for both: drop the copy first, then keep it aside.
+    dropLocalBookCopy(store, d);
+    try {
+      store.setItem(HELD_COPY_PREFIX + d, held);
+    } catch {
+      // Still no room: the copy cannot be kept, and it is never applied either way.
+    }
+  }
+  dropLocalBookCopy(store, d);
+  try {
+    store.removeItem(OWED_PREFIX + d);
+    store.setItem(HELD_NOTICE_PREFIX + d, '1');
+  } catch {
+    // nothing owed, or no room for the notice mark
+  }
+  return true;
+}
+
+/** Set when a copy is put aside, until the builder has told the person (takeHeldCopyNotice). */
+const HELD_NOTICE_PREFIX = 'mci_om_held_notice_';
+
+/** Whether a copy of `doc` was put aside since the builder last said so; the mark is used up. */
+export function takeHeldCopyNotice(store: Pick<Storage, 'getItem' | 'removeItem'>, doc: string): boolean {
+  try {
+    const key = HELD_NOTICE_PREFIX + doc.trim();
+    if (store.getItem(key) === null) return false;
+    store.removeItem(key);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The copy of `doc` put aside, if any (raw keys as they were). */
+export function readHeldCopy(read: (key: string) => string | null, doc: string): { heldAt: string; keys: Record<string, string> } | null {
+  try {
+    const raw = read(HELD_COPY_PREFIX + doc.trim());
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && parsed.keys ? parsed : null;
+  } catch {
+    return null;
   }
 }
