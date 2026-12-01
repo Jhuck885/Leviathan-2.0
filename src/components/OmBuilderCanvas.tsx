@@ -899,7 +899,7 @@ export function OmBuilderCanvas(props: {
             });
           });
           const firstFieldNum = orderedFields[0]?.num || null;
-          const lastFieldNum = orderedFields[orderedFields.length - 1]?.num || String(major);
+          const lastFieldNum = orderedFields[orderedFields.length - 1]?.num || String(shown && shown > 0 ? shown : major);
           const paintedCustomIds = new Set<string>();
 
           const renderSlice = (afterNum: string, beforeNum: string | null) => {

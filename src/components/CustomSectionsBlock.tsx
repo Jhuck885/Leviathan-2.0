@@ -10,7 +10,7 @@ import { TextBoxEditor } from './OmFieldBlock';
 import { OmSectionRow } from './OmSectionRow';
 import { LandscapeCanvasContext, landscapeCanvasStyle } from './OmLandscapeBadge';
 import { compareSectionNums, displaySectionNum } from '@/lib/om-section-numbering';
-import { changeCustomLevel, customSubsections, levelChangeConfirmText } from '@/lib/om-change-level';
+import { changeCustomLevel, customSubsections, deleteSectionConfirmText, levelChangeConfirmText } from '@/lib/om-change-level';
 import { customHeadingBar } from '@/lib/om-heading-color';
 import type { FixedSection, SectionLevel } from '@/lib/om-template';
 import {
@@ -121,10 +121,7 @@ export function CustomSectionsBlock({
       target.level === 2 || target.level === 3
         ? sections.filter((s) => s.sectionNum.startsWith(target.sectionNum + '.')).length
         : 0;
-    const msg =
-      childCount > 0
-        ? `Delete section ${numOf(target)} "${target.title}" and ${childCount} subsection(s)? TOC and numbering will update.`
-        : `Delete section ${numOf(target)} "${target.title}"? TOC and numbering will update.`;
+    const msg = deleteSectionConfirmText(numOf(target), target.title, childCount);
     if (!window.confirm(msg)) return;
     if (onDeleteCustom) onDeleteCustom(id);
     else onChange(sections.filter((s) => s.id !== id));
@@ -151,7 +148,9 @@ export function CustomSectionsBlock({
       window.alert(result.refused);
       return;
     }
-    if (!window.confirm(levelChangeConfirmText(target, level, customSubsections(target, sections).length))) return;
+    if (!result?.placedLevel || !result.placedNum) return;
+    const placed = { level: result.placedLevel, num: result.placedNum };
+    if (!window.confirm(levelChangeConfirmText(target, level, customSubsections(target, sections).length, placed))) return;
     if (result) onChange(result.customs);
     else onChange(sections.map((s) => (s.id === id ? { ...s, level } : s)));
   }

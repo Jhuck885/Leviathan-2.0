@@ -6,11 +6,32 @@ import type { CustomSection } from '@/components/OmSectionInsert';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { addCustomEdit, builderEditState, changeLevelEdit, deleteCustomEdit, hideSectionsEdit, moveCustomEdit, zipBuilderEdit, type BuilderEdit } from '@/lib/om-builder-edits';
 import { compareSectionNums } from '@/lib/om-section-numbering';
-import { idsForMajor } from '@/lib/om-hide-sections';
+import { idsForAllSections, idsForMajor } from '@/lib/om-hide-sections';
 import { displayDensifiedFromState, majorEmitStepsFromState } from '@/lib/om-major-headings';
 import { majorOfSectionNum } from '@/lib/om-custom-buckets';
-import { getOmTemplate } from '@/lib/om-template';
+import { getOmTemplate, majorBodyFieldId, type SectionLevel } from '@/lib/om-template';
 import { PRINT_CASES, printBook, type PrintBook } from './builder-print-cases';
+
+const stockBooks = new Map<string, Promise<PrintBook>>();
+function stockBook(caseKey: string): Promise<PrintBook> {
+  let p = stockBooks.get(caseKey);
+  if (!p) {
+    p = printBook(PRINT_CASES[caseKey]);
+    stockBooks.set(caseKey, p);
+  }
+  return p;
+}
+
+const bookMemos = new Map<string, Promise<PrintBook>>();
+function memoBook(key: string, build: () => Promise<PrintBook>): Promise<PrintBook> {
+  let p = bookMemos.get(key);
+  if (!p) {
+    p = build();
+    bookMemos.set(key, p);
+  }
+  return p;
+}
+
 
 export const DROP_MAJOR = 1;
 
@@ -88,11 +109,23 @@ function roBucketOne(): Promise<CustomSection[]> {
 }
 
 /** The book for `caseKey` with major 1.0's added sections set by `mut` (the RO list; retitled outside RO books). */
+const dropBookMemo = new Map<string, WeakMap<Mut, Promise<PrintBook>>>();
 export async function dropBook(caseKey: string, mut: Mut): Promise<PrintBook> {
-  const book = await printBook(PRINT_CASES[caseKey]);
-  const own = ((book.customSections || {})[DROP_MAJOR] || []) as CustomSection[];
-  const list = own.length ? own : (await roBucketOne()).map((c) => ({ ...c, id: 'x' + c.id, title: 'Added ' + c.title }));
-  return { ...book, customSections: { ...(book.customSections || {}), [DROP_MAJOR]: mut(list) } } as PrintBook;
+  let byMut = dropBookMemo.get(caseKey);
+  if (!byMut) {
+    byMut = new WeakMap();
+    dropBookMemo.set(caseKey, byMut);
+  }
+  const hit = byMut.get(mut);
+  if (hit) return hit;
+  const built = (async () => {
+    const book = await stockBook(caseKey);
+    const own = ((book.customSections || {})[DROP_MAJOR] || []) as CustomSection[];
+    const list = own.length ? own : (await roBucketOne()).map((c) => ({ ...c, id: 'x' + c.id, title: 'Added ' + c.title }));
+    return { ...book, customSections: { ...(book.customSections || {}), [DROP_MAJOR]: mut(list) } } as PrintBook;
+  })();
+  byMut.set(mut, built);
+  return built;
 }
 
 const tplOf = (book: PrintBook) => {
@@ -117,10 +150,23 @@ export function deleteMajor(book: PrintBook, major = DROP_MAJOR): { book: PrintB
 }
 
 /** Printed body and ids for a book. */
+const PRINT_OF_LIMIT = 20;
+const printOfMemo = new Map<PrintBook, { html: string; printedIds: Set<string> }>();
 export function printOf(book: PrintBook): { html: string; printedIds: Set<string> } {
+  const hit = printOfMemo.get(book);
+  if (hit) {
+    printOfMemo.delete(book);
+    printOfMemo.set(book, hit);
+    return hit;
+  }
   const printedIds = new Set<string>();
   const html = buildOmDocumentHtml({ ...book, printedIds } as never);
-  return { html, printedIds };
+  const out = { html, printedIds };
+  printOfMemo.set(book, out);
+  if (printOfMemo.size > PRINT_OF_LIMIT) {
+    printOfMemo.delete(printOfMemo.keys().next().value!);
+  }
+  return out;
 }
 
 /** Added sections the emit steps give no heading step (the drop predicate, on print's own steps). */
@@ -138,13 +184,32 @@ export function customsWithoutStep(book: PrintBook, major = DROP_MAJOR): CustomS
 
 const clean = (e: Element) => (e.textContent || '').replace(/\s+/g, ' ').trim();
 
+/** Parse print HTML. Callers must not retain the Document; extract what they need and let it be collected. */
+export function parsePrintHtml(html: string): Document {
+  return new DOMParser().parseFromString(html, 'text/html');
+}
+
+const TOC_BODY_LIMIT = 20;
+const tocBodyMemo = new Map<string, { toc: string[]; body: string[] }>();
+function tocBodyKey(html: string, customs: CustomSection[]): string {
+  const ids = customs.filter((c) => !c.box && !c.page).map((c) => String(c.id)).join('\0');
+  return `${ids}\n${html}`;
+}
+
 /**
  * The added sections (not boxes or full pages) as the TOC lists them and as the body prints them, in
  * order: [number, title]. Equal lists mean every listed section prints under the TOC's number.
  */
 export function tocAndBodyCustoms(html: string, customs: CustomSection[]): { toc: string[]; body: string[] } {
+  const key = tocBodyKey(html, customs);
+  const hit = tocBodyMemo.get(key);
+  if (hit) {
+    tocBodyMemo.delete(key);
+    tocBodyMemo.set(key, hit);
+    return hit;
+  }
   const titles = new Set(customs.filter((c) => !c.box && !c.page).map((c) => String(c.title)));
-  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const doc = parsePrintHtml(html);
   const toc = [...doc.querySelectorAll('.om-toc .toc-line')]
     .map((e) => {
       const num = clean(e.querySelector('.toc-num')!);
@@ -158,7 +223,12 @@ export function tocAndBodyCustoms(html: string, customs: CustomSection[]): { toc
       return m ? `${m[1]} ${m[2]}` : '';
     })
     .filter((s) => titles.has(s.slice(s.indexOf(' ') + 1)));
-  return { toc, body };
+  const out = { toc, body };
+  tocBodyMemo.set(key, out);
+  if (tocBodyMemo.size > TOC_BODY_LIMIT) {
+    tocBodyMemo.delete(tocBodyMemo.keys().next().value!);
+  }
+  return out;
 }
 
 /** After the Delete: delete the late L1, or change it to level 2 or 3 (as the builder's row actions do). */
@@ -175,7 +245,14 @@ export async function deletedMajorsBook(
   caseKey: string,
   spec: { majors: readonly number[]; lateL1In?: number; deleted: readonly number[]; raw?: boolean; then?: AfterDelete }
 ): Promise<PrintBook> {
-  const book = await printBook(PRINT_CASES[caseKey]);
+  const key = `deletedMajorsBook:${caseKey}:${JSON.stringify(spec)}`;
+  return memoBook(key, () => buildDeletedMajorsBook(caseKey, spec));
+}
+async function buildDeletedMajorsBook(
+  caseKey: string,
+  spec: { majors: readonly number[]; lateL1In?: number; deleted: readonly number[]; raw?: boolean; then?: AfterDelete }
+): Promise<PrintBook> {
+  const book = await stockBook(caseKey);
   const tpl = tplOf(book);
   const so = book.sectionOverrides || ({} as NonNullable<PrintBook['sectionOverrides']>);
   let buckets = { ...((book.customSections || {}) as Record<number, CustomSection[]>) };
@@ -256,5 +333,241 @@ export function moveInBook(book: PrintBook, title: string, dir: -1 | 1): PrintBo
     customSections: zipBuilderEdit(buckets, e, tpl.fixed),
     sectionOverrides: { ...so, numbers: e.numbers, hidden: e.hidden },
     ctx: { ...ctx, ...(ctx.sectionOverrides ? { sectionOverrides: { ...ctx.sectionOverrides, numbers: e.numbers, hidden: e.hidden } } : {}) } as PrintBook['ctx'],
+  } as PrintBook;
+}
+
+
+/** The book after Change level on the added section titled `title` (null: no such edit; refused is returned as-is). */
+const changeLevelMemo = new WeakMap<PrintBook, Map<string, PrintBook | { refused: string } | null>>();
+export function changeLevelInBook(book: PrintBook, title: string, level: SectionLevel): PrintBook | { refused: string } | null {
+  let by = changeLevelMemo.get(book);
+  if (!by) {
+    by = new Map();
+    changeLevelMemo.set(book, by);
+  }
+  const k = `${title}:${level}`;
+  if (by.has(k)) return by.get(k)!;
+  const result = changeLevelInBookUncached(book, title, level);
+  by.set(k, result);
+  return result;
+}
+function changeLevelInBookUncached(book: PrintBook, title: string, level: SectionLevel): PrintBook | { refused: string } | null {
+  const tpl = tplOf(book);
+  const so = book.sectionOverrides || ({} as NonNullable<PrintBook['sectionOverrides']>);
+  const buckets = (book.customSections || {}) as Record<number, CustomSection[]>;
+  const target = Object.values(buckets).flat().find((c) => c.title === title);
+  if (!target) throw new Error(`no section ${title}`);
+  const major = Number(Object.keys(buckets).find((k) => (buckets[Number(k)] || []).some((c) => c.id === target.id)));
+  const e = changeLevelEdit(tpl.fixed, builderEditState(buckets, { numbers: so.numbers || {}, hidden: so.hidden || [] }), { major, id: target.id, level });
+  if (!e) return null;
+  if ('refused' in e) return e;
+  const ctx = book.ctx as unknown as Record<string, unknown> & { sectionOverrides?: Record<string, unknown> };
+  return {
+    ...book,
+    customSections: zipBuilderEdit(buckets, e, tpl.fixed),
+    sectionOverrides: { ...so, numbers: e.numbers, hidden: e.hidden },
+    ctx: { ...ctx, ...(ctx.sectionOverrides ? { sectionOverrides: { ...ctx.sectionOverrides, numbers: e.numbers, hidden: e.hidden } } : {}) } as PrintBook['ctx'],
+  } as PrintBook;
+}
+
+/**
+ * Four added level-2 sections (A1–A4) plus "Late L1" made level 1 after them, then major 1
+ * deleted with hideSectionsEdit (the #237 Delete: template ids of major 1 only; raw hide,
+ * not majorDeleteEdit — switch when #238 lands). By default (`host: 'next'`) they are added
+ * under the first template major after 1 that the book shows, so after the Delete that
+ * chapter prints before Late L1. With `host: 'deleted'` they are added under major 1 itself
+ * (the existing layout: A1–A4 stay visible because this Delete does not stash added
+ * sections). When `withL2s` is false, only Late L1 is added before the Delete. When the
+ * book shows no other major, host 'next' falls back to major 1.
+ */
+export async function lateL1AfterDeletedMajor(caseKey: string, withL2s = true, host: 'next' | 'deleted' = 'next'): Promise<PrintBook> {
+  return memoBook(`lateL1AfterDeletedMajor:${caseKey}:${withL2s}:${host}`, () => buildLateL1AfterDeletedMajor(caseKey, withL2s, host));
+}
+async function buildLateL1AfterDeletedMajor(caseKey: string, withL2s = true, host: 'next' | 'deleted' = 'next'): Promise<PrintBook> {
+  const book = await stockBook(caseKey);
+  const tpl = tplOf(book);
+  const so = book.sectionOverrides || ({} as NonNullable<PrintBook['sectionOverrides']>);
+  let buckets = { ...((book.customSections || {}) as Record<number, CustomSection[]>) };
+  let numbers: Record<string, string> = { ...(so.numbers || {}) };
+  let hidden: string[] = [...(so.hidden || [])];
+  const apply = (e: BuilderEdit | { refused: string } | null) => {
+    if (!e) throw new Error(`${caseKey}: edit returned null`);
+    if ('refused' in e) throw new Error(`${caseKey}: ${e.refused}`);
+    buckets = zipBuilderEdit(buckets, e, tpl.fixed);
+    numbers = e.numbers;
+    hidden = e.hidden;
+  };
+  const state = () => builderEditState(buckets, { numbers, hidden });
+  const byTitle = (t: string) => Object.values(buckets).flat().find((c) => c.title === t) as CustomSection;
+  const lastOf = (m: number) => {
+    const own = Object.values(buckets).flat().filter((c) => !c.box && !c.page && majorOfSectionNum(c.sectionNum, 0) === m && c.level > 1);
+    const fixedNums = tpl.fixed.filter(([id, , num]) => !hidden.includes(id) && String(num).startsWith(m + '.')).map(([, , num]) => String(num));
+    const all = [...fixedNums, ...own.map((c) => c.sectionNum)].sort((a, b) => compareSectionNums(a, b));
+    return all[all.length - 1] || String(m);
+  };
+  const add = (major: number, contextNum: string, title: string) => {
+    const t = Date.now();
+    while (Date.now() === t) {
+      /* wait for the next millisecond */
+    }
+    apply(addCustomEdit(tpl.fixed, state(), { major, contextNum, level: 2, title, content: 'Text of ' + title }));
+  };
+  const next = tpl.sectionGroups.map((g) => g.major).find((m) => m > 1 && !hidden.includes(majorBodyFieldId(m)));
+  const m = host === 'next' && next ? next : 1;
+  if (withL2s) {
+    let ctxNum = lastOf(m);
+    for (const title of ['A1', 'A2', 'A3', 'A4'] as const) {
+      add(m, ctxNum, title);
+      ctxNum = byTitle(title).sectionNum;
+    }
+    add(m, byTitle('A4').sectionNum, 'Late L1');
+  } else {
+    add(m, lastOf(m), 'Late L1');
+  }
+  apply(changeLevelEdit(tpl.fixed, state(), { major: majorOfSectionNum(byTitle('Late L1').sectionNum, m), id: byTitle('Late L1').id, level: 1 }));
+  apply(hideSectionsEdit(tpl, state(), idsForMajor(tpl.fixed, 1)));
+  const nextSo = { ...so, numbers, hidden };
+  const ctx = book.ctx as unknown as Record<string, unknown> & { sectionOverrides?: Record<string, unknown> };
+  return {
+    ...book,
+    customSections: buckets,
+    sectionOverrides: nextSo,
+    ctx: { ...ctx, ...(ctx.sectionOverrides ? { sectionOverrides: { ...ctx.sectionOverrides, numbers, hidden } } : {}) } as PrintBook['ctx'],
+  } as PrintBook;
+}
+
+/**
+ * A late level-1 section sitting after a template major whose level-2 (and deeper) template
+ * sections and added sections have been removed, so that chapter has no level-2 to sit under.
+ * Demoting it to L3 must cap at L2 (N.1), never invent N.1.1 under N.0.
+ */
+
+/**
+ * L2 "E1" added after the first level-2 in chapter 1, then "Late L1" added at the end of
+ * chapter 1 and made level 1 (it shows as 2.0). No major is deleted. On ps-go-by, demoting
+ * Late L1 with previousShownNum is 1.9 / 1.8.3 / 1.8.2.1; placing after the last custom
+ * (E1) wrongly makes it 1.3 and moves the stock headings that were already before it.
+ */
+export async function e1ThenLateL1AtChapterEnd(caseKey: string): Promise<PrintBook> {
+  return memoBook(`e1ThenLateL1AtChapterEnd:${caseKey}`, () => buildE1ThenLateL1AtChapterEnd(caseKey));
+}
+async function buildE1ThenLateL1AtChapterEnd(caseKey: string): Promise<PrintBook> {
+  const book = await stockBook(caseKey);
+  const tpl = tplOf(book);
+  const so = book.sectionOverrides || ({} as NonNullable<PrintBook['sectionOverrides']>);
+  let buckets = { ...((book.customSections || {}) as Record<number, CustomSection[]>) };
+  let numbers: Record<string, string> = { ...(so.numbers || {}) };
+  let hidden: string[] = [...(so.hidden || [])];
+  const apply = (e: BuilderEdit | { refused: string } | null) => {
+    if (!e) throw new Error(`${caseKey}: edit returned null`);
+    if ('refused' in e) throw new Error(`${caseKey}: ${e.refused}`);
+    buckets = zipBuilderEdit(buckets, e, tpl.fixed);
+    numbers = e.numbers;
+    hidden = e.hidden;
+  };
+  const state = () => builderEditState(buckets, { numbers, hidden });
+  const byTitle = (t: string) => Object.values(buckets).flat().find((c) => c.title === t) as CustomSection;
+  const numsOf = (m: number) => {
+    const own = Object.values(buckets).flat().filter((c) => !c.box && !c.page && majorOfSectionNum(c.sectionNum, 0) === m && c.level > 1);
+    const fixedNums = tpl.fixed.filter(([id, , num]) => !hidden.includes(id) && String(num).startsWith(m + '.')).map(([, , num]) => String(num));
+    return [...fixedNums, ...own.map((c) => c.sectionNum)].sort((a, b) => compareSectionNums(a, b));
+  };
+  const add = (major: number, contextNum: string, title: string) => {
+    const t = Date.now();
+    while (Date.now() === t) {
+      /* wait for the next millisecond */
+    }
+    apply(addCustomEdit(tpl.fixed, state(), { major, contextNum, level: 2, title, content: 'Text of ' + title }));
+  };
+  const start = numsOf(1);
+  add(1, start[0] || '1', 'E1');
+  const end = numsOf(1);
+  add(1, end[end.length - 1] || '1', 'Late L1');
+  apply(changeLevelEdit(tpl.fixed, state(), { major: majorOfSectionNum(byTitle('Late L1').sectionNum, 1), id: byTitle('Late L1').id, level: 1 }));
+  const nextSo = { ...so, numbers, hidden };
+  const ctx = book.ctx as unknown as Record<string, unknown> & { sectionOverrides?: Record<string, unknown> };
+  return {
+    ...book,
+    customSections: buckets,
+    sectionOverrides: nextSo,
+    ctx: { ...ctx, ...(ctx.sectionOverrides ? { sectionOverrides: { ...ctx.sectionOverrides, numbers, hidden } } : {}) } as PrintBook['ctx'],
+  } as PrintBook;
+}
+
+export async function lateL1AfterEmptyMajor(caseKey: string, major = 1): Promise<PrintBook> {
+  return memoBook(`lateL1AfterEmptyMajor:${caseKey}:${major}`, () => buildLateL1AfterEmptyMajor(caseKey, major));
+}
+async function buildLateL1AfterEmptyMajor(caseKey: string, major = 1): Promise<PrintBook> {
+  const book = await stockBook(caseKey);
+  const tpl = tplOf(book);
+  const so = book.sectionOverrides || ({} as NonNullable<PrintBook['sectionOverrides']>);
+  let buckets = { ...((book.customSections || {}) as Record<number, CustomSection[]>) };
+  let numbers: Record<string, string> = { ...(so.numbers || {}) };
+  let hidden: string[] = [...(so.hidden || [])];
+  const apply = (e: BuilderEdit | { refused: string } | null) => {
+    if (!e) throw new Error(`${caseKey}: edit returned null`);
+    if ('refused' in e) throw new Error(`${caseKey}: ${e.refused}`);
+    buckets = zipBuilderEdit(buckets, e, tpl.fixed);
+    numbers = e.numbers;
+    hidden = e.hidden;
+  };
+  const state = () => builderEditState(buckets, { numbers, hidden });
+  const body = majorBodyFieldId(major);
+  const childIds = tpl.fixed.filter(([id, , num]) => id !== body && String(num).startsWith(String(major) + '.')).map(([id]) => id);
+  if (childIds.length) apply(hideSectionsEdit(tpl, state(), childIds));
+  for (const c of [...(buckets[major] || [])].filter((s) => !s.box && !s.page)) {
+    apply(deleteCustomEdit(tpl.fixed, state(), { major, id: c.id }));
+  }
+  {
+    const t0 = Date.now();
+    while (Date.now() === t0) {
+      /* wait for the next millisecond */
+    }
+    apply(addCustomEdit(tpl.fixed, state(), { major, contextNum: String(major), level: 2, title: 'Late L1', content: 'Text of Late L1' }));
+  }
+  const late = Object.values(buckets).flat().find((c) => c.title === 'Late L1') as CustomSection;
+  apply(changeLevelEdit(tpl.fixed, state(), { major: majorOfSectionNum(late.sectionNum, major), id: late.id, level: 1 }));
+  const nextSo = { ...so, numbers, hidden };
+  const ctx = book.ctx as unknown as Record<string, unknown> & { sectionOverrides?: Record<string, unknown> };
+  return {
+    ...book,
+    customSections: buckets,
+    sectionOverrides: nextSo,
+    ctx: { ...ctx, ...(ctx.sectionOverrides ? { sectionOverrides: { ...ctx.sectionOverrides, numbers, hidden } } : {}) } as PrintBook['ctx'],
+  } as PrintBook;
+}
+
+/**
+ * Repro A/B: a lone level-1 section after major 1's body is hidden (A) or every
+ * template major is hidden (B). The L1 is shown as "1". Demoting it must become
+ * 1.1, not be refused.
+ */
+export async function loneL1AfterHidingMajors(caseKey: string, which: 'first' | 'all'): Promise<PrintBook> {
+  return memoBook(`loneL1AfterHidingMajors:${caseKey}:${which}`, () => buildLoneL1AfterHidingMajors(caseKey, which));
+}
+async function buildLoneL1AfterHidingMajors(caseKey: string, which: 'first' | 'all'): Promise<PrintBook> {
+  const book = await lateL1AfterEmptyMajor(caseKey, 1);
+  const tpl = tplOf(book);
+  const so = book.sectionOverrides || ({} as NonNullable<PrintBook['sectionOverrides']>);
+  let buckets = { ...((book.customSections || {}) as Record<number, CustomSection[]>) };
+  let numbers: Record<string, string> = { ...(so.numbers || {}) };
+  let hidden: string[] = [...(so.hidden || [])];
+  const apply = (e: BuilderEdit | { refused: string } | null) => {
+    if (!e) throw new Error(`${caseKey}: edit returned null`);
+    if ('refused' in e) throw new Error(`${caseKey}: ${e.refused}`);
+    buckets = zipBuilderEdit(buckets, e, tpl.fixed);
+    numbers = e.numbers;
+    hidden = e.hidden;
+  };
+  const state = () => builderEditState(buckets, { numbers, hidden });
+  const ids = which === 'all' ? idsForAllSections(tpl.fixed, tpl.majorSectionCount) : idsForMajor(tpl.fixed, 1);
+  apply(hideSectionsEdit(tpl, state(), ids));
+  const nextSo = { ...so, numbers, hidden };
+  const ctx = book.ctx as unknown as Record<string, unknown> & { sectionOverrides?: Record<string, unknown> };
+  return {
+    ...book,
+    customSections: buckets,
+    sectionOverrides: nextSo,
+    ctx: { ...ctx, ...(ctx.sectionOverrides ? { sectionOverrides: { ...ctx.sectionOverrides, numbers, hidden } } : {}) } as PrintBook['ctx'],
   } as PrintBook;
 }

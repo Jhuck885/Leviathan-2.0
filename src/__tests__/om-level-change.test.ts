@@ -148,7 +148,7 @@ describe('changing the level of a custom section with subsections', () => {
     const st0 = with3(WET, '2.1.10');
     for (const lvl of [4, 1] as const) {
       const r = change(tpl, st0, 'T', lvl);
-      expect(r.refused).toMatch(/^Can't change 2\.1\.11 "T" to Level \d: it has 2 subsection\(s\)/);
+      expect(r.refused).toBe(`Can't change 2.1.11 "T" to Level ${lvl}: it has 2 subsections, and ${lvl === 1 ? "a level-1 major can't take them along. Move or delete the subsections first." : "the deepest would go below Level 4. Move or delete those subsections first."}`);
       expect(shape(r.st)).toEqual(shape(st0));
     }
   });
@@ -175,9 +175,26 @@ describe('changing the level of a custom section with subsections', () => {
     const st0 = with2(WET, '2.2', true);
     for (const lvl of [1, 3, 4] as const) {
       const r = change(tpl, st0, 'P', lvl);
-      expect(r.refused).toMatch(/it has 3 subsection\(s\)/);
+      expect(r.refused).toBe(`Can't change ${byTitle(st0, "P")!.sectionNum} "P" to Level ${lvl}: it has 3 subsections, and ${lvl === 1 ? "a level-1 major can't take them along. Move or delete the subsections first." : "the deepest would go below Level 4. Move or delete those subsections first."}`);
       expect(shape(r.st)).toEqual(shape(st0));
     }
+  });
+
+
+  it('one subsection: both refuse paths use the singular form, and nothing changes', () => {
+    const tpl = tplOf(WET);
+    // L2 P with a single L3 child C1.
+    let st0 = add(tpl, start(WET), '2.2', 2, 'P');
+    st0 = add(tpl, st0, byTitle(st0, 'P')!.sectionNum, 3, 'C1');
+    const toL1 = change(tpl, st0, 'P', 1);
+    expect(toL1.refused).toBe(`Can't change ${byTitle(st0, 'P')!.sectionNum} "P" to Level 1: it has a subsection, and a level-1 major can't take it along. Move or delete the subsection first.`);
+    expect(shape(toL1.st)).toEqual(shape(st0));
+    // L3 T with a single L4 child, demote to L4 would go below 4.
+    let st1 = add(tpl, start(WET), '2.1.10', 3, 'T');
+    st1 = add(tpl, st1, byTitle(st1, 'T')!.sectionNum, 4, 'K1');
+    const toL4 = change(tpl, st1, 'T', 4);
+    expect(toL4.refused).toBe(`Can't change ${byTitle(st1, 'T')!.sectionNum} "T" to Level 4: it has a subsection, and the deepest would go below Level 4. Move or delete that subsection first.`);
+    expect(shape(toL4.st)).toEqual(shape(st1));
   });
 
   it('a level-3 part with a level-4 part goes up to level 2 and takes it along as level 3', () => {
