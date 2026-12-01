@@ -85,9 +85,13 @@ export function displayDensifiedFromState(input: MajorHeadingInput): DisplayDens
 }
 
 /** Print/canvas emit step: template major or intercalated custom-only bucket. */
-export type MajorEmitStep =
+export type MajorEmitStep = (
   | { kind: 'template'; templateMajor: number; sort: number; tie: number }
-  | { kind: 'custom'; bucket: number; shown: number; sort: number; tie: number };
+  | { kind: 'custom'; bucket: number; shown: number; sort: number; tie: number }
+) & {
+  /** Other buckets whose sections are numbered under this step's major: they paint and print in its block. */
+  also?: number[];
+};
 
 /**
  * Ordered emit steps after display densify. Template majors in sectionGroups only —
@@ -140,15 +144,30 @@ export function majorEmitStepsFromState(input: MajorHeadingInput): MajorEmitStep
     .map((k) => parseInt(k, 10))
     .filter((n) => Number.isFinite(n) && n > 0 && !visibleSet.has(n))
     .forEach((bucket) => {
-      if (steps.some((s) => s.kind === 'custom' && s.bucket === bucket)) return;
       const list = customSections[bucket] || [];
       if (!list.some((s) => !isSoloPage(s))) return;
-      const shown =
-        majorOfSectionNum(
-          list.find((s) => s.level === 1 && !isSoloPage(s))?.sectionNum || String(bucket),
-          bucket
-        ) || bucket;
-      steps.push({ sort: shown, tie: bucket * 2 + 1, kind: 'custom', bucket, shown });
+      const sections = customsForCustomOnlyStep(list.filter((s) => !isSoloPage(s)));
+      if (!sections.length) {
+        // Only text boxes or pages: the bucket keeps its own untitled step, as before.
+        if (!steps.some((s) => s.kind === 'custom' && s.bucket === bucket)) {
+          steps.push({ sort: bucket, tie: bucket * 2 + 1, kind: 'custom', bucket, shown: bucket });
+        }
+        return;
+      }
+      // A deleted major's sections without an L1 step of their own (before the bucket's first added L1,
+      // or all of them when it has none) go under the major they are numbered in: in the block of the
+      // step already heading that major, or else under the untitled step that major gets. They print and
+      // paint under the numbers the TOC lists, under one heading per major.
+      sections.forEach((s) => {
+        const shown = majorOfSectionNum(s.sectionNum, bucket);
+        if (steps.some((x) => x.kind === 'custom' && x.bucket === bucket && x.shown === shown)) return;
+        const holder = steps.find((x) => (x.kind === 'custom' ? x.shown : x.sort) === shown);
+        if (holder) {
+          if (!(holder.also || []).includes(bucket)) holder.also = [...(holder.also || []), bucket];
+          return;
+        }
+        steps.push({ sort: shown, tie: bucket * 2 + 1, kind: 'custom', bucket, shown });
+      });
     });
   return steps.sort(
     (a, b) => compareSectionNums(String(a.sort), String(b.sort)) || a.tie - b.tie
@@ -159,14 +178,16 @@ export function majorEmitStepsFromState(input: MajorHeadingInput): MajorEmitStep
  * Canvas paint steps — same ordered emit path as print (majorEmitStepsFromState).
  * Replaces the deleted parallel canvasMajors logic.
  */
-export type CanvasStep = { major: number; customOnly: boolean; shown: number };
+export type CanvasStep = { major: number; customOnly: boolean; shown: number; also?: number[] };
 
 export function canvasStepsFromState(input: MajorHeadingInput): CanvasStep[] {
-  return majorEmitStepsFromState(input).map((s) =>
-    s.kind === 'template'
-      ? { major: s.templateMajor, customOnly: false, shown: s.sort }
-      : { major: s.bucket, customOnly: true, shown: s.shown }
-  );
+  return majorEmitStepsFromState(input).map((s) => {
+    const step =
+      s.kind === 'template'
+        ? { major: s.templateMajor, customOnly: false, shown: s.sort }
+        : { major: s.bucket, customOnly: true, shown: s.shown };
+    return s.also ? { ...step, also: s.also } : step;
+  });
 }
 
 /**
@@ -234,4 +255,70 @@ export function majorTocHeadingsFromState(input: MajorHeadingInput): { num: stri
   return toc
     .filter((e) => e.level === 1)
     .map((e) => ({ num: displaySectionNum(String(e.num).replace(/\.0$/, '')), title: e.title }));
+}
+
+/**
+ * What a template major's Delete leaves behind (Delete hides template ids only): its added sections
+ * (custom, non-box) stay in the book. Each one prints in the block of the emit step that holds it after the
+ * Delete (majorEmitStepsFromState): the bucket's own step (an added level-1 section, or the untitled "Section n"
+ * stand-in), or the step whose `also` lists the bucket (a template major shown under that number, which the
+ * sections move into, or another bucket's step). `heading` names the heading print shows over them; `listed`
+ * says the Table of Contents lists it (an added level-1 section); `into` is the shown number of the template
+ * major they move into (and `intoNum` the section's printed number when there is one). `under` is how many of
+ * them print under it: all, or, when an added level-1 section takes the rest, the ones under the one heading
+ * that isn't a listed level-1. When no single heading is accurate, `heading` is null.
+ */
+export type MajorDeleteKeeps = {
+  count: number;
+  heading: string | null;
+  listed: boolean;
+  under: number;
+  into?: number;
+  intoNum?: string | null;
+};
+
+export function majorDeleteKeeps(input: MajorHeadingInput, major: number, hideIds: string[]): MajorDeleteKeeps {
+  const kept = (input.customSections[major] || []).filter((c) => !c.box);
+  const count = kept.length;
+  const none: MajorDeleteKeeps = { count, heading: null, listed: false, under: 0 };
+  if (!count) return none;
+  const after: MajorHeadingInput = {
+    ...input,
+    sectionOverrides: { ...input.sectionOverrides, hidden: [...(input.sectionOverrides?.hidden || []), ...hideIds] },
+  };
+  const densified = displayDensifiedFromState(after).customSections;
+  const bucket = (densified[major] || []).filter((c) => !c.box);
+  if (!kept.every((c) => bucket.some((b) => b.id === c.id))) return none;
+  // Print's own steps and the heading each one prints (majorHeadingsFromState is one heading per step, in order).
+  const steps = majorEmitStepsFromState(after);
+  const heads = majorHeadingsFromState(after);
+  const shownOf = (s: MajorEmitStep) => (s.kind === 'custom' ? s.shown : s.sort);
+  const holderOf = (c: CustomSection) => {
+    const shown = majorOfSectionNum(c.sectionNum, major);
+    const own = steps.findIndex((s) => s.kind === 'custom' && s.bucket === major && s.shown === shown);
+    return own >= 0 ? own : steps.findIndex((s) => (s.also || []).includes(major) && shownOf(s) === shown);
+  };
+  const groups = new Map<number, CustomSection[]>();
+  for (const c of bucket.filter((x) => !x.page)) {
+    const at = holderOf(c);
+    if (at < 0) return none;
+    groups.set(at, [...(groups.get(at) || []), c]);
+  }
+  if (!groups.size) return none;
+  const describe = (at: number, list: CustomSection[], under: number): MajorDeleteKeeps => {
+    const step = steps[at];
+    if (step.kind === 'template') {
+      return { count, heading: heads[at].title, listed: false, under, into: step.sort, intoNum: list.length === 1 ? String(list[0].sectionNum) : null };
+    }
+    const own = customsForCustomOnlyStep(densified[step.bucket] || [], step.shown);
+    const listed = own.some((s) => s.level === 1 && !s.box && !s.page);
+    return { count, heading: heads[at].title, listed, under };
+  };
+  const entries = [...groups.entries()];
+  if (entries.length === 1) return describe(entries[0][0], entries[0][1], count);
+  // More than one heading: name the one that isn't a listed level-1 section (the stand-in, or the major they
+  // move into) with how many print under it, when the rest are under listed level-1 headings.
+  const described = entries.map(([at, list]) => describe(at, list, list.length));
+  const unlisted = described.filter((d) => !d.listed);
+  return unlisted.length === 1 ? unlisted[0] : none;
 }

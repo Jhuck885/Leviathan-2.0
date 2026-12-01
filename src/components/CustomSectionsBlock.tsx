@@ -7,9 +7,10 @@ import { SectionFigureCards } from './SectionFigureCards';
 import { RichTextArea } from './RichTextArea';
 import { OmPageBreakMarker } from './OmPageBreakMarker';
 import { TextBoxEditor } from './OmFieldBlock';
-import { LandscapeCanvasContext, OmLandscapeBadge, landscapeCanvasStyle, landscapeToggleTitle } from './OmLandscapeBadge';
+import { OmSectionRow } from './OmSectionRow';
+import { LandscapeCanvasContext, landscapeCanvasStyle } from './OmLandscapeBadge';
 import { compareSectionNums, displaySectionNum } from '@/lib/om-section-numbering';
-import { changeCustomLevel, customSubsections, levelChangeConfirmText } from '@/lib/om-change-level';
+import { changeCustomLevel, customSubsections, deleteSectionConfirmText, levelChangeConfirmText } from '@/lib/om-change-level';
 import { customHeadingBar } from '@/lib/om-heading-color';
 import type { FixedSection, SectionLevel } from '@/lib/om-template';
 import {
@@ -92,9 +93,7 @@ export function CustomSectionsBlock({
   legendDroppedIds,
 }: Props) {
   const headerBlue = tableHeaderBlue(brandType || projectType);
-  const [editingId, setEditingId] = useState<string | null>(null);
   const [addSectionFor, setAddSectionFor] = useState<string | null>(null);
-  const [titleDraft, setTitleDraft] = useState('');
 
   const renderBoxEditor = (id: string, media: SectionMedia, box: SectionTextBox, leading?: ReactNode) => (
     <TextBoxEditor
@@ -122,10 +121,7 @@ export function CustomSectionsBlock({
       target.level === 2 || target.level === 3
         ? sections.filter((s) => s.sectionNum.startsWith(target.sectionNum + '.')).length
         : 0;
-    const msg =
-      childCount > 0
-        ? `Delete section ${numOf(target)} "${target.title}" and ${childCount} subsection(s)? TOC and numbering will update.`
-        : `Delete section ${numOf(target)} "${target.title}"? TOC and numbering will update.`;
+    const msg = deleteSectionConfirmText(numOf(target), target.title, childCount);
     if (!window.confirm(msg)) return;
     if (onDeleteCustom) onDeleteCustom(id);
     else onChange(sections.filter((s) => s.id !== id));
@@ -152,7 +148,9 @@ export function CustomSectionsBlock({
       window.alert(result.refused);
       return;
     }
-    if (!window.confirm(levelChangeConfirmText(target, level, customSubsections(target, sections).length))) return;
+    if (!result?.placedLevel || !result.placedNum) return;
+    const placed = { level: result.placedLevel, num: result.placedNum };
+    if (!window.confirm(levelChangeConfirmText(target, level, customSubsections(target, sections).length, placed))) return;
     if (result) onChange(result.customs);
     else onChange(sections.map((s) => (s.id === id ? { ...s, level } : s)));
   }
@@ -164,12 +162,6 @@ export function CustomSectionsBlock({
   const numOf = (s: { id: string; sectionNum: string }) => displayNums?.[s.id] ?? s.sectionNum;
   const nextCaptionFor = useTablePrintContext()?.nextCaptionFor;
 
-  function commitRename(id: string) {
-    const next = titleDraft.trim() || 'Untitled';
-    onChange(sections.map((s) => (s.id === id ? { ...s, title: next } : s)));
-    setEditingId(null);
-    setTitleDraft('');
-  }
 
   // Inside a card already widened for landscape (a landscape major), cards keep its width.
   const inWide = useContext(LandscapeCanvasContext);
@@ -187,7 +179,6 @@ export function CustomSectionsBlock({
         // Prints on landscape pages: the card is as wide as that page on the canvas.
         const wide = !inWide && (ownLandscape || !!parentLandscape);
         const barBg = s.box ? '#5c6b7a' : customHeadingBar(s.level);
-        const isEditing = editingId === s.id;
         const media = getMedia(mediaMap, s.id);
         return (
           <div
@@ -207,70 +198,15 @@ export function CustomSectionsBlock({
                 <OmPageBreakMarker onClear={() => onMediaChange(s.id, withStartOnNewPage(media, false))} />
               </div>
             ) : null}
-            <div
-              className="text-white px-3.5 py-2.5 flex items-center justify-between gap-2"
-              style={{ backgroundColor: barBg }}
-            >
-              <h2 className="text-[13px] font-bold tracking-wide uppercase flex items-center gap-2 min-w-0 flex-1">
-                {isEditing ? (
-                  <>
-                    <span className="font-mono shrink-0">{shownNum}</span>
-                    <input
-                      type="text"
-                      value={titleDraft}
-                      onChange={(e) => setTitleDraft(e.target.value)}
-                      onBlur={() => commitRename(s.id)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') commitRename(s.id);
-                        if (e.key === 'Escape') {
-                          setEditingId(null);
-                          setTitleDraft('');
-                        }
-                      }}
-                      autoFocus
-                      className="flex-1 min-w-0 text-[12px] font-semibold px-2 py-0.5 rounded text-gray-900"
-                      onClick={(e) => e.stopPropagation()}
-                    />
-                  </>
-                ) : isMajor ? (
-                  <>
-                    <span className="font-mono shrink-0">SECTION {shownNum}</span>
-                    <span className="truncate">{'\u2014'} {s.title}</span>
-                  </>
-                ) : s.box ? (
+            {s.box ? (
+              <div
+                className="text-white px-3.5 py-2.5 flex items-center justify-between gap-2"
+                style={{ backgroundColor: barBg }}
+              >
+                <h2 className="text-[13px] font-bold tracking-wide uppercase flex items-center gap-2 min-w-0 flex-1">
                   <span className="truncate">Text box</span>
-                ) : (
-                  <>
-                    <span className="font-mono shrink-0">{shownNum}</span>
-                    <span className="truncate">{s.title}</span>
-                  </>
-                )}
-                {!isEditing && (ownLandscape || parentLandscape) ? <OmLandscapeBadge dark from={parentLandscape} /> : null}
-              </h2>
-              <div className="flex items-center gap-1 shrink-0">
-                {onMoveCustom && !s.box ? (
-                  <>
-                    <button
-                      type="button"
-                      title="Move up"
-                      disabled={!canMoveCustom?.(s.id, -1)}
-                      onClick={() => onMoveCustom(s.id, -1)}
-                      className="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-white/30 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed"
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      title="Move down"
-                      disabled={!canMoveCustom?.(s.id, 1)}
-                      onClick={() => onMoveCustom(s.id, 1)}
-                      className="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-white/30 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed"
-                    >
-                      ↓
-                    </button>
-                  </>
-                ) : null}
-                {s.box ? (
+                </h2>
+                <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
                     onClick={() =>
@@ -286,74 +222,36 @@ export function CustomSectionsBlock({
                   >
                     Border
                   </button>
-                ) : null}
-                {!s.box && onToggleLandscape ? (
                   <button
                     type="button"
-                    aria-pressed={ownLandscape || !!parentLandscape}
-                    data-om-inherited={parentLandscape || undefined}
-                    disabled={!!parentLandscape}
-                    title={landscapeToggleTitle(ownLandscape, parentLandscape)}
-                    onClick={() => onToggleLandscape(s.id)}
-                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
-                      ownLandscape ? 'bg-white text-gray-900 border-white' : parentLandscape ? 'bg-white/25 border-white/40 cursor-default' : 'border-white/30 hover:bg-white/10'
-                    }`}
+                    onClick={() => handleDelete(s.id)}
+                    className="text-[11px] text-red-200 border border-white/30 px-2 py-0.5 rounded hover:bg-white/10"
                   >
-                    Landscape
+                    Delete
                   </button>
-                ) : null}
-                {!s.box ? ([1, 2, 3, 4] as const).filter((lvl) => lvl < 4 || s.level >= 3).map((lvl) => (
-                  <button
-                    key={lvl}
-                    type="button"
-                    title={
-                      lvl === 1
-                        ? 'Major section'
-                        : lvl === 2
-                          ? 'Next section: 2.2 then 2.3'
-                          : lvl === 3
-                            ? 'Part of the section above: 2.2.1 then 2.2.2'
-                            : 'Part of the level-3 section above: 2.2.1.1 then 2.2.1.2'
-                    }
-                    onClick={() => handleLevel(s.id, lvl)}
-                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
-                      s.level === lvl
-                        ? 'bg-white text-gray-900 border-white'
-                        : 'border-white/30 hover:bg-white/10'
-                    }`}
-                  >
-                    L{lvl}
-                  </button>
-                )) : null}
-                {!isEditing && !s.box && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingId(s.id);
-                      setTitleDraft(s.title);
-                    }}
-                    className="text-[10px] font-semibold px-2 py-0.5 rounded border border-white/30 hover:bg-white/10"
-                  >
-                    Rename
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => handleDelete(s.id)}
-                  className="text-[11px] text-red-200 border border-white/30 px-2 py-0.5 rounded hover:bg-white/10"
-                >
-                  Delete
-                </button>
+                </div>
               </div>
-            </div>
+            ) : (
+              <OmSectionRow
+                num={shownNum}
+                title={s.title}
+                major={isMajor}
+                barColor={barBg}
+                move={
+                  onMoveCustom
+                    ? { canUp: !!canMoveCustom?.(s.id, -1), canDown: !!canMoveCustom?.(s.id, 1), onMove: (dir) => onMoveCustom(s.id, dir) }
+                    : { reason: 'This section can\u2019t move here' }
+                }
+                levels={{ current: s.level, onLevel: (lvl) => handleLevel(s.id, lvl) }}
+                showLevel4={s.level >= 3}
+                landscape={
+                  onToggleLandscape ? { own: ownLandscape, from: parentLandscape, onToggle: () => onToggleLandscape(s.id) } : undefined
+                }
+                onRename={(t) => t && onChange(sections.map((row) => (row.id === s.id ? { ...row, title: t } : row)))}
+                onDelete={() => handleDelete(s.id)}
+              />
+            )}
             <div className="px-3.5 py-3">
-              <label className="text-[11px] font-semibold text-gray-600 block mb-1">
-                {s.box
-                  ? 'Text box'
-                  : isMajor
-                    ? `Section ${shownNum} \u2014 ${s.title}`
-                    : `${shownNum} ${s.title}`}
-              </label>
               <SectionFigureCards
                 media={media}
                 side="before"
@@ -371,6 +269,7 @@ export function CustomSectionsBlock({
                 onChange={(content) => handleContent(s.id, content)}
                 alignButtons
                 rows={isMajor ? 5 : 4}
+                ariaLabel={s.box ? 'Text box' : `${shownNum} ${s.title}`}
                 placeholder={s.box ? 'Type in the box. Use the font tools above.' : 'Optional — leave blank for an empty structural section'}
               />
               </div>

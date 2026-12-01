@@ -94,12 +94,15 @@ export function addCustomShownEdit(
   return addCustomEdit(state.tpl.fixed, st, opts);
 }
 
+/** A level-change edit, including the level and number actually placed (may be capped). */
+export type LevelBuilderEdit = BuilderEdit & { placedLevel: SectionLevel; placedNum: string };
+
 /** Change a custom section's level. */
 export function changeLevelEdit(
   fixed: FixedSection[],
   st: BuilderEditState,
   opts: { major: number; id: string; level: SectionLevel }
-): BuilderEdit | { refused: string } | null {
+): LevelBuilderEdit | { refused: string } | null {
   const result = changeCustomLevel({
     id: opts.id,
     nextLevel: opts.level,
@@ -111,7 +114,14 @@ export function changeLevelEdit(
   });
   if (!result) return null;
   if (result.refused) return { refused: result.refused };
-  return edit(st, result.customs, result.numberOverrides);
+  // A no-op (same level, or anything without a real placement) must not yield
+  // placedLevel/placedNum that would confirm as "Level undefined" / "It becomes .".
+  if (!result.placedLevel || !result.placedNum) return null;
+  return {
+    ...edit(st, result.customs, result.numberOverrides),
+    placedLevel: result.placedLevel,
+    placedNum: result.placedNum,
+  };
 }
 
 /** Delete a custom section (not a page). */

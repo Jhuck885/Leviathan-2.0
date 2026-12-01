@@ -14,8 +14,9 @@ import { SafetyLegendEditor } from './SafetyLegendEditor';
 import { SafetyLegendPreview } from './SafetyLegendPreview';
 import { SetSafetyLegendContext } from './om-safety-legend-context';
 import { CustomSectionsBlock } from './CustomSectionsBlock';
-import { OmFieldBlock, TextBoxEditor } from './OmFieldBlock';
-import { LandscapeCanvasContext, OM_CANVAS_MAX_PX, OmLandscapeBadge, OmPortraitInWide, landscapeCanvasStyle } from './OmLandscapeBadge';
+import { OmFieldBlock, TextBoxEditor, confirmRemoveTemplateSection } from './OmFieldBlock';
+import { FIXED_LEVEL_REASON, FIXED_MOVE_REASON, OmSectionRow } from './OmSectionRow';
+import { LandscapeCanvasContext, OM_CANVAS_MAX_PX, OmPortraitInWide, landscapeCanvasStyle } from './OmLandscapeBadge';
 import { SectionMediaControls } from './SectionMediaControls';
 import { TablePrintContext } from './om-table-print-context';
 import { SectionFigureCards } from './SectionFigureCards';
@@ -50,7 +51,7 @@ import { selectOmTemplate } from '@/lib/om-template-select';
 import { WET_DEEP_BLUE } from '@/lib/brand-logos';
 import { brandProjectType } from '@/lib/om-brand-resolve';
 import { displaySectionNum } from '@/lib/om-section-numbering';
-import { displayDensifiedFromState, canvasStepsFromState } from '@/lib/om-major-headings';
+import { displayDensifiedFromState, canvasStepsFromState, majorDeleteKeeps } from '@/lib/om-major-headings';
 import { absorbOutlineGapMedia } from '@/lib/om-outline-gap-media';
 import {
   type SectionOverrides,
@@ -64,7 +65,7 @@ import {
   resolveSectionNum,
   resolveParentNum,
 } from '@/lib/om-section-overrides';
-import { idsForMajor, idsExceptIntroduction, idsForAllSections } from '@/lib/om-hide-sections';
+import { idsForMajor, idsExceptIntroduction, idsForAllSections, majorSubsectionCount } from '@/lib/om-hide-sections';
 import { getWetTemplateMeta } from '@/lib/om-wet-templates';
 import {
   customsForCustomOnlyStep,
@@ -758,61 +759,88 @@ export function OmBuilderCanvas(props: {
             tpl,
             customSections,
             sectionOverrides,
-          }).map(({ major, customOnly, shown }) => ({
+          }).map(({ major, customOnly, shown, also }) => ({
             major,
             shown,
+            also: also || [],
             subs: customOnly ? [] : groupSubs.get(major) || [],
             customOnly,
           }));
 
-          return ordered.map(({ major, shown, subs, customOnly: onlyCustom }) => {
-            if (onlyCustom) {
+          // A custom-only block: the sections shown under major `shown` from bucket `major` and from any
+          // `also` buckets, as one list in shown-number order (the order print and the TOC use). Each row
+          // keeps its own bucket's handlers.
+          const customOnlyBlock = (major: number, shown: number, also: number[] = []) => {
+            const bucketOf = new Map<string, number>();
+            const slices = [major, ...also].map((bucket) => {
               // Filter on the same densified numbers the steps (and nav/TOC) use; keep stored rows.
               const shownIds = new Set(
-                customsForCustomOnlyStep(densifiedCustoms[major] || [], shown).map((s) => s.id)
+                customsForCustomOnlyStep(densifiedCustoms[bucket] || [], shown).map((s) => s.id)
               );
-              const onlySections = customsForCustomOnlyStep(customSections[major] || []).filter((s) =>
-                shownIds.has(s.id)
-              );
-              return (
-                <div key={'extra-' + major + '-' + (shown ?? 'x')}>
-                  <CustomSectionsBlock
-                    templateLegendIds={templateLegendIds}
-                    legendDroppedIds={legendDroppedIds}
-                    major={shown && shown > 0 ? shown : major}
-                    fixedNums={[]}
-                    fixed={tpl.fixed}
-                    hiddenIds={sectionOverrides.hidden}
-                    landscapeIds={sectionOverrides.landscape}
-                    onToggleLandscape={toggleLandscape}
-                    landscapeFrom={landscapeFrom}
-                    sections={onlySections}
-                    onChange={(next) => patchSlice(major, onlySections, next)}
-                    onDeleteCustom={(id) => handleDeleteCustom(major, id)}
-                    onMoveCustom={(id, dir) => handleMoveCustom(major, id, dir)}
-                    onChangeLevel={(id, level) => handleChangeLevel(major, id, level)}
-                    canMoveCustom={(id, dir) => canMove(major, id, dir)}
-                    mediaMap={viewMediaMap}
-                    onMediaChange={onMediaChange}
-                    projectType={ctx.projectType}
-                    brandType={brandType}
-                    onAddSection={(data) => handleAddSection(major, data)}
-                    previewFrom={insertPreviewFrom}
-                    afterSection={pagesAt}
-                    beforeSection={pagesBefore}
-                    displayNums={displayNums}
-                  />
-                  <OmSectionInsert
-                    major={shown && shown > 0 ? shown : major}
-                    contextNum={String(shown && shown > 0 ? shown : major)}
-                    fixedNums={[]}
-                    existing={onlySections}
-                    previewFrom={insertPreviewFrom}
-                    onAdd={(data) => handleAddSection(major, data)}
-                  />
-                </div>
-              );
-            }
+              const list = customsForCustomOnlyStep(customSections[bucket] || []).filter((s) => shownIds.has(s.id));
+              list.forEach((s) => bucketOf.set(s.id, bucket));
+              return { bucket, list };
+            });
+            const onlySections = slices.flatMap((x) => x.list);
+            const own = (id: string) => bucketOf.get(id) ?? major;
+            const ownOfAdd = (data: AddSectionPayload) => {
+              const ref = String(data.insertBefore || data.insertAfter || '');
+              const hit = bucketOf.has(ref) ? ref : onlySections.find((s) => (displayNums[s.id] ?? s.sectionNum) === ref)?.id;
+              return hit ? own(hit) : major;
+            };
+            return (
+              <div key={'extra-' + major + '-' + (shown ?? 'x')}>
+                <CustomSectionsBlock
+                  templateLegendIds={templateLegendIds}
+                  legendDroppedIds={legendDroppedIds}
+                  major={shown && shown > 0 ? shown : major}
+                  fixedNums={[]}
+                  fixed={tpl.fixed}
+                  hiddenIds={sectionOverrides.hidden}
+                  landscapeIds={sectionOverrides.landscape}
+                  onToggleLandscape={toggleLandscape}
+                  landscapeFrom={landscapeFrom}
+                  sections={onlySections}
+                  onChange={(next) =>
+                    slices.forEach(({ bucket, list }) =>
+                      patchSlice(
+                        bucket,
+                        list,
+                        next.filter((s) => (bucketOf.has(s.id) ? own(s.id) === bucket : bucket === major))
+                      )
+                    )
+                  }
+                  onDeleteCustom={(id) => handleDeleteCustom(own(id), id)}
+                  onMoveCustom={(id, dir) => handleMoveCustom(own(id), id, dir)}
+                  onChangeLevel={(id, level) => handleChangeLevel(own(id), id, level)}
+                  canMoveCustom={(id, dir) => canMove(own(id), id, dir)}
+                  mediaMap={viewMediaMap}
+                  onMediaChange={onMediaChange}
+                  projectType={ctx.projectType}
+                  brandType={brandType}
+                  onAddSection={(data) => handleAddSection(ownOfAdd(data), data)}
+                  previewFrom={insertPreviewFrom}
+                  afterSection={pagesAt}
+                  beforeSection={pagesBefore}
+                  displayNums={displayNums}
+                />
+                <OmSectionInsert
+                  major={shown && shown > 0 ? shown : major}
+                  contextNum={String(shown && shown > 0 ? shown : major)}
+                  fixedNums={[]}
+                  existing={onlySections}
+                  previewFrom={insertPreviewFrom}
+                  onAdd={(data) => handleAddSection(major, data)}
+                />
+              </div>
+            );
+          };
+          // Under a template major (a saved book whose deleted major's sections were never refiled), the
+          // other buckets' sections paint after its block; any edit refiles them into the template bucket.
+          const alsoBlocks = (also: number[], shown: number) => also.map((b) => customOnlyBlock(b, shown));
+
+          return ordered.map(({ major, shown, subs, also, customOnly: onlyCustom }) => {
+            if (onlyCustom) return customOnlyBlock(major, shown, also);
             const majorId = majorBodyFieldId(major);
           const isPackSection = tpl.isPackMajor(major);
           const majorTitle = resolveSectionTitle(
@@ -871,7 +899,7 @@ export function OmBuilderCanvas(props: {
             });
           });
           const firstFieldNum = orderedFields[0]?.num || null;
-          const lastFieldNum = orderedFields[orderedFields.length - 1]?.num || String(major);
+          const lastFieldNum = orderedFields[orderedFields.length - 1]?.num || String(shown && shown > 0 ? shown : major);
           const paintedCustomIds = new Set<string>();
 
           const renderSlice = (afterNum: string, beforeNum: string | null) => {
@@ -972,32 +1000,31 @@ export function OmBuilderCanvas(props: {
                 className={`bg-white border border-mci-border rounded-md mb-2.5${unclip ? '' : ' overflow-hidden'}`}
                 style={majorWide ? landscapeCanvasStyle() : undefined}
               >
-                <div
-                  data-om-major-bar=""
-                  className={`bg-mci-charcoal text-white px-3.5 py-2.5 flex items-center justify-between cursor-pointer select-none${
+                <OmSectionRow
+                  num={displaySectionNum((displayNumbers[majorId] || '').trim() || String(major))}
+                  title={majorTitle}
+                  major
+                  className={`bg-mci-charcoal cursor-pointer select-none${
                     unclip ? (openMajors[major] ? ' rounded-t-[5px]' : ' rounded-[5px]') : ''
                   }`}
-                  onClick={() => toggleMajor(major)}
-                >
-                  <h2 className="text-[13px] font-bold tracking-wide uppercase">
-                    Section {displaySectionNum((displayNumbers[majorId] || '').trim() || String(major))} — {majorTitle}
-                  </h2>
-                  {isLandscape(majorId, sectionOverrides) && !isHidden(majorId, sectionOverrides) ? (
-                    <span className="ml-2 mr-auto">
-                      <OmLandscapeBadge dark />
-                    </span>
-                  ) : null}
-                  <span className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      type="button"
-                      onClick={() => hideIds(idsForMajor(tpl.fixed, major))}
-                      className="text-[10px] font-semibold px-2 py-0.5 rounded bg-white/15 hover:bg-red-600"
-                    >
-                      Delete
-                    </button>
-                    <span className={`text-sm opacity-70 ${openMajors[major] ? 'rotate-180' : ''}`}>▾</span>
-                  </span>
-                </div>
+                  rootProps={{ 'data-om-major-bar': '', 'data-om-bar-for': majorId, onClick: () => toggleMajor(major) }}
+                  move={{ reason: FIXED_MOVE_REASON }}
+                  levels={{ current: 1, reason: FIXED_LEVEL_REASON }}
+                  landscape={{
+                    own: isLandscape(majorId, sectionOverrides) && !isHidden(majorId, sectionOverrides),
+                    from: null,
+                    onToggle: () => toggleLandscape(majorId),
+                  }}
+                  onRename={(t) => t && renameSection(majorId, t)}
+                  onDelete={() => {
+                    const ids = idsForMajor(tpl.fixed, major);
+                    const subs = majorSubsectionCount(tpl.fixed, major, sectionOverrides);
+                    // Its added sections stay (Delete hides template sections only): the confirm says so.
+                    const kept = majorDeleteKeeps({ tpl, customSections, sectionOverrides }, major, ids);
+                    if (confirmRemoveTemplateSection(displaySectionNum((displayNumbers[majorId] || '').trim() || String(major)), majorTitle, subs, kept)) hideIds(ids);
+                  }}
+                  trailing={<span aria-hidden className={`text-sm opacity-70 ${openMajors[major] ? 'rotate-180' : ''}`}>▾</span>}
+                />
                 {openMajors[major] && (
                   <div>
                     <div className="px-3.5 py-3 border-b-2 border-[#00468B]/30 bg-[#eef4fa]">
@@ -1023,6 +1050,7 @@ export function OmBuilderCanvas(props: {
                         projectDescription={ctx.description}
                         client={ctx.client}
                         isFixed
+                        rowInBar
                         sectionTitle={majorTitle}
                         onRename={(t) => renameSection(majorId, t)}
                         onDelete={() => hideIds(idsForMajor(tpl.fixed, major))}
@@ -1067,7 +1095,11 @@ export function OmBuilderCanvas(props: {
                           />
                         );
                       })()}
-                      {renderSlice(String(major), firstFieldNum)}
+                      {/* Added sections before the first template section, by the number the major shows
+                          (a template major shown under an earlier number once a major before it is deleted).
+                          Text boxes anchored at the template number still paint here. */}
+                      {renderSlice(String(shown), firstFieldNum)}
+                      {shown !== major ? renderSlice(String(major), firstFieldNum) : null}
                     </div>
                     {filteredSubs.map((sub) => {
                       const parentId = fieldIdFromSectionNum(sub.key);
@@ -1169,6 +1201,7 @@ export function OmBuilderCanvas(props: {
                 previewFrom={insertPreviewFrom}
                 onAdd={(data) => handleAddSection(major, data)}
               />
+              {alsoBlocks(also, shown)}
             </div>
             );
           });
