@@ -204,8 +204,7 @@ async function canvasCustomsUncached(book: Book, ids: Set<string>): Promise<stri
   const props = {
     ctx, fields: book.fields || {}, setField: noop, customSections: book.customSections || {}, setCustomSections: noop,
     mediaMap: {}, onMediaChange: noop, cover: book.cover, setCover: noop, revisionRows: [], setRevisionRows: noop,
-    sectionOverrides: book.sectionOverrides, setSectionOverrides: noop, setCtx: noop,
-    handleDocumentNumberChange: noop, handleAddSection: noop, handleDeleteCustom: noop, handleMoveCustom: noop, canMove: () => false,
+    sectionOverrides: book.sectionOverrides, setSectionOverrides: noop, setCtx: noop, handleAddSection: noop, handleDeleteCustom: noop, handleMoveCustom: noop, canMove: () => false,
     extraMajors: [], openMajors: open, openSubs: open, setOpenMajors: noop, setOpenSubs: noop,
     toggleMajor: noop, toggleSub: noop, hideIds: noop, renameSection: noop, deleteSection: noop,
     showPreview: false, previewRef: { current: null }, buildPreviewHTML: () => '', generatePreview: noop, generatePdf: noop, saveDraft: noop,
@@ -228,8 +227,7 @@ async function canvasAddLabels(book: Book): Promise<{ bar: string; after: string
   const props = {
     ctx, fields: book.fields || {}, setField: noop, customSections: book.customSections || {}, setCustomSections: noop,
     mediaMap: {}, onMediaChange: noop, cover: book.cover, setCover: noop, revisionRows: [], setRevisionRows: noop,
-    sectionOverrides: book.sectionOverrides, setSectionOverrides: noop, setCtx: noop,
-    handleDocumentNumberChange: noop, handleAddSection: noop, handleDeleteCustom: noop, handleMoveCustom: noop, canMove: () => false,
+    sectionOverrides: book.sectionOverrides, setSectionOverrides: noop, setCtx: noop, handleAddSection: noop, handleDeleteCustom: noop, handleMoveCustom: noop, canMove: () => false,
     extraMajors: [], openMajors: open, openSubs: open, setOpenMajors: noop, setOpenSubs: noop,
     toggleMajor: noop, toggleSub: noop, hideIds: noop, renameSection: noop, deleteSection: noop,
     showPreview: false, previewRef: { current: null }, buildPreviewHTML: () => '', generatePreview: noop, generatePdf: noop, saveDraft: noop,

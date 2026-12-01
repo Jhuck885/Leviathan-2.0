@@ -262,8 +262,7 @@ describe('builder notice follows print', () => {
     const props = {
       ctx: m.ctx || ctx, fields: m.fields || FIELDS, setField: noop, customSections: m.customSections || {}, setCustomSections: noop,
       mediaMap: m.mediaMap || {}, onMediaChange: noop, cover: emptyCover(), setCover: noop, revisionRows: [], setRevisionRows: noop,
-      sectionOverrides: m.sectionOverrides || emptySectionOverrides(), setSectionOverrides: noop, setCtx: noop,
-      handleDocumentNumberChange: noop, handleAddSection: noop, handleDeleteCustom: noop, handleMoveCustom: noop, canMove: () => false,
+      sectionOverrides: m.sectionOverrides || emptySectionOverrides(), setSectionOverrides: noop, setCtx: noop, handleAddSection: noop, handleDeleteCustom: noop, handleMoveCustom: noop, canMove: () => false,
       extraMajors: [], openMajors: { 1: true, 2: true }, openSubs: { '1.3': true, '1.7': true, '2.1': true, '2.2': true }, setOpenMajors: noop, setOpenSubs: noop,
       toggleMajor: noop, toggleSub: noop, hideIds: noop, renameSection: noop, deleteSection: noop,
       showPreview: false, previewRef: { current: null }, buildPreviewHTML: () => '', generatePreview: noop, generatePdf: noop, saveDraft: noop,

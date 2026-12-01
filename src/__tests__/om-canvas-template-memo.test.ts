@@ -52,8 +52,7 @@ async function render(ctx: Record<string, unknown>) {
   const props = {
     ctx, fields, setField: noop, customSections: {}, setCustomSections: noop,
     mediaMap: {}, onMediaChange: noop, cover, setCover: noop, revisionRows: [], setRevisionRows: noop,
-    sectionOverrides: overrides, setSectionOverrides: noop, setCtx: noop,
-    handleDocumentNumberChange: noop, handleAddSection: noop, handleDeleteCustom: noop, handleMoveCustom: noop, canMove: () => false,
+    sectionOverrides: overrides, setSectionOverrides: noop, setCtx: noop, handleAddSection: noop, handleDeleteCustom: noop, handleMoveCustom: noop, canMove: () => false,
     extraMajors: [], openMajors: {}, openSubs: {}, setOpenMajors: noop, setOpenSubs: noop,
     toggleMajor: noop, toggleSub: noop, hideIds: noop, renameSection: noop, deleteSection: noop,
     showPreview: false, previewRef: { current: null }, buildPreviewHTML: () => '', generatePreview: noop, generatePdf: noop, saveDraft: noop,

@@ -90,8 +90,7 @@ describe('builder canvas', () => {
     const props = {
       ctx, fields: tpl.emptyFieldMap(), setField: noop, customSections: {}, setCustomSections: noop,
       mediaMap: {}, onMediaChange: noop, cover: emptyCover(), setCover: noop, revisionRows: [], setRevisionRows: noop,
-      sectionOverrides, setSectionOverrides: noop, setCtx: noop,
-      handleDocumentNumberChange: noop, handleAddSection: noop, handleDeleteCustom: noop, handleMoveCustom: noop, canMove: () => false,
+      sectionOverrides, setSectionOverrides: noop, setCtx: noop, handleAddSection: noop, handleDeleteCustom: noop, handleMoveCustom: noop, canMove: () => false,
       extraMajors: [], openMajors: { 1: true, 2: true, 3: true }, openSubs: { '1.3': true }, setOpenMajors: noop, setOpenSubs: noop,
       toggleMajor: noop, toggleSub: noop, hideIds: noop, renameSection: noop, deleteSection: noop,
       showPreview: false, previewRef: { current: null }, buildPreviewHTML: () => '', generatePreview: noop, generatePdf: noop, saveDraft: noop,

@@ -112,8 +112,7 @@ describe('the safety legend lands on the canvas where it prints', () => {
     const props = {
       ctx: c.ctx, fields: { ...tpl.emptyFieldMap(), ...c.fields }, setField: noop, customSections: c.customSections || {}, setCustomSections: noop,
       mediaMap: c.mediaMap || {}, onMediaChange: noop, cover: emptyCover(), setCover: noop, revisionRows: [], setRevisionRows: noop,
-      sectionOverrides: c.sectionOverrides || emptySectionOverrides(), setSectionOverrides: noop, setCtx: noop,
-      handleDocumentNumberChange: noop, handleAddSection: noop, handleDeleteCustom: noop, handleMoveCustom: noop, canMove: () => false,
+      sectionOverrides: c.sectionOverrides || emptySectionOverrides(), setSectionOverrides: noop, setCtx: noop, handleAddSection: noop, handleDeleteCustom: noop, handleMoveCustom: noop, canMove: () => false,
       extraMajors: [], openMajors: { 1: true }, openSubs: c.openSubs, setOpenMajors: noop, setOpenSubs: noop,
       toggleMajor: noop, toggleSub: noop, hideIds: noop, renameSection: noop, deleteSection: noop,
       showPreview: false, previewRef: { current: null }, buildPreviewHTML: () => '', generatePreview: noop, generatePdf: noop, saveDraft: noop,

@@ -1310,21 +1310,6 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     setFields((prev) => ({ ...prev, [id]: value }));
   }, []);
 
-  // Unreachable today (the cover panel never calls it). It moves this page's own context, whose
-  // identity came from the server copy on open, never the shared slot's.
-  const handleDocumentNumberChange = useCallback((n: string) => {
-    setCtx((prev) => {
-      if (!prev) return prev;
-      const next = { ...prev, documentNumber: n };
-      try {
-        localStorage.setItem('mci_om_context', JSON.stringify(next));
-      } catch {
-        
-      }
-      return next;
-    });
-  }, []);
-
   const renameSection = useCallback((id: string, title: string) => {
     setSectionOverrides((prev) => ({ ...prev, titles: { ...prev.titles, [id]: title } }));
   }, []);
@@ -1841,7 +1826,6 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       sectionOverrides={sectionOverrides}
       setSectionOverrides={setSectionOverrides}
       setCtx={setCtx}
-      handleDocumentNumberChange={handleDocumentNumberChange}
       handleAddSection={handleAddSection}
       handleDeleteCustom={handleDeleteCustom}
       handleMoveCustom={handleMoveCustom}

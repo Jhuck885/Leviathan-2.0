@@ -56,7 +56,7 @@ function App({ c }) {
   return h(XrefContext.Provider, { value: xv }, h(OmBuilderCanvas, {
     ctx: c, fields, setField: (id, v) => setFields((p) => ({ ...p, [id]: v })), customSections, setCustomSections: noop,
     mediaMap: {}, onMediaChange: noop, cover, setCover: noop, revisionRows: rows, createdAt: null, setRevisionRows: noop,
-    sectionOverrides: so, setSectionOverrides: setSo, setCtx: noop, handleDocumentNumberChange: noop, handleAddSection: noop,
+    sectionOverrides: so, setSectionOverrides: setSo, setCtx: noop, handleAddSection: noop,
     handleDeleteCustom: noop, handleMoveCustom: noop, handleChangeLevel: noop, canMove: () => false,
     extraMajors: builderExtraMajors(customSections, t, so.hidden), openMajors, openSubs, setOpenMajors, setOpenSubs,
     toggleMajor: (m) => setOpenMajors((p) => ({ ...p, [m]: !p[m] })), toggleSub: (k) => setOpenSubs((p) => ({ ...p, [k]: !p[k] })),

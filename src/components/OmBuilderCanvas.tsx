@@ -304,7 +304,6 @@ export function OmBuilderCanvas(props: {
   sectionOverrides: SectionOverrides;
   setSectionOverrides: Dispatch<SetStateAction<SectionOverrides>>;
   setCtx: Dispatch<SetStateAction<OmBuilderContext | null>>;
-  handleDocumentNumberChange: (n: string) => void;
   handleAddSection: (major: number, data: AddSectionPayload) => void;
   handleDeleteCustom: (major: number, id: string) => void;
   handleMoveCustom: (major: number, id: string, dir: -1 | 1) => void;
@@ -345,7 +344,7 @@ export function OmBuilderCanvas(props: {
   const {
     ctx, fields, setField, customSections, setCustomSections, mediaMap, onMediaChange,
     cover, setCover, revisionRows, createdAt, setRevisionRows, sectionOverrides, setSectionOverrides, setCtx,
-    handleDocumentNumberChange, handleAddSection, handleDeleteCustom, handleMoveCustom, handleChangeLevel,
+    handleAddSection, handleDeleteCustom, handleMoveCustom, handleChangeLevel,
     canMove, extraMajors, openMajors, openSubs, setOpenMajors, setOpenSubs,
     toggleMajor, toggleSub, hideIds, renameSection, deleteSection, removedItems, restoreSections, restoredAll,
     showPreview, previewRef, buildPreviewHTML, generatePreview, generatePdf, saveDraft,
@@ -677,7 +676,6 @@ export function OmBuilderCanvas(props: {
             manualStatus={ctx.manualStatus}
             role={ctx.role}
             readOnly={masterReadOnly}
-            onDocumentNumberChange={handleDocumentNumberChange}
           />
         </div>
         <div className="mb-3 rounded border border-[#00468B]/40 bg-blue-50 px-3 py-2 text-[11px] text-[#0d3d66]">
