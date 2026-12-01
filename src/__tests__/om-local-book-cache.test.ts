@@ -325,8 +325,10 @@ describe('a local copy put aside because its template differs', () => {
     const held = JSON.stringify({ documentNumber: doc, heldAt: new Date().toISOString(), keys: { 'mci_om_draft_': draft } });
     const otherKey = 'other';
     const otherVal = 'x'.repeat(40);
-    // Room for the live copy plus the filler, but not for the slightly larger held record after the live copy is dropped.
-    const limit = otherKey.length + otherVal.length + draftKey.length + draft.length;
+    const noticeKey = 'mci_om_held_notice_' + doc;
+    const noticeVal = 'failed';
+    // Room for the live copy, the filler, and the small failed-notice mark, but not for the held record.
+    const limit = otherKey.length + otherVal.length + draftKey.length + draft.length + noticeKey.length + noticeVal.length + 16;
     expect(otherKey.length + otherVal.length + heldKey.length + held.length).toBeGreaterThan(limit);
     const s = quotaStore(limit);
     s.setItem(otherKey, otherVal);
@@ -338,7 +340,8 @@ describe('a local copy put aside because its template differs', () => {
     expect(s.getItem('mci_om_held_copy_' + doc)).toBeNull();
     expect(heldCopyNotice(s, doc)).toBe('failed');
     expect(heldCopyNotice(s, doc)).toBe('failed');
-    expect(s.getItem('mci_om_draft_' + doc)).toBeNull();
+    // The live keys stay: nothing was stored, so they are not dropped.
+    expect(s.getItem('mci_om_draft_' + doc)).toBe(draft);
     // The file they can still take this visit is the exact bytes that could not be stored.
     expect(heldCopyFile(outcome.held, doc).body).toBe(outcome.held);
     clearHeldCopyNotice(s, doc);

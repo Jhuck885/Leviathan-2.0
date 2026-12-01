@@ -383,8 +383,8 @@ const HELD_KEYS = ['mci_om_draft_', 'mci_om_fields_', 'mci_om_customs_', 'mci_om
 /**
  * Puts this browser's copy of `doc` aside under HELD_COPY_PREFIX + doc: it is never applied, merged
  * or sent, and a save owed for it is no longer owed. The copy's keys are kept as they were.
- * Returns false when there was nothing to put aside; otherwise the exact bytes stored (or that
- * could not be stored) and whether they were kept in this browser.
+ * The held record is written and read back before the live keys are dropped. On a quota (or verify)
+ * failure the live keys stay, and the result is failed so the notice does not say the copy was kept.
  */
 export type HeldCopyKind = 'kept' | 'failed';
 export type SetAsideResult = { stored: HeldCopyKind; held: string } | false;
@@ -403,28 +403,45 @@ export function setAsideLocalCopy(store: Pick<Storage, 'getItem' | 'setItem' | '
   }
   if (!Object.keys(keys).length) return false;
   const held = JSON.stringify({ documentNumber: d, heldAt: new Date(heldAt).toISOString(), keys });
-  let stored: HeldCopyKind = 'failed';
   try {
     store.setItem(HELD_COPY_PREFIX + d, held);
-    stored = 'kept';
   } catch {
-    // No room for both: drop the copy first, then keep it aside.
-    dropLocalBookCopy(store, d);
+    // The live keys stay. The honest notice can still offer these bytes for this visit.
     try {
-      store.setItem(HELD_COPY_PREFIX + d, held);
-      stored = 'kept';
+      store.setItem(HELD_NOTICE_PREFIX + d, 'failed');
     } catch {
-      // Still no room: the copy cannot be kept, and it is never applied either way.
+      // no room for the mark
     }
+    return { stored: 'failed', held };
+  }
+  // Only drop the live keys after the held record is actually there and matches what we wrote.
+  let kept = false;
+  try {
+    kept = store.getItem(HELD_COPY_PREFIX + d) === held;
+  } catch {
+    kept = false;
+  }
+  if (!kept) {
+    try {
+      store.removeItem(HELD_COPY_PREFIX + d);
+    } catch {
+      // could not clear a bad write
+    }
+    try {
+      store.setItem(HELD_NOTICE_PREFIX + d, 'failed');
+    } catch {
+      // no room for the mark
+    }
+    return { stored: 'failed', held };
   }
   dropLocalBookCopy(store, d);
   try {
     store.removeItem(OWED_PREFIX + d);
-    store.setItem(HELD_NOTICE_PREFIX + d, stored);
+    store.setItem(HELD_NOTICE_PREFIX + d, 'kept');
   } catch {
     // nothing owed, or no room for the notice mark
   }
-  return { stored, held };
+  return { stored: 'kept', held };
 }
 
 /** 'kept' or 'failed' until the person has the file (or has dismissed a failed notice with nothing to download). 'downloaded' after a successful download. */
