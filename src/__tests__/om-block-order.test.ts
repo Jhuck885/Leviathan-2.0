@@ -37,19 +37,20 @@ const sha = (s: string) => createHash('sha256').update(asMainLinkText(asMainWetC
 
 // Taken from main 6fcab47, before text boxes could be placed in the block order.
 const MAIN_HASHES: Record<string, string> = {
+  // Re-baselined for the Z535.6 safety legend (S4: only legend/alert markup changed).
   // Alert label column is 96px (was 158px); with SAFETY_LABEL_COL_PX at 158 the earlier hashes return.
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-  psStock: 'ef968af7ae8eebdf37d67fd2193baf5d7de6d809c7c978a5756029eb111d362e',
-  psRich: '22cba0272e7b00c1260b289afb8fb49e3301206161c36f1bdacbcd75083b4367',
-  trtStock: 'f372a4168de5f7783827b4d0db0de5405cc9bd38c1a2a95b4311016992f26875',
-  trtCustom11OverHidden11: '7a425c7dc687899c41363c83f26e5ea066019da6eee5824a18f4745ddf8d2ffe',
+  psStock: '71b08c0ae8c0087fbc0447f105b4bd94a2cfd2daa7fa580ce7629ac8af854efc',
+  psRich: 'fe50b461fd992549782311b8ffecd4910eaaa3262ad68a627272c82b1fb48a26',
+  trtStock: '398b7ebea8f4e79e608ecc6f460ac52a46210e5729539297cfe3b1f98e316146',
+  trtCustom11OverHidden11: '0bb8e1d5c473530a13b4d463355f7ce462afcc6796ec2207432a4a4f1df49f07',
   wsp: '3452d70927356fc118311b995034af8de23627be0951f6460aa3bef4d9816e31', // empty majors print (WSP densify; phantom 7 still skipped when empty),
   richFormat: '41a31363308015d70c1e6ca949a98f940bfefaf80ec7ee3e728ac364d599aa26',
   richDisplay: '6c41775e671a0a57aff386dfb2be288bf90a8c038cdf30709d5268cf3f243416',
   // Border-off text boxes print with no side padding (text on the body text edges); nothing else differs.
   // After-body figures listed in blockOrder now print in that slot (was: always figure-after, ignore image refs).
-  trtGoByMedia: '64c846a7e0a5c293fc4b7981c840cd07cf2c8b4bc6df3d8a33fef97c38eded1b',
-  trtBlankMedia: 'fe86c578fd2837d17928bf73464a0a139bf72acb29535303be227cf68c459758',
+  trtGoByMedia: '2f456b45aafec93ab24cca16020aff501259014f5f29774dc880f623c7a80205',
+  trtBlankMedia: '1fb707e18eefad2d31e0e9367a7ef02cb83645ddbc793f56802298467030052c',
 };
 
 type Opts = Parameters<typeof buildOmDocumentHtml>[0];

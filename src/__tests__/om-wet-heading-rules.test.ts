@@ -111,8 +111,8 @@ const MAIN: Record<'ftx' | 'mci' | 'floboy', Record<'css' | 'header' | 'html' | 
     css: 'd289432e4791c4ad79e7b9fedfde979971049729aa735fbaabdf9060bb834fda',
     header: '27203aeeee6d0eb475af372b5160850ba1044373c84ac26ffb9c95d5b5e30062',
     // Rebaselined for OM_BODY_TYPO body 13px (+2 from 11).
-    html: 'f786a3eaa8056b1fca9443ee09c9e6e5236c80b1adef6edb006f6ff75974a69f',
-    pdf: 'bcfe9701649563b8a82db18e07f64bb4904793ab8ed0b3556fce75b9641505b4',
+    html: '9084de7b2701cc1f02e153eb130e07a9de2f10102a2a4cafcf9d1145065d919a',
+    pdf: '40adf690c0192240ce66363e99eecb87b509ad20ebdd33bd1226cd73a9b245e3',
   },
   mci: {
     css: 'f3a73565d321cc5e7c1fb6845913c85a8ce23542ff15c26a68be3b9f14e30d71',
@@ -124,8 +124,8 @@ const MAIN: Record<'ftx' | 'mci' | 'floboy', Record<'css' | 'header' | 'html' | 
     // Rebaselined for OM_BODY_TYPO body 13px (+2 from 11). FloBoy accents/logo unchanged.
     css: 'd289432e4791c4ad79e7b9fedfde979971049729aa735fbaabdf9060bb834fda',
     header: 'de7383e51d701bf3e02e4fc39c2308b726d40b8733aabc7559cc43c778c580f0',
-    html: '8f8c92af83aaa5a9625622dfe5dfbb2c481c93fce156f86b8de0b641fff321b9',
-    pdf: '9087c426dccccaf2a3c18e8d2b26f7c4640869b313b7f25b49491c4eb9e2e6bc',
+    html: 'dbb22096261f4ad0c31789e5c80b4ee9032a6e942aef8e9fa76305705b342a48',
+    pdf: '356e3a3198bf2be4c32158d5318b503b36427010a7aec154d10a16cd8264e03c',
   },
 };
 
@@ -217,7 +217,25 @@ describe('WET level 1 heading teal and page rules', () => {
     teal.forEach((x) => expect(x.s.startsWith('Section ') || titles.some((t) => t.includes(x.s)), x.s).toBe(true));
     titles.forEach((t) => expect(teal.some((x) => t.startsWith(x.s)), t).toBe(true));
     expect(d.filter((x) => near(x.rgb, rgbOf(WET_DEEP_BLUE))).map((x) => x.s)).toContain('manual');
-    expect(d.every((x) => near(x.rgb, GREY) || near(x.rgb, rgbOf(WET_HEADING_TEAL)) || near(x.rgb, rgbOf(WET_DEEP_BLUE)) || !x.s)).toBe(true);
+    const PANEL_WORDS = new Set(['DANGER', 'WARNING', 'CAUTION', 'NOTICE']);
+    const whiteOrBlack = (x: { rgb: number[] }) => near(x.rgb, rgbOf('#FFFFFF')) || near(x.rgb, rgbOf('#000000'));
+    const z535PanelFill = (x: { rgb: number[] }) =>
+      near(x.rgb, rgbOf('#C8102E')) ||
+      near(x.rgb, rgbOf('#FF8200')) ||
+      near(x.rgb, rgbOf('#FFD100')) ||
+      near(x.rgb, rgbOf('#0072CE'));
+    // Body text stays grey; level 1 headings teal; links deep blue.
+    // White/black (and the Z535 panel fills) are accepted only as panel ink, not on other text.
+    expect(
+      d.every(
+        (x) =>
+          !x.s ||
+          near(x.rgb, GREY) ||
+          near(x.rgb, rgbOf(WET_HEADING_TEAL)) ||
+          near(x.rgb, rgbOf(WET_DEEP_BLUE)) ||
+          (PANEL_WORDS.has(x.s) && (whiteOrBlack(x) || z535PanelFill(x)))
+      )
+    ).toBe(true);
     // Same pages and words as the writer without a heading colour: only the fill of heading lines differs.
     const plain = await writeOmPdfBytes(html, 'x', { linkColor: WET_DEEP_BLUE });
     const strip = (b: Uint8Array) => drawn(b).then((r) => r.map((x) => x.s));

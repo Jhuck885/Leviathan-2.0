@@ -17,7 +17,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-async function render(type: unknown): Promise<{ select: HTMLSelectElement; icon: string }> {
+async function render(type: unknown): Promise<{ select: HTMLSelectElement; img: HTMLImageElement | null }> {
   const host = document.createElement('div');
   document.body.appendChild(host);
   const plates = [
@@ -30,20 +30,22 @@ async function render(type: unknown): Promise<{ select: HTMLSelectElement; icon:
   const select = [...host.querySelectorAll<HTMLSelectElement>('select')].find((s) =>
     [...s.options].some((o) => o.value === 'NOTE')
   )!;
-  const icon = (select.closest('.flex.items-stretch')?.firstElementChild?.textContent || '').trim();
-  return { select, icon };
+  const img = select.closest('.flex.items-stretch')?.querySelector('img') ?? null;
+  return { select, img };
 }
 
 describe('HMI plate alert type dropdown', () => {
-  it('shows NOTE for an unknown type, matching its icon', async () => {
-    const { select, icon } = await render('BOGUS');
+  it('shows NOTE for an unknown type, with an empty NOTICE panel (no symbol)', async () => {
+    const { select, img } = await render('BOGUS');
     expect(select.value).toBe('NOTE');
-    expect(icon).toBe('i');
+    expect([...select.options].find((o) => o.value === 'NOTE')?.textContent).toBe('NOTICE');
+    expect(img).toBeNull();
   });
 
-  it('shows a known type as stored', async () => {
-    const { select, icon } = await render('DANGER');
+  it('shows a known type as stored, with that type\'s symbol', async () => {
+    const { select, img } = await render('DANGER');
     expect(select.value).toBe('DANGER');
-    expect(icon).toBe('\u2699');
+    expect(img).toBeTruthy();
+    expect(img!.getAttribute('alt')).toBe('Safety alert symbol');
   });
 });

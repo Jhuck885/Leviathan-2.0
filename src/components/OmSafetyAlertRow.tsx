@@ -3,7 +3,9 @@
 import { useState, type ReactNode } from 'react';
 import type { SafetyAlertType, SectionSafetyAlert } from '@/lib/om-media';
 import { SAFETY_ALERT_TYPES } from '@/lib/om-media';
-import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from '@/lib/om-safety-icons';
+import { SAFETY_ICON_DATA } from '@/lib/om-safety-icons';
+import { SAFETY_ALERT_SYMBOL_PX, z535Panel } from '@/lib/om-safety-style';
+import { safetySelectPanelStyle } from './SafetyPanelChip';
 import { SAFETY_LABEL_COL_PX, effectiveAlertLabel, effectiveAlertText, normalizeSafetyAlertMessage, safeAlertType } from '@/lib/om-safety';
 import { FollowsLegendHint, useSafetyLegend } from './om-safety-legend-context';
 
@@ -19,8 +21,8 @@ export function OmSafetyAlertRow({
   leading?: ReactNode;
 }) {
   const type = safeAlertType(alert.type);
+  const panel = z535Panel(type);
   const src = SAFETY_ICON_DATA[type];
-  const s = SAFETY_ICON_SIZE_PX;
   const [draft, setDraft] = useState<string | null>(null);
   const legend = useSafetyLegend();
   // Show what prints: the legend's label, and its definition while the stored text is the stock one.
@@ -32,22 +34,32 @@ export function OmSafetyAlertRow({
     <div className="border border-[#111] bg-white text-[11px] overflow-hidden">
       <div className="grid items-stretch" style={{ gridTemplateColumns: `auto 48px ${SAFETY_LABEL_COL_PX}px 1fr auto` }}>
         <div className="flex items-center px-1 border-r border-[#111]">{leading}</div>
-        <div className="flex items-center justify-center border-r border-[#111] py-1.5">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={src}
-            alt={type}
-            width={s}
-            height={s}
-            style={{ width: s, height: s, display: 'block' }}
-          />
+        <div
+          className="flex items-center justify-center py-1.5"
+          style={panel ? { background: panel.bg, color: panel.fg, printColorAdjust: 'exact' } : { borderRight: '1px solid #111' }}
+        >
+          {src ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={src}
+              alt={panel ? 'Safety alert symbol' : type}
+              title={panel ? 'Safety alert symbol' : undefined}
+              width={panel ? SAFETY_ALERT_SYMBOL_PX.width : 26}
+              height={panel ? SAFETY_ALERT_SYMBOL_PX.height : 26}
+              style={{ width: panel ? SAFETY_ALERT_SYMBOL_PX.width : 26, height: panel ? SAFETY_ALERT_SYMBOL_PX.height : 26, display: 'block' }}
+            />
+          ) : null}
         </div>
-        <div className="flex items-center border-r border-[#111] px-1">
+        <div
+          className="flex items-center border-r border-[#111] px-1"
+          style={panel ? { background: panel.bg, color: panel.fg, fontStyle: panel.italic ? 'italic' : 'normal', printColorAdjust: 'exact' } : undefined}
+        >
           <select
             aria-label="Safety alert type"
             value={type}
             onChange={(e) => onChange?.({ type: e.target.value as SafetyAlertType })}
             className="w-full bg-transparent font-bold tracking-wide text-[11px] border-0 focus:outline-none cursor-pointer"
+            style={safetySelectPanelStyle(type)}
           >
             {SAFETY_ALERT_TYPES.map((t) => (
               <option key={t} value={t}>

@@ -32,10 +32,10 @@ describe('alert label column in print and preview', () => {
     const rows = [...d.querySelectorAll('.om-safety-alert')];
     expect(rows).toHaveLength(4);
     rows.forEach((r) => expect(r.getAttribute('style')).toContain(`grid-template-columns:${LABEL_COL};`));
-    expect(rows.map((r) => r.querySelector('.om-safety-label')!.textContent)).toEqual(['WARNING', 'CAUTION', 'NOTE', 'DANGER']);
-    rows.forEach((r) => {
-      const t = r.querySelector('.om-safety-label')!.textContent as SafetyAlertType;
-      expect(r.querySelector('.om-safety-msg')!.textContent).toBe(SAFETY_ALERT_DEFS[t].definition);
+    expect(rows.map((r) => r.querySelector('.om-safety-label')!.textContent)).toEqual(['DANGER', 'WARNING', 'CAUTION', 'NOTICE']);
+    const types: SafetyAlertType[] = ['DANGER', 'WARNING', 'CAUTION', 'NOTE'];
+    rows.forEach((r, i) => {
+      expect(r.querySelector('.om-safety-msg')!.textContent).toBe(SAFETY_ALERT_DEFS[types[i]].definition);
     });
   });
 });
@@ -46,7 +46,7 @@ describe('long custom legend labels', () => {
 
   it('a long custom label prints whole in the label cell, which wraps inside the label column', () => {
     const rows = [...parse(renderSafetyLegendHtml(legend)).querySelectorAll('.om-safety-alert')];
-    expect(rows.map((r) => r.querySelector('.om-safety-label')!.textContent)).toEqual(Object.values(LONG));
+    expect(rows.map((r) => r.querySelector('.om-safety-label')!.textContent)).toEqual([LONG.DANGER, LONG.WARNING, LONG.CAUTION, LONG.NOTE]);
     rows.forEach((r) => {
       expect(r.getAttribute('style')).toContain(`grid-template-columns:${LABEL_COL};`);
       expect((r.querySelector('.om-safety-label') as HTMLElement).style.overflowWrap).toBe('anywhere');

@@ -1,4 +1,5 @@
-
+import { safetyLegendDefault, type SafetyLegendType } from './om-safety-legend-defaults';
+import { Z535_PANEL } from './om-safety-style';
 
 import { brandTableBlue, WET_DEEP_BLUE } from './brand-logos';
 import { mergesForColumnDelete, mergesForRowDelete, mergesForRowSwap, type TableMerge } from './om-table-merge';
@@ -197,41 +198,25 @@ export interface HmiPlate {
   alerts?: SectionSafetyAlert[];
 }
 
-export const SAFETY_ALERT_DEFS: Record<
-  SafetyAlertType,
-  { label: string; definition: string; iconBg: string; iconColor: string; border: string }
-> = {
-  WARNING: {
-    label: 'WARNING',
-    definition:
-      'An operation, procedure, practice, or condition which if not strictly observed could result in injury, death, or long-term health hazards to personnel.',
-    iconBg: '#F5C518',
-    iconColor: '#1a1a1a',
-    border: '#1a1a1a',
-  },
-  CAUTION: {
-    label: 'CAUTION',
-    definition:
-      'An operation, procedure, practice, or condition which if not strictly observed could result in minor or moderate injury or damage to equipment.',
-    iconBg: '#E53935',
-    iconColor: '#ffffff',
-    border: '#1a1a1a',
-  },
-  NOTE: {
-    label: 'NOTE',
-    definition:
-      'An operation, procedure or condition which is essential to observe for proper operation of equipment.',
-    iconBg: '#1E88E5',
-    iconColor: '#ffffff',
-    border: '#1a1a1a',
-  },
-  DANGER: {
-    label: 'DANGER',
-    definition: 'Dangerous or energized machine or equipment.',
-    iconBg: '#F57C00',
-    iconColor: '#ffffff',
-    border: '#1a1a1a',
-  },
+export type SafetyAlertDef = {
+  label: string;
+  definition: string;
+  iconBg?: string;
+  iconColor?: string;
+  border?: string;
+};
+
+function z535Def(type: SafetyLegendType): SafetyAlertDef {
+  const d = safetyLegendDefault(type);
+  const p = Z535_PANEL[type];
+  return { label: d.label, definition: d.definition, iconBg: p.bg, iconColor: p.fg, border: '#111111' };
+}
+
+export const SAFETY_ALERT_DEFS: Record<SafetyAlertType, SafetyAlertDef> = {
+  DANGER: z535Def('DANGER'),
+  WARNING: z535Def('WARNING'),
+  CAUTION: z535Def('CAUTION'),
+  NOTE: z535Def('NOTE'),
   CHECK: {
     label: 'SAFETY CHECK ITEM',
     definition: 'An item that must be checked and confirmed before continuing.',
@@ -256,10 +241,10 @@ export const SAFETY_ALERT_DEFS: Record<
 };
 
 export const SAFETY_ALERT_TYPES: SafetyAlertType[] = [
+  'DANGER',
   'WARNING',
   'CAUTION',
   'NOTE',
-  'DANGER',
   'CHECK',
   'DONT',
   'ATTENTION',
