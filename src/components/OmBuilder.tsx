@@ -728,7 +728,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         return { kind: 'browser-only', reason: 'The server could not be reached.' };
       } finally {
         serverBusyRef.current = false;
-        // `customSections` / `sectionOverrides` here are the ones this save sent (this call's render).
+        // `bodyCustoms` / `bodyOverrides` here are the ones this save sent (reconciled when a stored book is open).
         const openedAfter: OpenedSaveSlice = {
           fields,
           customSections,
@@ -752,7 +752,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         };
         loadedBaselineRef.current = persistableDraftFingerprint(openedAfter);
         openedSliceRef.current = openedAfter;
-        setRestoreAllUndo((undo) => restoreUndoAfterSave(undo, { silent, kept, sent: { customs: customSections, overrides: sectionOverrides } }));
+        setRestoreAllUndo((undo) => restoreUndoAfterSave(undo, { silent, kept, sent: { customs: bodyCustoms, overrides: bodyOverrides } }));
       }
     },
     [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides, persistLocalNow, keepCarried, setDraftStatus, clearDraftStatusLater, markMissing, keepServerVersion]

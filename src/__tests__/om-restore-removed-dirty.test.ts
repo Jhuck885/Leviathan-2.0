@@ -95,11 +95,13 @@ describe('Restore all Undo: unsaved flag and lifetime', () => {
     const send = body.indexOf("await send(serverPayload)");
     expect(send).toBeGreaterThan(0);
     expect(body.slice(0, send)).not.toMatch(/setRestoreAllUndo\(null\)/);
-    // The finally passes what this save sent: the same customSections / sectionOverrides the payload was built from.
+    // The finally passes what this save sent: the same customs / overrides the payload was built from.
     expect(body.slice(body.lastIndexOf('finally {'))).toMatch(
-      /setRestoreAllUndo\(\(undo\) => restoreUndoAfterSave\(undo, \{ silent, kept, sent: \{ customs: customSections, overrides: sectionOverrides \} \}\)\)/
+      /setRestoreAllUndo\(\(undo\) => restoreUndoAfterSave\(undo, \{ silent, kept, sent: \{ customs: bodyCustoms, overrides: bodyOverrides \} \}\)/
     );
-    expect(body).toMatch(/customSections: rebucketCustomSections\(customSections\),[\s\S]*?\n\s+sectionOverrides,\n/);
+    expect(body).toMatch(/let bodyCustoms = rebucketCustomSections\(customSections\)/);
+    expect(body).toMatch(/customSections: bodyCustoms,/);
+    expect(body).toMatch(/sectionOverrides: bodyOverrides,/);
     expect(body).not.toMatch(/const (customSections|sectionOverrides)\b/);
     expect((body.match(/kept = true;/g) || []).length).toBe(2);
   });
