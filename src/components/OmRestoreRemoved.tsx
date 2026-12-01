@@ -52,13 +52,19 @@ export function OmRestoreRemoved(props: { items: RemovedItem[]; onRestore: (ids:
                 className="flex items-center justify-between gap-2 pr-2.5 py-0.5 hover:bg-[#EEF4FA]"
                 style={{ paddingLeft: 10 + Math.max(0, Math.min(item.depth, 4) - 1) * 12, marginTop: item.depth === 1 && i > 0 ? 8 : undefined }}
               >
-                <span className={`min-w-0 truncate text-[11px] text-[#2B2B2B]${item.depth === 1 ? ' font-semibold' : ''}`}>
-                  <span className="tabular-nums mr-1.5 text-[#4A4A4A]">{item.num}</span>
-                  {item.title}
+                <span title={item.label} className={`min-w-0 truncate text-[11px] text-[#2B2B2B]${item.depth === 1 ? ' font-semibold' : ''}`}>
+                  {item.label ? (
+                    item.label
+                  ) : (
+                    <>
+                      <span className="tabular-nums mr-1.5 text-[#4A4A4A]">{item.num}</span>
+                      {item.title}
+                    </>
+                  )}
                 </span>
                 <button
                   type="button"
-                  aria-label={`Restore ${item.num} ${item.title}`}
+                  aria-label={`Restore ${item.label || `${item.num} ${item.title}`}`}
                   onClick={() => onRestore([item.id])}
                   className="shrink-0 text-[11px] font-semibold text-[#1565A3] px-1.5 rounded hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1565A3]/40"
                 >

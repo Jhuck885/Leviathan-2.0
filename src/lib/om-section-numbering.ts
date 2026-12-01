@@ -1,6 +1,7 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
 import type { FixedSection, SectionLevel } from './om-template';
 import { isSoloPage } from './om-solo-page';
+import { newCustomId } from './om-new-id';
 
 export function parseSectionNum(s: string): number[] {
   return String(s || '')
@@ -640,7 +641,7 @@ export function insertCustomAfter(opts: {
     }
   }
 
-  const newId = 'c' + Date.now() + Math.floor(Math.random() * 1000);
+  const newId = newCustomId('c', [...opts.customs.map((c) => c.id), ...fixed.map(([id]) => id)]);
   const newSection: CustomSection = {
     id: newId,
     sectionNum: 'PENDING',

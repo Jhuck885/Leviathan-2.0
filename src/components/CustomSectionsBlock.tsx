@@ -26,6 +26,7 @@ import {
 } from '@/lib/om-media';
 import { nextTableCaptionForMajor } from '@/lib/om-table-numbering';
 import { useTablePrintContext } from './om-table-print-context';
+import { bookIds, newCustomId } from '@/lib/om-new-id';
 
 interface Props {
   major: number;
@@ -311,7 +312,7 @@ export function CustomSectionsBlock({
                     label: 'Text box',
                     onSelect: () => {
                       const box = {
-                        id: 'tb' + Date.now() + Math.floor(Math.random() * 1000),
+                        id: newCustomId('tb', bookIds(sections, mediaMap)),
                         content: '',
                         align: 'left' as const,
                         border: true,

@@ -45,6 +45,8 @@ export type RemovedItem = {
   depth: number;
   /** A parent heading with no body ('parent:1.3'), off the page because all its subsections are removed. Its Restore brings them all back. */
   heading?: boolean;
+  /** The row's full text when it says more than number and title (a major whose Delete promoted an added section). */
+  label?: string;
 };
 
 /** The template number of a template section or of a reserved parent heading ('parent:5.12'). */
@@ -186,7 +188,9 @@ export function restoreRemoved(
   hiddenIds: string[],
   ids: string[],
   removedAfter?: RemovedAfter,
-  removedUnder?: RemovedUnder
+  removedUnder?: RemovedUnder,
+  /** Removed ids that stay removed even inside a restored section (removed before the Delete being undone). */
+  stayRemoved: string[] = []
 ): {
   customs: CustomSection[];
   numberOverrides: NumberOverrides;
@@ -196,7 +200,8 @@ export function restoreRemoved(
   restored: string[];
 } {
   const { fixed, customs, numberOverrides, parentTitles } = layout;
-  const restored = restoreClosure(ids, hiddenIds, fixed);
+  const stay = new Set(stayRemoved);
+  const restored = restoreClosure(ids, hiddenIds, fixed).filter((id) => !stay.has(id));
   const restoredSet = new Set(restored);
   const hidden = hiddenIds.filter((id) => !restoredSet.has(id));
   const current = sectionRowsInOrder(fixed, customs, numberOverrides, hiddenIds, parentTitles);
@@ -234,8 +239,10 @@ export function restoreRemoved(
       if (t && compareSectionNums(t, row.num) < 0) {
         under = r.depth;
         at += 1;
-      } else if (!t && ((under >= 0 && r.depth > under) || (!atStart && r.depth > row.depth))) at += 1;
-      // At the start of the book there is no row before for deeper customs to stay under.
+      } else if (!t && ((under >= 0 && r.depth > under) || ((!atStart || under >= 0) && r.depth > row.depth))) at += 1;
+      // At the start of the book there is no row before for deeper customs to stay under; once past an
+      // earlier template row (a section recorded first while the ones before it were removed, and restored
+      // after them), the customs deeper than this row stay under that row.
       else break;
     }
     return at;

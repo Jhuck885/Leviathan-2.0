@@ -2,7 +2,7 @@
 
 import { omBuilderHref } from '@/lib/om-draft-boot';
 import { displayDocNumber, isPlaceholderDocNumber } from '@/lib/om-unnumbered';
-import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
+import { useEffect, useState, useCallback, useRef, useMemo, useDeferredValue } from 'react';
 import Link from 'next/link';
 import { type CustomSection, type AddSectionPayload } from './OmSectionInsert';
 import { DraftsList } from './DraftsList';
@@ -112,7 +112,8 @@ import {
   type SaveResult,
 } from '@/lib/om-save-command';
 import { useSignedInEmail } from '@/lib/om-signed-in';
-import { forgetRemovedCustoms, recordRemoved, recordRemovedUnder, removedItems, restoreRemoved, restoredEdit, restoreUndoAfterSave, restoreUndoStillValid, withRemovedAfter, withRemovedUnder, type RestoreUndoMark } from '@/lib/om-restore-removed';
+import { forgetRemovedCustoms, recordRemoved, recordRemovedUnder, removedItems, restoreUndoAfterSave, restoreUndoStillValid, withRemovedAfter, withRemovedUnder, type RestoreUndoMark } from '@/lib/om-restore-removed';
+import { hideSectionsBookEdit, movedRestoreLabels, restoreSectionsBookEdit } from '@/lib/om-delete-keeps';
 import { markBuilderEdited } from '@/lib/om-builder-edited';
 import { persistableDraftFingerprint } from '@/lib/om-persist-baseline';
 import { OmMissingManual, type WorkingUnavailable } from './OmMissingManual';
@@ -154,6 +155,7 @@ import { bookRole, looksPlaceholder } from '@/lib/om-book-role';
 import { skipSilentMasterServerSave } from '@/lib/om-master-silent-save';
 import { workingOf } from '@/lib/om-master-link';
 import { stickyTopOffset } from '@/lib/om-section-text';
+import { bookIds, newCustomId } from '@/lib/om-new-id';
 
 export type { OmBuilderContext };
 
@@ -1332,19 +1334,15 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     );
     markBuilderEdited();
   }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.numbers, sectionOverrides.removedAfter, sectionOverrides.removedUnder]);
-  const hideIds = useCallback((ids: string[]) => {
-    const st = builderEditState(customSections, { numbers: sectionOverrides.numbers, hidden: sectionOverrides.hidden });
-    const e = hideSectionsEdit(tpl, st, ids);
-    const layout = { fixed: tpl.fixed, customs: st.customs, numberOverrides: st.numbers, parentTitles: tpl.parentHeadings };
-    const removedAfter = recordRemoved(layout, sectionOverrides.hidden, e.hidden, sectionOverrides.removedAfter);
-    const removedUnder = recordRemovedUnder(layout, sectionOverrides.hidden, e.hidden, sectionOverrides.removedUnder);
-    setHiddenSectionIds(e.hidden);
-    setCustomSections((cur) => zipBuilderEdit(cur, e, tpl.fixed));
-    setSectionOverrides((prev) =>
-      withRemovedUnder(withRemovedAfter({ ...prev, hidden: e.hidden, numbers: e.numbers }, removedAfter), removedUnder)
-    );
+  const hideIds = useCallback((ids: string[], opts?: { joinNext?: boolean }) => {
+    // One shared edit with the records Restore needs; a major's Delete with no chapter before it moves its added
+    // sections into the next chapter (om-delete-keeps).
+    const next = hideSectionsBookEdit({ tpl, customSections, sectionOverrides }, ids, opts);
+    setHiddenSectionIds(next.sectionOverrides.hidden);
+    setCustomSections(next.customSections);
+    setSectionOverrides(next.sectionOverrides);
     markBuilderEdited();
-  }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.numbers, sectionOverrides.removedAfter, sectionOverrides.removedUnder]);
+  }, [tpl, customSections, sectionOverrides]);
   useEffect(() => {
     if (!restoreAllUndo) return;
     const now: RestoreUndoMark = { customs: customSections, overrides: sectionOverrides, fields, mediaMap };
@@ -1362,21 +1360,12 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   }, [restoreAllUndo]);
   /** Brings removed sections back to their own places with their text and images (Restore removed). */
   const restoreSections = useCallback((ids: string[], all?: boolean) => {
-    const res = restoreRemoved(
-      { fixed: tpl.fixed, customs: Object.values(customSections).flat(), numberOverrides: sectionOverrides.numbers || {}, parentTitles: tpl.parentHeadings },
-      sectionOverrides.hidden,
-      ids,
-      sectionOverrides.removedAfter,
-      sectionOverrides.removedUnder
-    );
-    if (!res.restored.length) return;
-    setRestoreAllUndo(all ? { count: res.restored.length, customs: customSections, overrides: sectionOverrides } : null);
-    setHiddenSectionIds(res.hidden);
-    const e = restoredEdit({ numbers: sectionOverrides.numbers || {}, hidden: sectionOverrides.hidden }, res);
-    setCustomSections((cur) => zipBuilderEdit(cur, e, tpl.fixed));
-    setSectionOverrides((prev) =>
-      withRemovedUnder(withRemovedAfter({ ...prev, hidden: res.hidden, numbers: res.numberOverrides }, res.removedAfter), res.removedUnder)
-    );
+    const next = restoreSectionsBookEdit({ tpl, customSections, sectionOverrides }, ids);
+    if (!next.restored.length) return;
+    setRestoreAllUndo(all ? { count: next.restored.length, customs: customSections, overrides: sectionOverrides } : null);
+    setHiddenSectionIds(next.sectionOverrides.hidden);
+    setCustomSections(next.customSections);
+    setSectionOverrides(next.sectionOverrides);
     markBuilderEdited();
   }, [tpl, customSections, sectionOverrides]);
   // Only what the list shows: hidden ids and titles (a rename keystroke elsewhere reruns this cheap list only).
@@ -1390,8 +1379,12 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       const num = id.startsWith('parent:') ? id.slice(7) : id.replace(/^s/, '').replace(/_/g, '.');
       return resolveSectionTitle(id, tpl.parentHeadings[num] || `Section ${num}`, named);
     };
-    return removedItems(tpl.fixed, sectionOverrides.hidden, titleOf);
-  }, [tpl, sectionOverrides.hidden, sectionOverrides.titles]);
+    const items = removedItems(tpl.fixed, sectionOverrides.hidden, titleOf);
+    if (!sectionOverrides.movedOnDelete) return items;
+    // A major whose Delete moved its added sections into the next chapter says Restore moves them back.
+    const labels = movedRestoreLabels({ tpl, customSections, sectionOverrides }, items);
+    return items.map((item) => (labels[item.id] ? { ...item, label: labels[item.id] } : item));
+  }, [tpl, sectionOverrides, customSections]);
   const toggleMajor = (n: number) => setOpenMajors((prev) => ({ ...prev, [n]: !prev[n] }));
   const toggleSub = (key: string) => setOpenSubs((prev) => ({ ...prev, [key]: !prev[key] }));
 
@@ -1400,7 +1393,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       const contextNum = (data.insertAfter || String(major)).trim();
       if (data.page) {
         const page: CustomSection = {
-          id: 'pg' + Date.now(),
+          id: newCustomId('pg', bookIds(customSections, mediaMapRef.current)),
           sectionNum: '0',
           title: (data.title || '').trim(),
           content: data.content || '',
@@ -1445,7 +1438,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
             textBoxes: [
               ...boxes,
               {
-                id: 'tb' + Date.now(),
+                id: newCustomId('tb', bookIds(customSections, prev)),
                 content: data.content || '',
                 align,
                 border: data.border !== false,
@@ -1573,15 +1566,21 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     () => Object.values(mediaMap || {}).some((m) => (m?.tables || []).some((t) => isTableLocked(t))),
     [mediaMap]
   );
+  // Locked-table captions come from a print walk; it runs on deferred values so typing stays quick.
+  const captionFields = useDeferredValue(fields);
+  const captionMedia = useDeferredValue(mediaMap);
+  const lockedCaptions = useMemo(() => {
+    if (!ctx || !anyTableLocked) return null;
+    return buildDocumentTableCaptions({ ctx, fields: captionFields, fixed: tpl.fixed, customSections, sectionOverrides, mediaMap: captionMedia });
+  }, [ctx, anyTableLocked, captionFields, tpl.fixed, customSections, captionMedia, sectionOverrides]);
   const tablePrintValue = useMemo<TablePrintContextValue>(() => {
     if (!ctx) return {};
-    const docOpts = { ctx, fields, fixed: tpl.fixed, customSections, sectionOverrides };
     // Lazy: run only when a new table is opened, so the canvas numbers it exactly as print will.
-    const nextCaptionFor = (sectionKey: string) => nextDocumentTableCaption({ ...docOpts, mediaMap }, sectionKey);
-    if (!anyTableLocked) return { nextCaptionFor };
-    const captions = buildDocumentTableCaptions({ ...docOpts, mediaMap });
-    return { captionFor: captionLookup(captions), nextCaptionFor };
-  }, [ctx, anyTableLocked, fields, tpl.fixed, customSections, mediaMap, sectionOverrides]);
+    const nextCaptionFor = (sectionKey: string) =>
+      nextDocumentTableCaption({ ctx, fields, fixed: tpl.fixed, customSections, sectionOverrides, mediaMap }, sectionKey);
+    if (!lockedCaptions) return { nextCaptionFor };
+    return { captionFor: captionLookup(lockedCaptions), nextCaptionFor };
+  }, [ctx, lockedCaptions, fields, tpl.fixed, customSections, mediaMap, sectionOverrides]);
 
   const buildPreviewHTML = (): string => {
     if (!ctx) return '';
@@ -1702,6 +1701,9 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
                 // No localStorage: the reload loads the server copy anyway.
               }
               skipLocalOnLeaveRef.current = true;
+              // This page's changes are dropped: a copy-keeping or AutoSave timer still pending must not
+              // write this browser's copy back before the reload (it would open again instead of the server's).
+              discardedRef.current = true;
               window.location.reload();
             }}
           >

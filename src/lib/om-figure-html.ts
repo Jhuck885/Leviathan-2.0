@@ -11,6 +11,50 @@ import { checkImageSrc, imageSrcAttr, imageUnavailableHtml } from './om-image-sr
 import { figuresOn, type FigurePlacement } from './om-figure-placement';
 import { pageBreakClass } from './om-page-break';
 
+type FigureImg = Parameters<typeof renderOneFigureHtml>[1];
+let deferNonce = 0;
+
+/** A marker tag unique to one print build (letters and digits only, so escaping leaves it as it is). */
+export function printMarkerTag(kind: string): string {
+  deferNonce = (deferNonce + 1) % 1e9;
+  return `om${kind}${deferNonce}x${Math.floor(Math.random() * 1e9)}`;
+}
+
+/**
+ * Figure numbers decided after print's walk: each figure prints as a marker and `order` records its section, in the
+ * order print emits it (the table captions do the same in the same walk). `resolve` numbers the figures in that order
+ * and writes each one in its marker's place. One walk, so numbers follow print order whatever order the stored
+ * lists are in.
+ */
+export class DeferredFigureNums extends Map<string, number> {
+  private readonly items: { key: string; img: FigureImg }[] = [];
+  private readonly tag = printMarkerTag('fig');
+
+  constructor(private readonly order: string[]) {
+    super();
+  }
+
+  defer(sectionKey: string, img: FigureImg): string {
+    this.order.push(sectionKey);
+    this.items.push({ key: sectionKey, img });
+    return `<!--${this.tag}:${this.items.length - 1}-->`;
+  }
+
+  /**
+   * `html` with every marker replaced by its figure, numbered by `figureNums`. A typed "Figure – N" at the start of
+   * a caption is taken off when N is the number print gives it or one it had before: `priorNums` and `alsoNums`
+   * (the list-order numbers it printed with before figures followed print order).
+   */
+  resolve(html: string, figureNums: Map<string, number>, priorNums?: Map<string, number>, alsoNums: Map<string, number>[] = []): string {
+    if (!this.items.length) return html;
+    const re = new RegExp(`<!--${this.tag}:(\\d+)-->`, 'g');
+    return html.replace(re, (_m, i: string) => {
+      const it = this.items[Number(i)];
+      return it ? renderOneFigureHtml(it.key, it.img, figureNums, priorNums, alsoNums) : '';
+    });
+  }
+}
+
 export function renderFiguresHtml(
   sectionKey: string,
   mediaMap: MediaMap,
@@ -38,8 +82,9 @@ export function renderFiguresHtml(
  * Render-only: drop a leading literal "Figure – N" / "Figure - N" so numbers do not
  * print twice. Never write back to stored captions.
  *
- * Strip only when N equals the assigned print-order number or the item's prior
- * images[]-order figure number (stale literal). Never use a numeric range alone.
+ * Strip only when N equals the assigned print-order number, the item's prior
+ * images[]-order figure number (stale literal), or one of `alsoNums` (the list-order
+ * number it printed with before figures followed print order). Never use a numeric range alone.
  * Refuse when the remainder after "Figure – N" is a measurement/unit continuation
  * so "Figure – 12 inch valve" stays intact even if N === assigned.
  */
@@ -51,6 +96,7 @@ export function stripFigureNumberPrefix(
   caption: string,
   assignedNum?: number,
   priorIndex?: number,
+  alsoNums: number[] = [],
 ): string {
   const t = (caption || '').trim();
   const m = t.match(FIGURE_PREFIX_RE);
@@ -59,7 +105,8 @@ export function stripFigureNumberPrefix(
   if (!Number.isFinite(num)) return t;
   const ok =
     (assignedNum != null && assignedNum > 0 && num === assignedNum) ||
-    (priorIndex != null && priorIndex > 0 && num === priorIndex);
+    (priorIndex != null && priorIndex > 0 && num === priorIndex) ||
+    alsoNums.some((n) => n > 0 && num === n);
   if (!ok) return t;
   const rest = t.slice(m[0].length);
   if (UNIT_CONT.test(rest)) return t;
@@ -81,12 +128,15 @@ export function renderOneFigureHtml(
   img: { id: string; dataUrl?: string; caption?: string; widthPercent?: number; startOnNewPage?: boolean },
   figureNums: Map<string, number>,
   priorNums?: Map<string, number>,
+  alsoNums: Map<string, number>[] = [],
 ): string {
+  if (figureNums instanceof DeferredFigureNums) return figureNums.defer(sectionKey, img);
   const n = lookupFigureNum(figureNums, sectionKey, img.id);
   const priorIndex = lookupFigureNum(priorNums, sectionKey, img.id) || undefined;
   const w = clampFigureWidth(img.widthPercent);
   const src = checkImageSrc(img.dataUrl);
-  const captionRest = stripFigureNumberPrefix(img.caption || '', n || undefined, priorIndex);
+  const also = alsoNums.map((m) => lookupFigureNum(m, sectionKey, img.id));
+  const captionRest = stripFigureNumberPrefix(img.caption || '', n || undefined, priorIndex, also);
   const picture = src.ok
     ? `<img src="${imageSrcAttr(src.src)}" alt="${escHtml(stripScriptMarks(captionRest))}" style="width:${w}%;max-width:${w}%;height:auto;display:block;margin:0 auto 6px;" />`
     : imageUnavailableHtml(`width:${w}%;max-width:${w}%;margin:0 auto 6px;font-family:${OM_FONT_STACK};`);

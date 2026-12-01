@@ -29,6 +29,7 @@ import { manualStatusFields, type ManualStatus } from '@/lib/om-unnumbered';
 import { isPsWtp } from '@/lib/om-ps-templates';
 import type { PersistableDraftSlice } from '@/lib/om-persist-baseline';
 import { WTP_HIDDEN, WTP_TITLES } from '@/lib/om-presets/ftx-wtp-verbiage';
+import { newCustomId } from './om-new-id';
 
 export interface OmBuilderContext {
   documentNumber: string;
@@ -200,6 +201,16 @@ export function storedLevel(level: unknown, sectionNum: string): SectionLevel {
 export function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
   if (!raw || typeof raw !== 'object') return {};
   const out: Record<number, CustomSection[]> = {};
+  // A stored entry with no id gets a new one that no other entry already has.
+  const taken = new Set<string>();
+  Object.values(raw as Record<string, unknown[]>).forEach((list) => {
+    if (Array.isArray(list)) list.forEach((item) => item && (item as StoredCustomSection).id && taken.add(String((item as StoredCustomSection).id)));
+  });
+  const freshId = () => {
+    const id = newCustomId('c', taken);
+    taken.add(id);
+    return id;
+  };
   Object.entries(raw as Record<string, unknown[]>).forEach(([k, list]) => {
     const major = parseInt(k, 10);
     if (!Array.isArray(list)) return;
@@ -221,7 +232,7 @@ export function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
       const badBefore = solo && !before && rawBefore !== undefined && rawBefore !== null && rawBefore !== '';
       const align = textAlignOf(item.align);
       return {
-        id: String(item.id || 'c' + Date.now() + i),
+        id: String(item.id || freshId()),
         sectionNum: solo ? '0' : sectionNum,
         title: isBox || solo ? (storedTitle === 'Custom' ? '' : storedTitle) : storedTitle || 'Custom',
         content: String(item.content || ''),

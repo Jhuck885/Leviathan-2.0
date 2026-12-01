@@ -25,7 +25,26 @@ export type SectionOverrides = {
   removedAfter?: Record<string, string>;
   /** Removed section id -> custom section ids that sat under it when it was removed; absent when none. Editor-only (Restore removed). */
   removedUnder?: Record<string, string[]>;
+  /** Deleted major's body id -> the added sections (and their text boxes) its Delete moved into the next chapter, with their places before and after (Restore puts them back); absent when none. Editor-only. */
+  movedOnDelete?: Record<string, { items: { id: string; was: MovedPlace; now: MovedPlace; seq?: number }[] }>;
+  /** Deleted major's body id -> the template ids its Delete took off the page (Restore brings back only these); absent when none. Editor-only. */
+  removedWith?: Record<string, string[]>;
+  /**
+   * Deleted major's body id -> the numbering just before a Delete that moved sections (stored numbers, each custom
+   * section's number and anchor, the lists that existed), so once the book is back to the same outline Restore
+   * returns those exact stored numbers (a preset's gapped ones too); absent when none. Editor-only.
+   */
+  beforeDelete?: Record<string, NumberedBefore>;
 };
+
+/** The stored numbering before a Delete: see SectionOverrides.beforeDelete. */
+export type NumberedBefore = { numbers: Record<string, string>; nums: Record<string, string>; anchors: Record<string, string>; lists: number[] };
+
+/**
+ * A section's or text box's place: the builder list it sits in, its level, number and anchor, and the ids it sat
+ * after and before in that list (so it goes back between them even when others came and went since).
+ */
+export type MovedPlace = { bucket: number; index: number; level: SectionLevel; sectionNum: string; insertAfter?: string; after?: string; before?: string };
 
 export function emptySectionOverrides(): SectionOverrides {
   return { titles: {}, hidden: [], numbers: {}, pages: {} };
@@ -96,6 +115,64 @@ export function normalizeSectionOverrides(raw: unknown): SectionOverrides {
       if (ids.length) removedUnder[k] = ids;
     });
     if (Object.keys(removedUnder).length) out.removedUnder = removedUnder;
+  }
+  if (o.removedWith && typeof o.removedWith === 'object' && !Array.isArray(o.removedWith)) {
+    const removedWith: Record<string, string[]> = {};
+    Object.entries(o.removedWith as Record<string, unknown>).forEach(([k, v]) => {
+      if (!/^s\d+$/.test(k) || !Array.isArray(v)) return;
+      removedWith[k] = [...new Set(v.filter((x): x is string => typeof x === 'string' && !!x))];
+    });
+    if (Object.keys(removedWith).length) out.removedWith = removedWith;
+  }
+  if (o.beforeDelete && typeof o.beforeDelete === 'object' && !Array.isArray(o.beforeDelete)) {
+    const strMap = (x: unknown): Record<string, string> | null => {
+      if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
+      const m: Record<string, string> = {};
+      for (const [k, v] of Object.entries(x as Record<string, unknown>)) if (typeof v === 'string') m[k] = v;
+      return m;
+    };
+    const beforeDelete: Record<string, NumberedBefore> = {};
+    Object.entries(o.beforeDelete as Record<string, unknown>).forEach(([k, v]) => {
+      const r = v as Partial<Record<keyof NumberedBefore, unknown>> | null;
+      if (!/^s\d+$/.test(k) || !r) return;
+      const numbers = strMap(r.numbers);
+      const nums = strMap(r.nums);
+      const anchors = strMap(r.anchors);
+      if (!numbers || !nums || !anchors || !Array.isArray(r.lists)) return;
+      beforeDelete[k] = { numbers, nums, anchors, lists: r.lists.filter((n): n is number => Number.isInteger(n)) };
+    });
+    if (Object.keys(beforeDelete).length) out.beforeDelete = beforeDelete;
+  }
+  if (o.movedOnDelete && typeof o.movedOnDelete === 'object' && !Array.isArray(o.movedOnDelete)) {
+    const place = (x: unknown): MovedPlace | null => {
+      const p = x as Partial<MovedPlace> | null;
+      if (!p || typeof p !== 'object' || typeof p.sectionNum !== 'string' || ![1, 2, 3, 4].includes(Number(p.level)) || !Number.isInteger(p.bucket)) return null;
+      return {
+        bucket: Number(p.bucket),
+        index: Number.isInteger(p.index) ? Number(p.index) : 0,
+        level: Number(p.level) as SectionLevel,
+        sectionNum: p.sectionNum,
+        ...(typeof p.insertAfter === 'string' ? { insertAfter: p.insertAfter } : {}),
+        ...(typeof p.after === 'string' ? { after: p.after } : {}),
+        ...(typeof p.before === 'string' ? { before: p.before } : {}),
+      };
+    };
+    const movedOnDelete: NonNullable<SectionOverrides['movedOnDelete']> = {};
+    Object.entries(o.movedOnDelete as Record<string, unknown>).forEach(([k, v]) => {
+      const r = v as { items?: unknown } | null;
+      if (!/^s\d+$/.test(k) || !r || !Array.isArray(r.items)) return;
+      const items = r.items
+        .map((it) => {
+          const i = it as { id?: unknown; was?: unknown; now?: unknown; seq?: unknown } | null;
+          const was = place(i?.was);
+          const now = place(i?.now);
+          if (!i || typeof i.id !== 'string' || !was || !now) return null;
+          return { id: i.id, was, now, ...(Number.isInteger(i.seq) ? { seq: Number(i.seq) } : {}) };
+        })
+        .filter((x): x is { id: string; was: MovedPlace; now: MovedPlace; seq?: number } => !!x);
+      if (items.length) movedOnDelete[k] = { items };
+    });
+    if (Object.keys(movedOnDelete).length) out.movedOnDelete = movedOnDelete;
   }
   return out;
 }

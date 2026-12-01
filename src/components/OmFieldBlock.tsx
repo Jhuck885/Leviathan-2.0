@@ -33,6 +33,7 @@ import { isFlowtronexFamily } from '@/lib/om-presets/hmi-touchscreen';
 import { isWetBoilerplate } from '@/lib/om-replace-wet-leak';
 import { displaySectionNum } from '@/lib/om-section-numbering';
 import { isPackMajor } from '@/lib/om-template';
+import { bookIds, newCustomId } from '@/lib/om-new-id';
 
 interface Props {
   id: string;
@@ -159,8 +160,27 @@ export function confirmRemoveTemplateSection(
    * them (null when they print under more than one); whether the Table of Contents lists that heading (an added
    * level-1 section) or not (the stand-in); how many of them print under it (all, unless given); `into`, the shown
    * number of the template major they move into instead (with `intoNum`, the one section's new number). */
-  kept?: { count: number; heading: string | null; listed: boolean; under?: number; into?: number; intoNum?: string | null }
+  kept?: {
+    count: number;
+    heading: string | null;
+    listed: boolean;
+    under?: number;
+    into?: number;
+    intoNum?: string | null;
+    /** No chapter before them: they move into the next chapter, which takes the deleted one's number (om-delete-keeps). */
+    join?: { chapterNum: string; chapterTitle: string; sections: { title: string; num: string }[] } | null;
+  }
 ): boolean {
+  return window.confirm(majorDeleteConfirmText(sectionNum, name, subsections, kept));
+}
+
+/** The full text of that confirm (exported for tests: the numbers it names are the ones print gives). */
+export function majorDeleteConfirmText(
+  sectionNum: string,
+  name: string,
+  subsections?: number,
+  kept?: Parameters<typeof confirmRemoveTemplateSection>[3]
+): string {
   const tail = 'It will drop from the body and the Table of Contents. You can restore it later from the section list.';
   // A major names how many sections go with it.
   const ask =
@@ -174,6 +194,8 @@ export function confirmRemoveTemplateSection(
   const some = kept && kept.under !== undefined && kept.under < kept.count;
   const keep = !kept || kept.count <= 0
     ? ''
+    : kept.join
+      ? `\n\n${joinText(kept.join)}`
     : kept.into !== undefined
       ? `\n\n${stay} in the book. ${
           some ? `${kept.under} of them ${kept.under === 1 ? 'moves' : 'move'}` : one ? 'It moves' : 'They move'
@@ -187,7 +209,15 @@ export function confirmRemoveTemplateSection(
             ? `${kept.under} of them ${kept.under === 1 ? 'prints' : 'print'}`
             : one ? 'It prints' : 'They print'
         } under a heading named "${kept.heading}", which the Table of Contents does not list.`;
-  return window.confirm(`${ask}\n\n${tail}${keep}`);
+  return `${ask}\n\n${tail}${keep}`;
+}
+
+function joinText(j: { chapterNum: string; chapterTitle: string; sections: { title: string; num: string }[] }): string {
+  const into = `Section ${j.chapterNum} "${j.chapterTitle}"`;
+  const n = j.sections;
+  if (n.length === 1) return `Your added section "${n[0].title}" stays in the book and moves into ${into} as ${n[0].num}.`;
+  if (n.length === 2) return `Your 2 added sections stay in the book and move into ${into} as ${n[0].num} and ${n[1].num}.`;
+  return `Your ${n.length} added sections stay in the book and move into ${into}, starting at ${n[0].num}.`;
 }
 
 export function OmFieldBlock({
@@ -248,7 +278,7 @@ export function OmFieldBlock({
 
   const addTextBox = (border = true) => {
     const box = {
-      id: 'tb' + Date.now() + Math.floor(Math.random() * 1000),
+      id: newCustomId('tb', bookIds(existingCustoms, mediaMap)),
       content: '',
       align: 'left' as const,
       border,

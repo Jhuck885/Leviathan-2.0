@@ -35,6 +35,8 @@ const draft = roTemplateDraft(num, baseCtx, snap as unknown as RoTemplateSnapsho
 const tpl = getOmTemplate('TRT', { wetTemplateId: RO_TEMPLATE_ID, documentNumber: num, docType: 'OMM' } as never);
 const noop = () => {};
 
+/** Every hideIds call the canvas makes: the ids and the options (the major bar's Delete joins the next chapter). */
+let hideCalls: [string[], { joinNext?: boolean } | undefined][] = [];
 /** The custom sections the canvas renders (a test may add a text box under the major). */
 let customs: Record<number, CustomSection[]> = draft.customSections;
 const renderCanvas = async () => {
@@ -54,7 +56,10 @@ function Canvas() {
     extraMajors: [], openMajors: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i + 1, true])),
     openSubs: new Proxy({}, { get: () => true }), setOpenMajors: noop, setOpenSubs: noop,
     toggleMajor: noop, toggleSub: noop,
-    hideIds: (ids: string[]) => setOverrides((o) => ({ ...o, hidden: [...(o.hidden || []), ...ids] })),
+    hideIds: (ids: string[], opts?: { joinNext?: boolean }) => {
+      hideCalls.push([ids, opts]);
+      setOverrides((o) => ({ ...o, hidden: [...(o.hidden || []), ...ids] }));
+    },
     renameSection: noop, deleteSection: noop,
     showPreview: false, previewRef: { current: null }, buildPreviewHTML: () => '', generatePreview: noop, generatePdf: noop, saveDraft: noop,
     saveBusy: false, pdfBusy: false, draftStatus: '',
@@ -75,10 +80,12 @@ afterEach(() => {
   host.remove();
   vi.restoreAllMocks();
   customs = draft.customSections;
+  hideCalls = [];
 });
 
 const MAJOR = 1;
-const KEEP9 = '\n\nYour 9 added sections stay in the book. They print under a heading named "Section 1", which the Table of Contents does not list.';
+// No chapter before them: they move into the next chapter, which becomes 1.0 (System Description in this preset).
+const KEEP9 = '\n\nYour 9 added sections stay in the book and move into Section 1.0 "System Description", starting at 1.1.';
 const majorIds = idsForMajor(tpl.fixed, MAJOR);
 const bar = () => host.querySelector<HTMLElement>(`[data-om-major-bar][data-om-bar-for="${majorIds[0]}"]`) || host.querySelector<HTMLElement>('[data-om-major-bar]')!;
 const shown = () => majorIds.filter((id) => host.querySelector(`[data-om-section="${id}"]`));
@@ -102,7 +109,7 @@ describe("a template major's \u22ef Delete", () => {
     expect(subs).toBe(tplSubs);
     expect(subs).toBeGreaterThan(0);
     expect(confirm.mock.calls[0][0]).toMatch(new RegExp(`^Delete Section 1\\.0 and its ${subs} subsections\\?\n\nIt will drop from the body`));
-    // Its 9 added sections stay: print heads them with the "Section 1" placeholder, which the TOC does not list.
+    // Its 9 added sections stay: they move into the next chapter, named with the numbers print gives them.
     expect(String(confirm.mock.calls[0][0]).endsWith(KEEP9)).toBe(true);
     expect(shown()).toEqual(before);
     expect(bar()).not.toBeNull();
@@ -118,6 +125,23 @@ describe("a template major's \u22ef Delete", () => {
     await deleteFromBar();
     expect(shown()).toEqual([]);
     expect(customsShown()).toEqual(customIds);
+  });
+});
+
+describe("a template major's Delete is the bar's only (it joins the next chapter)", () => {
+  it('the major body block under the bar has no row and no Delete of its own; with an older-style text box on the major', async () => {
+    // An older-style text box: anchored by its number only (no insertAfter), on the major itself.
+    const box = { id: 'box-old-style', sectionNum: String(MAJOR), title: '', content: 'Old box text', level: 2, box: true } as CustomSection;
+    customs = { ...draft.customSections, [MAJOR]: [...(draft.customSections[MAJOR] || []), box] };
+    await renderCanvas();
+    const block = host.querySelector<HTMLElement>(`[data-om-section="${majorIds[0]}"]`)!;
+    expect(block).not.toBeNull();
+    // OmFieldBlock with rowInBar renders no section row, so the block has no More actions / Delete.
+    expect([...block.querySelectorAll('button')].filter((b) => (b.getAttribute('aria-label') || '').startsWith('More actions'))).toEqual([]);
+    expect(block.contains(bar())).toBe(false);
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await deleteFromBar();
+    expect(hideCalls).toEqual([[majorIds, { joinNext: true }]]);
   });
 });
 
@@ -151,14 +175,14 @@ describe("a search hit on a template major's title", () => {
     expect(String(confirm.mock.calls[0][0]).endsWith(KEEP9)).toBe(true);
   });
 
-  it('real canvas: with a late added level-1, the confirm says 9 of the 10 print under the "Section 1" stand-in', async () => {
+  it('real canvas: with a late added level-1, the 9 before it move into it (it is the next chapter)', async () => {
     const list = draft.customSections[MAJOR];
     customs = { ...draft.customSections, [MAJOR]: [...list, { ...list.find((c) => !c.box)!, id: 'late-l1', title: 'Late L1', level: 1, sectionNum: '1.6' } as CustomSection] };
     await renderCanvas();
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     await deleteFromBar();
     expect(confirm).toHaveBeenCalledOnce();
-    expect(String(confirm.mock.calls[0][0]).endsWith('\n\nYour 10 added sections stay in the book. 9 of them print under a heading named "Section 1", which the Table of Contents does not list.')).toBe(true);
+    expect(String(confirm.mock.calls[0][0]).endsWith('\n\nYour 9 added sections stay in the book and move into Section 1.0 "Late L1", starting at 1.1.')).toBe(true);
   });
 
   it('the moves-into sentence (a deleted major with no added level-1 prints its sections in the major before it): N=1 with its new number, N>1, and K of N', () => {

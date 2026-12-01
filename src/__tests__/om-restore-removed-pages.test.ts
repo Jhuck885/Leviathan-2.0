@@ -75,7 +75,14 @@ describe('OmBuilder restoreSections wiring', () => {
   const body = src.slice(i, src.indexOf('\n  const ', i + 1));
   it('zips the restore with zipBuilderEdit and the numbers / hidden ids from before it', () => {
     expect(i).toBeGreaterThan(-1);
-    expect(body).toContain('restoredEdit({ numbers: sectionOverrides.numbers || {}, hidden: sectionOverrides.hidden }, res)');
-    expect(body).toContain('zipBuilderEdit(cur, e, tpl.fixed)');
+    // The builder runs the shared restore edit (om-delete-keeps), which also undoes a Delete's promotion.
+    expect(body).toContain('restoreSectionsBookEdit({ tpl, customSections, sectionOverrides }, ids)');
+    const lib = readFileSync(join(process.cwd(), 'src/lib/om-delete-keeps.ts'), 'utf8');
+    const j = lib.indexOf('export function restoreSectionsBookEdit(');
+    const fn = lib.slice(j, lib.indexOf('\n}\n', j));
+    // From the numbers and places after the moves are undone (the same as before the restore when none are).
+    expect(fn).toContain('let numbers = so.numbers || {};');
+    expect(fn).toContain('restoredEdit({ numbers, hidden: so.hidden }, res)');
+    expect(fn).toContain('zipBuilderEdit(start, e, tpl.fixed)');
   });
 });
