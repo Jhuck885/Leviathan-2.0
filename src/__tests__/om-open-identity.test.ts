@@ -389,3 +389,34 @@ describe('real print shapes: stale context of another division prints the same b
   });
 });
 
+describe('a numbered book: a local copy whose raw ctx is another division', () => {
+  it('does not win, even when the number locks it to the same identity (so a save would not 409)', () => {
+    const server = serverBookFor('ps-go-by');
+    const doc = docOf(server);
+    // Raw WET context on a PS number: lockSession reads the division from the number, so the locked
+    // identity matches the saved PS book. The fields are still WET stock text.
+    const stale = { projectType: 'TRT', wetTemplateId: 'plh-goby', docType: 'OMM', documentNumber: doc, num: doc };
+    expect(identitySignature(bookIdentity(stale, doc))).toBe(identitySignature(bookIdentity(server.ctx, doc)));
+    expect(sameBookIdentity(server.ctx, stale, doc)).toBe(true);
+    expect(() => assertSameBookIdentity(doc, server.ctx, stale)).not.toThrow();
+    const local: Book = {
+      ...server,
+      ctx: stale,
+      fields: { s1: 'WET stock text', s6_1: 'Winterizing' },
+      updatedAt: '2026-12-02T00:00:00.000Z',
+    };
+    expect(localCopyIdentityDiffers(server.ctx, local.ctx, doc)).toBe(true);
+    expect(localCopyWins(server, local)).toBe(false);
+    expect(resolveDraftForLoad(server, local)).toBe(server);
+    const store = memStore({
+      mci_om_context: JSON.stringify(stale),
+      ['mci_om_draft_' + doc]: JSON.stringify(local),
+    });
+    const opened = openAsBuilderDoes(server, { store, local });
+    expect(opened.setAside).toBe('kept');
+    // The saved PS text opened, not the WET stock from the local copy (empty slots may still fill with this template's stock).
+    expect(opened.fields?.s1).toBe('Saved body s1');
+    expect(opened.fields?.s6_1 ?? '').not.toBe('Winterizing');
+    expect(JSON.parse(readHeldCopy(store.getItem, doc)!.keys['mci_om_draft_']).fields.s1).toBe('WET stock text');
+  });
+});

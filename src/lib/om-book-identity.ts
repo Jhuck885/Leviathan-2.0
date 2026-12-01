@@ -112,9 +112,37 @@ export function hasIdentity(ctx: Ctx | null | undefined): boolean {
 }
 
 /**
+ * Raw division and template ids as they sit on the context, before lockSession. A numbered book
+ * locks its division from the number, so a local copy whose raw ctx is another division can still
+ * collapse to the same locked identity; the fields in that copy are the other division's.
+ */
+export function rawIdentityDiffers(serverCtx: Ctx, localCtx: Ctx): boolean {
+  const rawDiv = (ctx: Ctx) => String(ctx.projectType || ctx.proj || '').trim().toUpperCase();
+  const sd = rawDiv(serverCtx);
+  const ld = rawDiv(localCtx);
+  if (sd && ld && sd !== ld) return true;
+  const named = (ctx: Ctx) => ({
+    ps: ctx.psTemplateId != null && String(ctx.psTemplateId) !== '' ? String(ctx.psTemplateId) : '',
+    wet: ctx.wetTemplateId != null && String(ctx.wetTemplateId) !== '' ? String(ctx.wetTemplateId) : '',
+    wsp: ctx.wspTemplateId != null && String(ctx.wspTemplateId) !== '' ? String(ctx.wspTemplateId) : '',
+    blank: ctx.blankDocument === true || ctx.blankDocument === 'true' || ctx.blankDocument === 1 || ctx.blankDocument === '1',
+  });
+  const s = named(serverCtx);
+  const l = named(localCtx);
+  if (l.ps && l.ps !== s.ps) return true;
+  if (l.wet && l.wet !== s.wet) return true;
+  if (l.wsp && l.wsp !== s.wsp) return true;
+  if (l.blank !== s.blank && (l.blank || s.blank) && (l.ps || l.wet || l.wsp || l.blank)) return true;
+  return false;
+}
+
+/**
  * This browser's copy of a book whose server copy has another identity: it was made under another
  * division's or template's context, so applying or sending it would rewrite the book. False when
  * either copy has no context (nothing to compare).
+ *
+ * Compared both after lockSession and on the raw ctx: a numbered book can lock a local copy of
+ * another division to the same identity, and that copy's fields must still not win.
  */
 export function localCopyIdentityDiffers(
   serverCtx: Ctx | null | undefined,
@@ -123,7 +151,8 @@ export function localCopyIdentityDiffers(
 ): boolean {
   if (!serverCtx || typeof serverCtx !== 'object' || !localCtx || typeof localCtx !== 'object') return false;
   if (!hasIdentity(localCtx)) return false;
-  return !sameBookIdentity(serverCtx, localCtx, documentNumber);
+  if (!sameBookIdentity(serverCtx, localCtx, documentNumber)) return true;
+  return rawIdentityDiffers(serverCtx, localCtx);
 }
 
 /**
