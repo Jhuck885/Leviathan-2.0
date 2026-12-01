@@ -1,6 +1,6 @@
 /**
  * One numbering path for major section headings (body/canvas/print and TOC).
- * Display densifies via reflowSectionNumbers so gapped stored maps (RO-preset,
+ * Display densifies via displaySectionNumbers so gapped stored maps (RO-preset,
  * WSP) paint as contiguous majors — same as historical print heal — while load
  * and persistence stay pure (stored maps are never written on open).
  */
@@ -10,7 +10,7 @@ import {
 } from '@/lib/om-custom-buckets';
 import {
   displaySectionNum,
-  reflowSectionNumbers,
+  displaySectionNumbers,
   type NumberOverrides,
 } from '@/lib/om-section-numbering';
 import { majorBodyFieldId, type OmTemplateBundle } from '@/lib/om-template';
@@ -23,6 +23,8 @@ import {
 import type { CustomSection } from '@/components/OmSectionInsert';
 import { compareSectionNums } from '@/lib/om-section-numbering';
 import { isSoloPage } from '@/lib/om-custom-buckets';
+import type { MediaMap } from '@/lib/om-media';
+import { notPrintedCustoms } from '@/lib/om-print-repeats';
 
 export type MajorHeading = {
   /** Display number with .0 for majors (e.g. "4.0"). */
@@ -42,13 +44,35 @@ export type MajorHeadingInput = {
   >;
   customSections: Record<number, CustomSection[]>;
   sectionOverrides: SectionOverrides;
+  /**
+   * The book's text and media. Shown numbers need them: a custom section print leaves out (its text repeats a
+   * template section's) takes no number. Edits plan without them and save today's numbering.
+   */
+  fields?: Record<string, string>;
+  mediaMap?: MediaMap;
+  /** The same set, worked out already (notPrintedCustomIds); wins over fields. */
+  notPrinted?: ReadonlySet<string>;
 };
+
+/** Custom sections (below level 1) that print leaves out because their text repeats a shown template section's. */
+export function notPrintedCustomIds(input: MajorHeadingInput, fixed = input.tpl.fixed): ReadonlySet<string> {
+  if (input.notPrinted) return input.notPrinted;
+  return notPrintedCustoms({
+    fixed,
+    hiddenIds: input.sectionOverrides.hidden || [],
+    customs: Object.values(input.customSections || {}).flat(),
+    fields: input.fields,
+    mediaMap: input.mediaMap,
+  });
+}
 
 export type DisplayDensified = {
   numbers: NumberOverrides;
   customs: CustomSection[];
   /** Customs re-bucketed under their home major (pre-refile). */
   customSections: Record<number, CustomSection[]>;
+  /** Custom sections print leaves out: painted on the canvas without a number (displaySectionNumbers). */
+  unnumbered: Set<string>;
 };
 
 /**
@@ -62,12 +86,13 @@ export function displayDensifiedFromState(input: MajorHeadingInput): DisplayDens
     const bucket = parseInt(k, 10) || 0;
     (list || []).forEach((s) => home.set(s.id, bucket));
   });
-  const healed = reflowSectionNumbers(
+  const healed = displaySectionNumbers(
     tpl.fixed,
     Object.values(customSections || {}).flat(),
     sectionOverrides.numbers || {},
     sectionOverrides.hidden || [],
-    tpl.parentHeadings || {}
+    tpl.parentHeadings || {},
+    notPrintedCustomIds(input)
   );
   const buckets: Record<number, CustomSection[]> = {};
   healed.customs.forEach((s) => {
@@ -81,6 +106,7 @@ export function displayDensifiedFromState(input: MajorHeadingInput): DisplayDens
     numbers: healed.numberOverrides,
     customs: healed.customs,
     customSections: buckets,
+    unnumbered: healed.unnumbered,
   };
 }
 

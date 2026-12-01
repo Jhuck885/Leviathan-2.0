@@ -5,6 +5,7 @@ import {
   compareSectionNums,
   parentOf,
   parentSlotId,
+  underDeletedMajorTest,
 } from './om-section-numbering';
 import { isSoloPage } from './om-custom-buckets';
 import { normalizeSafetyLegend, type SafetyLegendOverrides } from './om-safety-legend';
@@ -226,6 +227,8 @@ export function buildEffectiveToc(
   parentHeadings?: Record<string, string>
 ): TocEntry[] {
   const safe = normalizeSectionOverrides(overrides);
+  // Same rule as the numbering: nothing under a deleted template major is listed.
+  const underDeletedMajor = underDeletedMajorTest(fixed, safe.hidden || []);
 
   type Row = TocEntry & { major: number; source: 'fixed' | 'custom' | 'parent'; id: string };
   const rows: Row[] = [];
@@ -254,6 +257,7 @@ export function buildEffectiveToc(
     const id = fixedByTemplateNum[entry.num];
 
     if (id && isHidden(id, safe)) continue;
+    if (underDeletedMajor(entry.num)) continue;
 
     if (!id) {
       // Outline fidelity: skip officialToc ghosts that are not in this fixed list.
@@ -290,7 +294,7 @@ export function buildEffectiveToc(
 
   // Fixed sections not in officialToc (mismatched outline) still belong on the shared list.
   for (const [id, level, templateNum, title] of fixed) {
-    if (isHidden(id, safe)) continue;
+    if (isHidden(id, safe) || underDeletedMajor(templateNum)) continue;
     const num = resolveSectionNum(id, templateNum, safe);
     if (rows.some((r) => r.id === id || r.num === num)) continue;
     const major = parseInt(num.split('.')[0], 10) || parseInt(templateNum.split('.')[0], 10);
@@ -309,7 +313,7 @@ export function buildEffectiveToc(
   // Synthetic parents for L3+ groups so TOC lists the same parents print emits.
   const seenParents = new Set(rows.filter((r) => r.source === 'parent').map((r) => r.num));
   for (const [id, , templateNum] of fixed) {
-    if (isHidden(id, safe)) continue;
+    if (isHidden(id, safe) || underDeletedMajor(templateNum)) continue;
     const parts = templateNum.split('.');
     if (parts.length < 3) continue;
     const templateParent = parts.slice(0, 2).join('.');

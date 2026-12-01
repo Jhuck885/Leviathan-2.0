@@ -10,7 +10,7 @@ import {
   isParentBodyDuplicate,
   shownParentByTemplate,
   parentSlotId,
-  reflowSectionNumbers,
+  displaySectionNumbers,
 } from './om-section-numbering';
 import { isSoloPage } from './om-custom-buckets';
 import { fieldIdFromSectionNum } from './om-parent-body';
@@ -28,6 +28,8 @@ export type XrefModel = {
   customSections: Record<number, CustomSection[]>;
   overrides: SectionOverrides;
   parentHeadings: Record<string, string>;
+  /** Custom sections print leaves out (notPrintedCustoms): they take no number here either. */
+  notPrinted?: ReadonlySet<string>;
 };
 
 /** Link text for a target number, as the heading prints it ("Section 3.1", "Section 11.0"). */
@@ -53,7 +55,7 @@ function collectRows(model: XrefModel): Row[] {
   const overrides = model.overrides;
   const hiddenIds = overrides.hidden || [];
   const customs = Object.values(model.customSections || {}).flat() as CustomSection[];
-  const healed = reflowSectionNumbers(model.fixed, customs, overrides.numbers || {}, hiddenIds, model.parentHeadings);
+  const healed = displaySectionNumbers(model.fixed, customs, overrides.numbers || {}, hiddenIds, model.parentHeadings, model.notPrinted);
   const numbers = healed.numberOverrides;
   const shown = (id: string, fallback: string) => (numbers[id] || '').trim() || fallback;
   const rows: Row[] = [];

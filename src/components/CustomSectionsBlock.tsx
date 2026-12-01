@@ -60,6 +60,8 @@ interface Props {
   beforeSection?: (sectionNum: string, id: string) => ReactNode;
   /** Displayed number by custom id (same renumbered copy as nav/TOC). Display only; edits keep sectionNum. */
   displayNums?: Record<string, string>;
+  /** Sections print leaves out (their text repeats a template section's): painted without a number. */
+  unnumberedIds?: Set<string>;
   /** Sections where the template's 1.3 legend already prints (templateLegendCoverage). */
   templateLegendIds?: Set<string>;
   /** Sections that never print, so a legend flag there never prints (legendPlacement). */
@@ -89,6 +91,7 @@ export function CustomSectionsBlock({
   afterSection,
   beforeSection,
   displayNums,
+  unnumberedIds,
   templateLegendIds,
   legendDroppedIds,
 }: Props) {
@@ -159,7 +162,8 @@ export function CustomSectionsBlock({
     onChange(sections.map((s) => (s.id === id ? { ...s, content } : s)));
   }
 
-  const numOf = (s: { id: string; sectionNum: string }) => displayNums?.[s.id] ?? s.sectionNum;
+  // Shown numbers come from the one display map only; a section missing from it shows no number.
+  const numOf = (s: { id: string; sectionNum: string }) => (displayNums ? displayNums[s.id] ?? '' : s.sectionNum);
   const nextCaptionFor = useTablePrintContext()?.nextCaptionFor;
 
 
@@ -173,7 +177,8 @@ export function CustomSectionsBlock({
     <>
       {ordered.map((s) => {
         const isMajor = s.level === 1;
-        const shownNum = displaySectionNum(numOf(s));
+        const notPrinted = !!unnumberedIds?.has(s.id);
+        const shownNum = notPrinted || !numOf(s) ? '' : displaySectionNum(numOf(s));
         const ownLandscape = !s.box && !!landscapeIds?.includes(s.id);
         const parentLandscape = s.box || ownLandscape ? null : landscapeFrom?.(s.sectionNum) ?? null;
         // Prints on landscape pages: the card is as wide as that page on the canvas.
@@ -251,6 +256,11 @@ export function CustomSectionsBlock({
                 onDelete={() => handleDelete(s.id)}
               />
             )}
+            {notPrinted ? (
+              <p data-om-not-printed="" className="px-3.5 pt-2 text-[11px] text-amber-800">
+                Not printed: its text repeats a template section, so it takes no number.
+              </p>
+            ) : null}
             <div className="px-3.5 py-3">
               <SectionFigureCards
                 media={media}

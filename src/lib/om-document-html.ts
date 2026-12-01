@@ -41,8 +41,9 @@ import {
   isLandscape,
   isSubsectionNum,
 } from './om-section-overrides';
-import { compareSectionNums, displaySectionNum, isParentBodyDuplicate, parentNumForTitle, parentSlotId, reflowSectionNumbers, shownParentByTemplate } from './om-section-numbering';
-import { majorEmitStepsFromState } from './om-major-headings';
+import { compareSectionNums, displaySectionNum, isParentBodyDuplicate, parentNumForTitle, parentSlotId, displaySectionNumbers, shownParentByTemplate } from './om-section-numbering';
+import { majorEmitStepsFromState, notPrintedCustomIds } from './om-major-headings';
+import { normBody, printRepeatedCustomIds, sectionHasMedia } from './om-print-repeats';
 import { absorbOutlineGapMedia } from './om-outline-gap-media';
 import { headingMark, resolveXrefPlaceholders, templateParentForDisplay, xrefPlaceholder } from './om-xref';
 import { pdfPageCountsBySection, pdfPagesInsertedBefore } from './om-toc-paginate';
@@ -123,49 +124,19 @@ function stripLegacyPackNote(text: string): string {
   return t;
 }
 
-function normBody(text: string): string {
-  return String(text || '')
-    .replace(/\{[^}]*\}/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
-}
-
-
 function dropRepeatedCustoms(
   customs: Record<number, CustomSec[]>,
   fields: Record<string, string>,
   fixed: FixedSection[],
   mediaMap: MediaMap
 ): Record<number, CustomSec[]> {
-  const fixedText = fixed
-    .map(([id]) => normBody(fields[id] || ''))
-    .filter((t) => t.length >= 40);
+  const repeated = printRepeatedCustomIds(Object.values(customs || {}).flat(), fields, fixed, mediaMap);
   const out: Record<number, CustomSec[]> = {};
   Object.entries(customs || {}).forEach(([k, list]) => {
-    const kept = (list || []).filter((s) => {
-      if (isSoloPage(s)) return true;
-      if (sectionHasMedia(mediaMap, s.id)) return true;
-      const mine = normBody(s.content || '');
-      if (mine.length < 40) return true;
-      return !fixedText.some((t) => t === mine);
-    });
+    const kept = (list || []).filter((s) => !repeated.has(s.id));
     if (kept.length) out[Number(k)] = kept;
   });
   return out;
-}
-
-function sectionHasMedia(mediaMap: MediaMap, key: string, ignoreLegend = false): boolean {
-  const m = getMedia(mediaMap, key);
-  return !!(
-    m.images.length ||
-    m.tables.length ||
-    m.alerts.length ||
-    (m.pdfs && m.pdfs.length) ||
-    (m.hmiPlates && m.hmiPlates.length) ||
-    (!ignoreLegend && m.safetyLegend === true) ||
-    sectionTextBoxes(m).some((box) => (box.content || '').trim())
-  );
 }
 
 function stripLeadingNum(num: string, title: string): string {
@@ -285,12 +256,16 @@ function printModel(opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'cus
   const baseFixed = isCp ? tpl.fixed : opts.fixed?.length ? opts.fixed : tpl.fixed;
   // Display densify (same reflow as om-major-headings). Stored maps stay untouched on load.
   const overridesIn = opts.sectionOverrides || emptySectionOverrides();
-  const healedNumbers = reflowSectionNumbers(
+  const healedNumbers = displaySectionNumbers(
     baseFixed,
     Object.values(opts.customSections || {}).flat() as CustomSec[],
     overridesIn.numbers || {},
     overridesIn.hidden || [],
-    tpl.parentHeadings
+    tpl.parentHeadings,
+    notPrintedCustomIds(
+      { tpl, customSections: (opts.customSections || {}) as Record<number, CustomSec[]>, sectionOverrides: overridesIn, fields: opts.fields || {}, mediaMap: opts.mediaMap || {} },
+      baseFixed
+    )
   );
   const overrides = { ...overridesIn, numbers: healedNumbers.numberOverrides };
   // Position for parent-body customs: stored shown num or post-reflow shown num.
@@ -1075,6 +1050,8 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     tpl,
     customSections: (opts.customSections || {}) as Record<number, CustomSec[]>,
     sectionOverrides: opts.sectionOverrides || emptySectionOverrides(),
+    fields: opts.fields || {},
+    mediaMap: opts.mediaMap || {},
   });
   const emittedCustomL1 = new Set<string>();
   emitSteps.forEach((step) => {
