@@ -7,11 +7,11 @@
  * the manual being opened it is used for the job details. When it was written for a different manual
  * (another tab, an older session, a bookmark or reload), it is not used at all: the opened manual's
  * own saved details are, first from its local draft and then from the server copy once that loads.
- * The template identity of a book the server has always comes from the server copy (contextAfterLoad).
+ * The saved details of a book the server has always come from the server copy (contextAfterLoad):
+ * the shared context is never used to change that book, even when its document number matches.
  */
 import { owedServerSaveKey } from './om-save-command';
 import { looksPlaceholder } from './om-book-role';
-import { IDENTITY_KEYS, sameBookIdentity, withIdentityOf } from './om-book-identity';
 
 /** Set on a context built from the opened manual, so the builder knows to take the loaded book's details. */
 export const OPENED_FROM_MANUAL = 'openedFromManual';
@@ -69,31 +69,56 @@ export function isOpenedFromManual(ctx: Ctx | null | undefined): boolean {
 }
 
 /**
- * After the book loads. `loadedCtx` is the saved context of the copy shown (server or this browser's,
- * whichever is newer); `serverCtx` is the server copy's, or undefined when the server does not have
- * the book (a new book) or the open is an explicit identity change (Blank Doc not saved yet).
+ * After the book loads. `loadedCtx` is the saved context of the copy shown; `serverCtx` is the
+ * server copy's, or undefined when the server does not have the book (a new book) or the open is
+ * an explicit identity change (Blank Doc not saved yet).
  *
- * A context built from the manual takes the loaded copy's saved details. A launcher's context whose
- * template identity differs from the server copy's was written for another book under this number
- * (the shared slot is per browser, not per book), so it is not used at all: the loaded copy's details
- * are. Either way the template identity (division, kind, template ids, blank) is the server copy's.
+ * A book the server has opens from that saved copy: the shared last-opened context is not used,
+ * even when its document number matches. A new book (or an explicit identity change) still takes
+ * the loaded copy's details when the context was built from the manual.
  */
 export function contextAfterLoad(current: Ctx, loadedCtx: unknown, serverCtx: unknown = loadedCtx): Ctx {
   const server = serverCtx && typeof serverCtx === 'object' ? (serverCtx as Ctx) : null;
-  const doc = docOf(current);
+  const doc = docOf(current) || (server ? docOf(server) : '');
+  if (server) {
+    const saved: Ctx = { ...server };
+    delete saved[OPENED_FROM_MANUAL];
+    delete saved[LAUNCHED_HERE];
+    const next: Ctx = { ...saved, documentNumber: doc, num: doc };
+    if (sameSavedDetails(current, next)) return current;
+    return next;
+  }
   const fromManual = isOpenedFromManual(current);
-  const foreign = !fromManual && !!server && !sameBookIdentity(current, server, doc);
-  let next = current;
-  const loaded = loadedCtx && typeof loadedCtx === 'object' ? (loadedCtx as Ctx) : foreign ? server : null;
-  if ((fromManual || foreign) && loaded) {
+  const loaded = loadedCtx && typeof loadedCtx === 'object' ? (loadedCtx as Ctx) : null;
+  if (fromManual && loaded) {
     const saved = { ...loaded };
     delete saved[OPENED_FROM_MANUAL];
-    next = { ...saved, documentNumber: doc, num: doc, ...(fromManual ? { [OPENED_FROM_MANUAL]: true } : {}) };
+    delete saved[LAUNCHED_HERE];
+    return { ...saved, documentNumber: doc, num: doc, [OPENED_FROM_MANUAL]: true };
   }
-  if (!server) return next;
-  const fixed = withIdentityOf(next, server);
-  // Already the server's identity: the same context, not a copy (nothing for React to repaint).
-  return IDENTITY_KEYS.every((k) => fixed[k] === next[k]) ? next : fixed;
+  return current;
+}
+
+/** True when `current` already is this book's saved details (no extra persistable keys). */
+function sameSavedDetails(current: Ctx, next: Ctx): boolean {
+  const skip = new Set([OPENED_FROM_MANUAL, LAUNCHED_HERE]);
+  const keys = new Set([...Object.keys(current), ...Object.keys(next)]);
+  for (const k of keys) {
+    if (skip.has(k)) continue;
+    if (stableEq(current[k], next[k])) continue;
+    return false;
+  }
+  return true;
+}
+
+function stableEq(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a == null && b == null) return true;
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
+  }
 }
 
 /** Set once the server has this number (loaded or saved), so a later 404 means it was moved or deleted. */

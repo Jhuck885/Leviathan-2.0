@@ -5,10 +5,10 @@ import { clearHeldCopyNotice, heldCopyFile, type HeldCopyKind } from '@/lib/om-l
 
 export const HELD_COPY_TITLE = 'Browser copy set aside';
 export const HELD_COPY_MESSAGE =
-  'This browser had a copy of this book made with a different template. The saved book opened instead. ' +
+  'This browser had a copy of this book. The saved book opened instead. ' +
   "Your browser copy wasn't saved over it, and it's still kept in this browser.";
 export const HELD_COPY_FAILED_MESSAGE =
-  'This browser had a copy of this book made with a different template. The saved book opened instead. ' +
+  'This browser had a copy of this book. The saved book opened instead. ' +
   "Your browser copy wasn't saved over it. This browser could not keep a copy of it.";
 
 const BTN =
@@ -29,8 +29,8 @@ export function downloadHeldCopy(heldBytes: string, documentNumber: string): { n
 }
 
 /**
- * Shown when the book opened from the server copy because this browser's copy had another template
- * identity (om-book-identity): the copy was put aside, not applied or saved.
+ * Shown when the book opened from the server copy because this browser had a copy that was not
+ * applied (another template, or unsaved changes). The copy was put aside, not applied or saved.
  */
 export function OmHeldCopyNotice({
   kind,

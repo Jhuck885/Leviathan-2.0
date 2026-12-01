@@ -1,8 +1,10 @@
 /**
- * A book's template identity (division, kind, template ids, blank) comes from the server copy on
- * open, for every builder: never from the browser's shared last-opened context ('mci_om_context')
- * or a local copy made under another division. A save that would change it is refused (409), and
- * the writers that move a context onto another number never carry another book's identity.
+ * A book's saved payload (identity, fields, customSections, overrides, mediaMap) comes from the
+ * server copy on open, for every builder: never from the browser's shared last-opened context
+ * ('mci_om_context'), a held copy, or open-time filling. A held or browser copy is never applied
+ * automatically. A save with no edits writes the stored payload back unchanged; an explicit edit
+ * still wins. A save that would change identity without the token is refused (409), and the writers
+ * that move a context onto another number never carry another book's identity.
  *
  * Real shapes: minimal same-shape fixtures (fixtures/open-identity, no book text) of a PS go-by book
  * with no division in its number, the WET plh-goby master, a WET book printing Table 5-1 and the
@@ -14,6 +16,7 @@ import { describe, expect, it } from 'vitest';
 import { contextAfterLoad, readBootContext } from '@/lib/om-open-context';
 import { applyDraftToState, normalizeContext, type LoadedDraft, type OmBuilderContext } from '@/lib/om-builder-model';
 import { localCopyWins, resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
+import { localCopyWouldChangeBook, reconcileSavePayload, storedPayloadFromDraft, type OpenedSaveSlice } from '@/lib/om-save-payload';
 import {
   assertSameBookIdentity,
   BookIdentityError,
@@ -60,7 +63,7 @@ function openAsBuilderDoes(server: Book | null, opts: { store?: ReturnType<typeo
   let parsed = normalizeContext(openedCtx)!;
   let local: Book | null = opts.local ?? null;
   let setAside: 'kept' | 'failed' | false = false;
-  if (server && local && localCopyIdentityDiffers(server.ctx, local.ctx, doc)) {
+  if (server && local && localCopyWouldChangeBook(server, local, doc)) {
     const outcome = setAsideLocalCopy(store, doc);
     setAside = outcome ? outcome.stored : false;
     local = null;
@@ -86,6 +89,54 @@ function openAsBuilderDoes(server: Book | null, opts: { store?: ReturnType<typeo
   out.fields = state.fields as Record<string, string>;
   out.state = state;
   return { ...out, setAside, store, createdAt: draft?.createdAt };
+}
+
+
+/** What a save with the opened state (or an edited current state) would write for the stored book. */
+function saveAfterOpen(
+  server: Book,
+  opened: ReturnType<typeof openAsBuilderDoes>,
+  currentState?: Record<string, unknown>
+): ReturnType<typeof reconcileSavePayload> {
+  const st = (currentState ?? opened.state) as Record<string, unknown>;
+  const ctx = (st.ctx ?? opened.ctx) as Record<string, unknown>;
+  const slice: OpenedSaveSlice = {
+    fields: (st.fields ?? {}) as Record<string, string>,
+    customSections: (st.customSections ?? {}) as OpenedSaveSlice['customSections'],
+    sectionOverrides: (st.sectionOverrides ?? {}) as OpenedSaveSlice['sectionOverrides'],
+    cover: st.cover,
+    revisionRows: (st.revisionRows ?? []) as unknown[],
+    mediaMap: (st.mediaMap ?? {}) as OpenedSaveSlice['mediaMap'],
+    ctxPersist: {
+      documentNumber: ctx.documentNumber,
+      projectType: ctx.projectType,
+      docType: ctx.docType,
+      wetTemplateId: ctx.wetTemplateId,
+      psTemplateId: ctx.psTemplateId,
+      wspTemplateId: ctx.wspTemplateId,
+      blankDocument: ctx.blankDocument,
+    },
+    ctx,
+  };
+  const openedSlice: OpenedSaveSlice = {
+    fields: (opened.fields ?? {}) as Record<string, string>,
+    customSections: ((opened.state as Record<string, unknown>).customSections ?? {}) as OpenedSaveSlice['customSections'],
+    sectionOverrides: ((opened.state as Record<string, unknown>).sectionOverrides ?? {}) as OpenedSaveSlice['sectionOverrides'],
+    cover: (opened.state as Record<string, unknown>).cover,
+    revisionRows: ((opened.state as Record<string, unknown>).revisionRows ?? []) as unknown[],
+    mediaMap: ((opened.state as Record<string, unknown>).mediaMap ?? {}) as OpenedSaveSlice['mediaMap'],
+    ctxPersist: {
+      documentNumber: (opened.ctx as unknown as Record<string, unknown>).documentNumber,
+      projectType: (opened.ctx as unknown as Record<string, unknown>).projectType,
+      docType: (opened.ctx as unknown as Record<string, unknown>).docType,
+      wetTemplateId: (opened.ctx as unknown as Record<string, unknown>).wetTemplateId,
+      psTemplateId: (opened.ctx as unknown as Record<string, unknown>).psTemplateId,
+      wspTemplateId: (opened.ctx as unknown as Record<string, unknown>).wspTemplateId,
+      blankDocument: (opened.ctx as unknown as Record<string, unknown>).blankDocument,
+    },
+    ctx: opened.ctx as unknown as Record<string, unknown>,
+  };
+  return reconcileSavePayload({ stored: storedPayloadFromDraft(server), opened: openedSlice, current: slice });
 }
 
 /** The print HTML of an opened state (OmBuilder buildPreviewHTML, as open-render renders it). */
@@ -220,11 +271,9 @@ describe('every builder: identity on open is the server copy\'s', () => {
       const opened = openAsBuilderDoes(server, { store });
       expect(identitySignature(bookIdentity(opened.ctx as never, doc))).toBe(identitySignature(bookIdentity(server.ctx, doc)));
       expect(opened.fields).toEqual(clean.fields);
-      if (!sameBookIdentity(stale, server.ctx, doc)) {
-        // Another book's context: nothing of it is used, so the open and the print are the clean ones.
-        expect(opened.ctx).toEqual(clean.ctx);
-        expect(printOf(opened)).toBe(printOf(clean));
-      }
+      // The saved book opens: nothing of the shared context is used, even when its number matches.
+      expect(opened.ctx).toEqual(clean.ctx);
+      expect(printOf(opened)).toBe(printOf(clean));
       // Opening writes nothing: the shared context is only read here.
       expect(store.map.get('mci_om_context')).toBe(JSON.stringify(stale));
     }
@@ -249,9 +298,10 @@ describe('every builder: identity on open is the server copy\'s', () => {
       // Only an explicit change (a Blank Doc not saved yet) lets another identity win.
       expect(localCopyWins(server, local, 0, { identityChange: true })).toBe(true);
     }
-    // The same identity still wins when newer (edits held in this browser are kept as before).
+    // A newer same-identity local copy is never applied automatically.
     const sameLocal: Book = { ...server, fields: { s1: 'Newer edit' }, updatedAt: '2026-12-01T17:00:00.000Z' };
-    expect(localCopyWins(server, sameLocal)).toBe(true);
+    expect(localCopyWins(server, sameLocal)).toBe(false);
+    expect(resolveDraftForLoad(server, sameLocal)).toBe(server);
   });
 
   it.each(BUILDERS)('%s: the save guard refuses an identity change without the token; a normal save passes', (key) => {
@@ -420,7 +470,7 @@ describe('a numbered book: a local copy whose raw ctx is another division', () =
     expect(JSON.parse(readHeldCopy(store.getItem, doc)!.keys['mci_om_draft_']).fields.s1).toBe('WET stock text');
   });
 
-  it('a newer local copy of the same division still wins when the server ctx named only the division', () => {
+  it('a newer local copy of the same division is not applied, even when the server ctx named only the division', () => {
     const server = serverBookFor('trt-plh-goby');
     const doc = docOf(server);
     // The server row may only carry the division; the browser copy has the template id the builder filled in.
@@ -430,11 +480,82 @@ describe('a numbered book: a local copy whose raw ctx is another division', () =
     expect(localCopyIdentityDiffers(serverCtx, localCtx, doc)).toBe(false);
     const local: Book = { ...server, ctx: localCtx, fields: { s1: 'A held edit' }, updatedAt: '2026-12-02T00:00:00.000Z' };
     const stored: Book = { ...server, ctx: serverCtx, fields: { s1: 'older server copy' }, updatedAt: '2026-01-01T00:00:00.000Z' };
-    expect(localCopyWins(stored, local)).toBe(true);
+    expect(localCopyWins(stored, local)).toBe(false);
+    expect(resolveDraftForLoad(stored, local)).toBe(stored);
     const store = memStore({ ['mci_om_draft_' + doc]: JSON.stringify(local) });
     const opened = openAsBuilderDoes(stored, { store, local });
-    expect(opened.setAside).toBe(false);
-    expect(opened.fields?.s1).toBe('A held edit');
+    expect(opened.setAside).toBe('kept');
+    expect(opened.fields?.s1).toBe('older server copy');
+    expect(JSON.parse(readHeldCopy(store.getItem, doc)!.keys['mci_om_draft_']).fields.s1).toBe('A held edit');
   });
 });
 
+describe('every builder: the saved book is the authority', () => {
+  it.each(BUILDERS)('%s: open then save with no edits writes the stored payload unchanged', (key) => {
+    const server = serverBookFor(key);
+    const doc = docOf(server);
+    const stale = { ...foreignCtx(server.ctx, doc), client: 'Stale context client', description: 'from mci_om_context', documentNumber: doc, num: doc };
+    const opened = openAsBuilderDoes(server, { store: memStore({ mci_om_context: JSON.stringify(stale) }) });
+    const saved = saveAfterOpen(server, opened);
+    expect(saved.fields).toEqual(server.fields);
+    expect(saved.customSections).toEqual(server.customSections || {});
+    expect(saved.sectionOverrides).toEqual((server.ctx.sectionOverrides as object) || {});
+    expect(saved.mediaMap).toEqual(server.mediaMap || {});
+    expect(identitySignature(bookIdentity(saved.ctx, doc))).toBe(identitySignature(bookIdentity(server.ctx, doc)));
+    expect(String(saved.ctx.client || '')).not.toBe('Stale context client');
+    expect(JSON.stringify(saved)).not.toContain('Stale context client');
+    expect(JSON.stringify(saved)).not.toContain('from mci_om_context');
+  });
+
+  it.each(BUILDERS)('%s: a held browser copy is never merged into the open or the no-edit save', (key) => {
+    const server = serverBookFor(key);
+    const doc = docOf(server);
+    const local: Book = {
+      ...server,
+      fields: { ...server.fields, s1: 'Held browser copy' },
+      updatedAt: '2026-12-02T00:00:00.000Z',
+    };
+    expect(localCopyWins(server, local)).toBe(false);
+    expect(resolveDraftForLoad(server, local)).toBe(server);
+    const store = memStore({ ['mci_om_draft_' + doc]: JSON.stringify(local) });
+    const opened = openAsBuilderDoes(server, { store, local });
+    expect(opened.setAside).toBe('kept');
+    expect(opened.fields?.s1).toBe('Saved body s1');
+    expect(JSON.parse(readHeldCopy(store.getItem, doc)!.keys['mci_om_draft_']).fields.s1).toBe('Held browser copy');
+    const saved = saveAfterOpen(server, opened);
+    expect(saved.fields).toEqual(server.fields);
+    expect(saved.fields.s1).toBe('Saved body s1');
+  });
+
+  it.each(BUILDERS)('%s: an explicit edit still saves and wins, without writing back unedited fill', (key) => {
+    const server = serverBookFor(key);
+    const opened = openAsBuilderDoes(server);
+    const current = { ...(opened.state as Record<string, unknown>), fields: { ...(opened.fields || {}), s1: 'My explicit edit' } };
+    const saved = saveAfterOpen(server, opened, current);
+    expect(saved.fields.s1).toBe('My explicit edit');
+    for (const [id, value] of Object.entries(server.fields)) {
+      if (id === 's1') continue;
+      expect(saved.fields[id]).toBe(value);
+    }
+    // Open-time stock fill for keys the stored book did not have is not written back.
+    for (const id of Object.keys(saved.fields)) {
+      if (id === 's1') continue;
+      if (!(id in server.fields)) expect(saved.fields[id]).toBeUndefined();
+    }
+    expect(identitySignature(bookIdentity(saved.ctx, docOf(server)))).toBe(identitySignature(bookIdentity(server.ctx, docOf(server))));
+  });
+
+  it.each(BUILDERS)('%s: a stale shared context whose number matches never reaches the save', (key) => {
+    const server = serverBookFor(key);
+    const doc = docOf(server);
+    // Same number, same locked identity, different job details — the original shared-slot shape.
+    const stale = { ...server.ctx, client: 'STALE-CLIENT', description: 'STALE-DESC', documentNumber: doc, num: doc };
+    const opened = openAsBuilderDoes(server, { store: memStore({ mci_om_context: JSON.stringify(stale) }) });
+    expect(opened.ctx?.client).not.toBe('STALE-CLIENT');
+    const saved = saveAfterOpen(server, opened);
+    expect(JSON.stringify(saved.ctx)).not.toContain('STALE-CLIENT');
+    expect(JSON.stringify(saved.ctx)).not.toContain('STALE-DESC');
+    expect(saved.fields).toEqual(server.fields);
+    expect(identitySignature(bookIdentity(saved.ctx, doc))).toBe(identitySignature(bookIdentity(server.ctx, doc)));
+  });
+});

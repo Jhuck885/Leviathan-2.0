@@ -2,8 +2,6 @@
 
 import type { MediaMap, SectionPdfAttachment, SectionTable } from './om-media';
 import { sectionTextBoxes, withCellImages } from './om-media';
-import { localCopyIdentityDiffers } from './om-book-identity';
-
 export type DraftLike = {
   fields?: Record<string, string>;
   customSections?: unknown;
@@ -178,13 +176,9 @@ function fillMissingPictureBytes(newer: MediaMap | undefined, older: MediaMap | 
 
 
 /**
- * The load keeps this browser's copy (no server copy, or this browser's is as new or newer).
- * `localShiftMs` moves this browser's savedAt into server time when its clock is clearly off
- * (see loadClockShift); 0 compares them as they are.
- *
- * A copy whose template identity differs from the server copy's never wins, however new: it was
- * made under another division's or template's context (see om-book-identity). Only an explicit
- * identity change (`identityChange`: a Blank Doc not saved yet) lets it.
+ * The load keeps this browser's copy only when the server does not have the book, or when this
+ * page is an explicit identity change (a Blank Doc not saved yet). A held or browser copy is
+ * never applied automatically once a saved book exists — not by recency, and not in part.
  */
 export function localCopyWins(
   server: DraftLike | null,
@@ -194,41 +188,20 @@ export function localCopyWins(
 ): boolean {
   if (!local) return false;
   if (!server) return true;
-  if (!opts.identityChange && localCopyIdentityDiffers(server.ctx, local.ctx, docOfDraft(server, local))) return false;
+  if (!opts.identityChange) return false;
   const l = ts(local);
   return (l ? l + localShiftMs : 0) >= ts(server);
-}
-
-function docOfDraft(server: DraftLike, local: DraftLike): string {
-  for (const d of [server, local]) {
-    const c = d.ctx;
-    const n = c && typeof c === 'object' ? String(c.documentNumber || c.num || '').trim() : '';
-    if (n) return n;
-  }
-  return '';
 }
 
 export function resolveDraftForLoad(
   server: DraftLike | null,
   local: DraftLike | null,
-  localShiftMs = 0
+  _localShiftMs = 0
 ): DraftLike | null {
   if (!server && !local) return null;
   if (!server) return local;
-  if (!local) return server;
-  // A local copy with another identity is set aside by the caller; it fills nothing in here either.
-  if (localCopyIdentityDiffers(server.ctx, local.ctx, docOfDraft(server, local))) return server;
-
-  const newer = localCopyWins(server, local, localShiftMs) ? local : server;
-  const older = newer === local ? server : local;
-  return {
-    ...newer,
-    mediaMap: fillMissingPictureBytes(newer.mediaMap, older.mediaMap),
-    cover: mergeCoverRecords(newer.cover, older.cover),
-    savedAt: newer.savedAt || older.savedAt,
-    updatedAt: newer.updatedAt || older.updatedAt,
-    createdAt: server.createdAt || local.createdAt,
-  };
+  // The saved book opens as stored. A local copy is never merged into it, in whole or in part.
+  return server;
 }
 function coverImage(cover: Record<string, unknown> | undefined): string {
   const img = String(cover?.systemImageDataUrl || '');

@@ -133,7 +133,8 @@ describe('image table persist and size budget', () => {
       { mediaMap: { s1: emptyMedia([stripped]) }, savedAt: '2026-11-11T12:00:00.000Z' },
       { mediaMap: { s1: emptyMedia([withImg]) }, savedAt: '2026-11-11T11:00:00.000Z' }
     );
-    expect(loaded?.mediaMap?.s1.tables[0].cellImages?.[0]?.[2]).toBe(PIXEL);
+    // The saved book opens as stored: a local copy is not merged in to fill picture bytes.
+    expect(loaded?.mediaMap?.s1.tables[0].cellImages?.[0]?.[2]).toBe('');
   });
 });
 
@@ -209,7 +210,8 @@ describe('M2 removed cell images stay removed', () => {
       { mediaMap: { s1: emptyMedia([withImg]) }, savedAt: '2026-11-11T11:00:00.000Z' },
       { mediaMap: { s1: emptyMedia([removed]) }, savedAt: '2026-11-11T12:00:00.000Z' }
     );
-    expect(loaded?.mediaMap?.s1.tables[0].cellImages?.[0]?.[2]).toBeNull();
+    // A newer local remove is not applied automatically; the saved book keeps the stored image.
+    expect(loaded?.mediaMap?.s1.tables[0].cellImages?.[0]?.[2]).toBe(PIXEL);
   });
 
   it('still fills a budget-stripped hole and leaves a legacy table without cellImages unchanged', () => {

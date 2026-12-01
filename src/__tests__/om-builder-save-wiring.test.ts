@@ -23,6 +23,7 @@ import { NEWER_COPY_TITLE, NEWER_ELSEWHERE_MESSAGE, newerNoticeTakesFocus } from
 import { BOOK_STALE_CODE, BOOK_STALE_MESSAGE } from '@/lib/book-access';
 import { OM_AUTOSAVE_EVENT } from '@/lib/om-builder-autosave';
 import { RenameDocumentDialog } from '@/components/RenameDocumentDialog';
+import { heldCopyNotice, readHeldCopy } from '@/lib/om-local-book-cache';
 
 const media = vi.hoisted(() => ({ throwOnce: false }));
 vi.mock('@/lib/om-media', async (importOriginal) => {
@@ -635,7 +636,7 @@ describe('PR #79 r6 M1: a landed save that carried someone else\'s held work cle
     return mark;
   };
 
-  it("B opens X (A's edit loads from this browser), nothing posts by itself; B's Change # in the open builder saves A's edit, clears A's mark and goes through", async () => {
+  it("B opens X (the saved book, not A's held edit), nothing posts by itself; B's Change # saves the saved book and the rename goes through", async () => {
     await aHoldsX();
     getDraft = { fields: { r0aField: 'older server copy' }, ctx: { documentNumber: X, projectType: 'TRT' }, updatedAt: '2026-01-01T00:00:00.000Z' };
     await open(X, { email: B_MAIL });
@@ -660,8 +661,10 @@ describe('PR #79 r6 M1: a landed save that carried someone else\'s held work cle
     await until(() => renames.length > 0 || !!dialogHost.querySelector('p.text-red-700'), 'the dialog outcome');
     const err = dialogHost.querySelector('p.text-red-700')?.textContent || '';
     expect(err).toBe('');
-    expect(posts.map(fieldOf)).toEqual(['A held edit']);
+    expect(posts.map(fieldOf)).toEqual(['older server copy']);
     expect(localStorage.getItem(owedServerSaveKey(X))).toBeNull();
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
+    expect(fieldOf(JSON.parse(readHeldCopy((k) => localStorage.getItem(k), X)!.keys['mci_om_draft_']))).toBe('A held edit');
     expect(renames).toEqual([{ from: X, to: Z, ctx: expect.any(Object) }]);
     act(() => dialogRoot.unmount());
   });
@@ -815,15 +818,16 @@ describe('PR #79 r7 T19C: a save that writes over A\'s held copy here takes A\'s
     }
   });
 
-  it("nothing written over, nothing dropped: B opens X (newer server copy) and closes without saving (AutoSave off): A's mark and held copy stay", async () => {
-    const mark = await aHoldsX();
+  it("B opens X (the saved book) and closes without saving (AutoSave off): A's work is set aside, not applied, and can still be recovered", async () => {
+    await aHoldsX();
     newerServer();
     await open(X, { email: B_MAIL });
     await flush(300);
     await closeBuilder();
     expect(posts).toHaveLength(0);
-    expect(localStorage.getItem(owedServerSaveKey(X))).toBe(mark);
-    expect(fieldOf(JSON.parse(localDraft(X) || '{}'))).toBe('A held edit');
+    expect(localStorage.getItem(owedServerSaveKey(X))).toBeNull();
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
+    expect(fieldOf(JSON.parse(readHeldCopy((k) => localStorage.getItem(k), X)!.keys['mci_om_draft_']))).toBe('A held edit');
   });
 
   it("B's screen carries A's held work (loaded from A's copy): keeping B's copy here keeps A's mark until a save lands", async () => {
@@ -838,18 +842,22 @@ describe('PR #79 r7 T19C: a save that writes over A\'s held copy here takes A\'s
     expect(localStorage.getItem(owedServerSaveKey(X))).toBe(mark);
   });
 
-  it("my own mark is never dropped when my copy is written over (only another person's): a failed save keeps it owed", async () => {
+  it("a newer server copy on open sets this browser's unsaved copy aside; a failed save of the saved book does not destroy the held copy", async () => {
     await open(X, { status: 503, email: B_MAIL });
     expect(await save()).toEqual({ kind: 'held' });
+    editLocalCopy(X, 'my unsaved edit');
     await closeBuilder();
-    const mark = localStorage.getItem(owedServerSaveKey(X));
-    expect(mark).not.toBeNull();
+    expect(localStorage.getItem(owedServerSaveKey(X))).not.toBeNull();
     newerServer();
     postReplies = [{ status: 500, body: { error: 'down' } }, { status: 500, body: { error: 'down' } }];
     await open(X, { email: B_MAIL });
-    await until(() => posts.length >= 1, 'my owed save');
     await flush(300);
-    expect(localStorage.getItem(owedServerSaveKey(X))).toBe(mark);
+    expect(posts).toHaveLength(0);
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
+    expect(fieldOf(JSON.parse(readHeldCopy((k) => localStorage.getItem(k), X)!.keys['mci_om_draft_']))).toBe('my unsaved edit');
+    expect((await save()).kind).not.toBe('saved');
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
+    expect(fieldOf(JSON.parse(readHeldCopy((k) => localStorage.getItem(k), X)!.keys['mci_om_draft_']))).toBe('my unsaved edit');
   });
 
   const renameInBuilder = async (Z: string) => {
@@ -881,16 +889,18 @@ describe('PR #79 r7 T19C: a save that writes over A\'s held copy here takes A\'s
     expect(localStorage.getItem(owedServerSaveKey(Z))).toBeNull();
   });
 
-  it("nothing is dropped while who is signed in is not known: a failed save with no session keeps A's mark", async () => {
-    const mark = await aHoldsX();
+  it("a failed save with no session does not apply or destroy A's set-aside copy", async () => {
+    await aHoldsX();
     newerServer();
     postReplies = [{ status: 500, body: { error: 'down' } }, { status: 500, body: { error: 'down' } }];
     await open(X);
     await flush(300);
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
     if (posts.length === 0) expect((await save()).kind).toBe('browser-only');
     await flush(200);
     expect(posts.length).toBeGreaterThanOrEqual(1);
-    expect(localStorage.getItem(owedServerSaveKey(X))).toBe(mark);
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
+    expect(fieldOf(JSON.parse(readHeldCopy((k) => localStorage.getItem(k), X)!.keys['mci_om_draft_']))).toBe('A held edit');
   });
 
   it("a mark left at sign-in records the copy that holds its work: B opens it from this browser and a failed save keeps it", async () => {
@@ -976,7 +986,7 @@ describe('PR #79 r6 S1: hold lift and load compare in server time (Date header)'
     nav.restore();
   });
 
-  it('T18N: this tab 300 s slow, own save just before the hold, nothing saved elsewhere: no notice, reloads; the reload keeps the held edit and sends it', async () => {
+  it('T18N: this tab 300 s slow, own save just before the hold, nothing saved elsewhere: no notice, reloads; the reload opens the saved book and sets the held edit aside', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     vi.setSystemTime(B0);
     serverSkewMs = 300_000;
@@ -993,7 +1003,7 @@ describe('PR #79 r6 S1: hold lift and load compare in server time (Date header)'
     expect(notice()).toBeNull();
     expect(nav.count()).toBe(1);
     nav.restore();
-    // The reload: this browser's copy (own held edit) is newer in server time and is kept and sent.
+    // The reload: the saved book opens; the held edit is set aside and is not sent by itself.
     await closeBuilder();
     getStatus = 200;
     window.history.replaceState({}, '', '/om-builder?doc=' + X);
@@ -1003,8 +1013,10 @@ describe('PR #79 r6 S1: hold lift and load compare in server time (Date header)'
       root = createRoot(host);
       root.render(createElement(OmBuilder));
     });
-    await untilRounds(() => results.length >= 2, 'the owed save after the reload');
-    expect(posts.map(fieldOf)).toEqual(['own held edit']);
+    await untilRounds(() => heldCopyNotice(localStorage, X) === 'kept' || posts.length > 0, 'the open after reload');
+    expect(posts).toHaveLength(0);
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
+    expect(fieldOf(JSON.parse(readHeldCopy((k) => localStorage.getItem(k), X)!.keys['mci_om_draft_']))).toBe('own held edit');
     expect(localStorage.getItem(owedServerSaveKey(X))).toBeNull();
   });
 
@@ -1385,7 +1397,7 @@ describe('the newer-copy notice takes focus only after a save the person or the 
     ed.remove();
   });
 
-  it('a book that opens already stale (its unsent copy refused by the sync on open) focuses the notice', async () => {
+  it('a book that opens with an unsent local copy opens the saved book and does not sync that copy', async () => {
     const serverAt = '2026-11-18T10:00:00.000Z';
     getDraft = { fields: { r0aField: 'server copy' }, ctx: { documentNumber: X, projectType: 'TRT' }, updatedAt: serverAt, serverVersion: serverAt };
     localStorage.setItem('mci_om_draft_' + X, JSON.stringify({ documentNumber: X, ctx: { documentNumber: X, projectType: 'TRT' }, fields: { r0aField: 'kept here, never sent' }, status: 'draft', savedAt: new Date().toISOString() }));
@@ -1393,10 +1405,11 @@ describe('the newer-copy notice takes focus only after a save the person or the 
     localStorage.setItem('mci_carta_autosave', '1');
     postReplies = [STALE];
     await open(X);
-    await until(() => !!box(), 'the notice');
-    await flush(50);
-    expect((posts[0] as { baseVersion?: string }).baseVersion).toBe('2026-11-18T09:00:00.000Z');
-    expect(document.activeElement).toBe(box());
+    await flush(400);
+    expect(posts).toHaveLength(0);
+    expect(box()).toBeNull();
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
+    expect(fieldOf(JSON.parse(readHeldCopy((k) => localStorage.getItem(k), X)!.keys['mci_om_draft_']))).toBe('kept here, never sent');
   });
 });
 

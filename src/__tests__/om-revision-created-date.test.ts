@@ -129,7 +129,7 @@ describe('default revision row date', () => {
     const server = { fields: {}, revisionRows: [], updatedAt: '2026-10-01T00:00:00.000Z', createdAt: CREATED_AT };
     const local = { fields: { s1_1_1: 'Local.' }, revisionRows: [], savedAt: '2026-10-19T00:00:00.000Z' };
     expect(resolveDraftForLoad(server, local)?.createdAt).toBe(CREATED_AT);
-    expect(resolveDraftForLoad(local, server)?.createdAt).toBe(CREATED_AT);
+    expect(resolveDraftForLoad(server, { ...local, createdAt: undefined })?.createdAt).toBe(CREATED_AT);
   });
 
   it('load: loadBook returns the server row createdAt, also when the Drive copy wins', async () => {
