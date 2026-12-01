@@ -2,12 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BLANK_UNSAVED_PREFIX,
   blankFromIdentity,
+  clearHeldCopyNotice,
+  heldCopyFile,
+  heldCopyNotice,
   isBlankUnsaved,
   KEEP_RECENT,
   localCopyFingerprint,
   markCopyConfirmed,
   pruneLocalBookCopies,
   pruneLocalBookCopiesWithServer,
+  readHeldCopyRaw,
+  setAsideLocalCopy,
   SYNCED_PREFIX,
 } from '@/lib/om-local-book-cache';
 import { applyLocalDraftSidecars, persistOmDraftLocal } from '@/lib/om-builder-autosave';
@@ -281,5 +286,62 @@ describe('Dashboard bulk delete confirm (F11)', () => {
       'Delete 5 draft(s)?\n\nThe books are deleted from Leviathan, with any Google Drive copy, and so are their register entries. ' +
         'Their document numbers can be used again. Cannot be undone.'
     );
+  });
+});
+
+describe('a local copy put aside because its template differs', () => {
+  const doc = 'MCI–PS-9999997–HELDCOPY–OMM–REV0.1';
+  const draft = JSON.stringify({ documentNumber: doc, ctx: { psTemplateId: 'ps-wtp' }, fields: { s1: 'Foreign stock text' } });
+
+  it('the download file is the exact held bytes, and the notice mark stays until download', () => {
+    const s = quotaStore();
+    s.setItem('mci_om_draft_' + doc, draft);
+    s.setItem('mci_om_owed_server_save_' + doc, '1');
+    const outcome = setAsideLocalCopy(s, doc, Date.parse('2026-12-01T18:00:00.000Z'));
+    expect(outcome).toEqual({ stored: 'kept', held: expect.any(String) });
+    if (!outcome) throw new Error('expected a set-aside');
+    const raw = readHeldCopyRaw((k) => s.getItem(k), doc);
+    expect(raw).toBe(outcome.held);
+    expect(raw).toContain('Foreign stock text');
+    const file = heldCopyFile(raw!, doc);
+    expect(file.body).toBe(raw);
+    expect(file.body).toBe(outcome.held);
+    expect(file.type).toBe('application/json');
+    expect(file.name).toMatch(/browser-copy\.json$/);
+    // Dismiss does not use up the mark: a later open still sees it.
+    expect(heldCopyNotice(s, doc)).toBe('kept');
+    expect(heldCopyNotice(s, doc)).toBe('kept');
+    expect(s.getItem('mci_om_draft_' + doc)).toBeNull();
+    // After they have the file, the notice does not return. Nothing was applied onto the book.
+    clearHeldCopyNotice(s, doc);
+    expect(heldCopyNotice(s, doc)).toBeNull();
+    expect(s.getItem('mci_om_draft_' + doc)).toBeNull();
+    expect(readHeldCopyRaw((k) => s.getItem(k), doc)).toBe(raw);
+  });
+
+  it('when the copy cannot be stored, the result is failed and the notice is not "kept"', () => {
+    const draftKey = 'mci_om_draft_' + doc;
+    const heldKey = 'mci_om_held_copy_' + doc;
+    const held = JSON.stringify({ documentNumber: doc, heldAt: new Date().toISOString(), keys: { 'mci_om_draft_': draft } });
+    const otherKey = 'other';
+    const otherVal = 'x'.repeat(40);
+    // Room for the live copy plus the filler, but not for the slightly larger held record after the live copy is dropped.
+    const limit = otherKey.length + otherVal.length + draftKey.length + draft.length;
+    expect(otherKey.length + otherVal.length + heldKey.length + held.length).toBeGreaterThan(limit);
+    const s = quotaStore(limit);
+    s.setItem(otherKey, otherVal);
+    s.setItem(draftKey, draft);
+    const outcome = setAsideLocalCopy(s, doc);
+    expect(outcome).toEqual({ stored: 'failed', held: expect.any(String) });
+    if (!outcome) throw new Error('expected a set-aside');
+    expect(outcome.held).toContain('Foreign stock text');
+    expect(s.getItem('mci_om_held_copy_' + doc)).toBeNull();
+    expect(heldCopyNotice(s, doc)).toBe('failed');
+    expect(heldCopyNotice(s, doc)).toBe('failed');
+    expect(s.getItem('mci_om_draft_' + doc)).toBeNull();
+    // The file they can still take this visit is the exact bytes that could not be stored.
+    expect(heldCopyFile(outcome.held, doc).body).toBe(outcome.held);
+    clearHeldCopyNotice(s, doc);
+    expect(heldCopyNotice(s, doc)).toBeNull();
   });
 });

@@ -23,7 +23,7 @@ import {
   localCopyIdentityDiffers,
   sameBookIdentity,
 } from '@/lib/om-book-identity';
-import { readHeldCopy, setAsideLocalCopy, takeHeldCopyNotice } from '@/lib/om-local-book-cache';
+import { heldCopyNotice, readHeldCopy, setAsideLocalCopy } from '@/lib/om-local-book-cache';
 import { selectOmTemplate } from '@/lib/om-template-select';
 import { getOmTemplate } from '@/lib/om-template';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
@@ -59,9 +59,10 @@ function openAsBuilderDoes(server: Book | null, opts: { store?: ReturnType<typeo
   const openedCtx = boot.ctx as Ctx;
   let parsed = normalizeContext(openedCtx)!;
   let local: Book | null = opts.local ?? null;
-  let setAside = false;
+  let setAside: 'kept' | 'failed' | false = false;
   if (server && local && localCopyIdentityDiffers(server.ctx, local.ctx, doc)) {
-    setAside = setAsideLocalCopy(store, doc);
+    const outcome = setAsideLocalCopy(store, doc);
+    setAside = outcome ? outcome.stored : false;
     local = null;
   }
   const draft = resolveDraftForLoad(
@@ -238,13 +239,13 @@ describe('every builder: identity on open is the server copy\'s', () => {
       expect(resolveDraftForLoad(server, local)).toBe(server);
       const store = memStore({ ['mci_om_draft_' + doc]: JSON.stringify(local), ['mci_om_owed_server_save_' + doc]: '1' });
       const opened = openAsBuilderDoes(server, { store, local });
-      expect(opened.setAside).toBe(true);
+      expect(opened.setAside).toBe('kept');
       expect(opened.fields?.s1).toBe('Saved body s1');
       expect(store.getItem('mci_om_draft_' + doc)).toBeNull();
       expect(store.getItem('mci_om_owed_server_save_' + doc)).toBeNull();
       expect(JSON.parse(readHeldCopy(store.getItem, doc)!.keys['mci_om_draft_']).fields.s1).toBe('Foreign stock text');
-      expect(takeHeldCopyNotice(store, doc)).toBe(true);
-      expect(takeHeldCopyNotice(store, doc)).toBe(false);
+      expect(heldCopyNotice(store, doc)).toBe('kept');
+      expect(heldCopyNotice(store, doc)).toBe('kept');
       // Only an explicit change (a Blank Doc not saved yet) lets another identity win.
       expect(localCopyWins(server, local, 0, { identityChange: true })).toBe(true);
     }
@@ -353,7 +354,7 @@ describe('real print shapes: stale context of another division prints the same b
     const local: Book = { ...book, ctx: stale, fields: { s1: 'Foreign stock text' }, updatedAt: '2026-12-02T00:00:00.000Z' };
     const store = memStore({ mci_om_context: JSON.stringify(stale), ['mci_om_draft_' + doc]: JSON.stringify(local) });
     const opened = openAsBuilderDoes(book, { store, local });
-    expect(opened.setAside).toBe(true);
+    expect(opened.setAside).toBe('kept');
     expect(printOf(opened)).toBe(cleanHtml);
     expect(sameBookIdentity(opened.ctx as never, book.ctx, doc)).toBe(true);
   });

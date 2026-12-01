@@ -64,7 +64,8 @@ import {
   pictureCount,
   pruneLocalBookCopiesWithServer,
   setAsideLocalCopy,
-  takeHeldCopyNotice,
+  heldCopyNotice,
+  readHeldCopyRaw,
 } from '@/lib/om-local-book-cache';
 import { IDENTITY_CHANGE_KEY, localCopyIdentityDiffers } from '@/lib/om-book-identity';
 import { OmHeldCopyNotice } from './OmHeldCopyNotice';
@@ -199,7 +200,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   // The hold lifted, but the server copy was saved elsewhere after this tab's held save: stay, and say so.
   const [newerElsewhere, setNewerElsewhere] = useState(false);
   // This browser's copy had another template identity than the server copy: it was put aside on open.
-  const [heldCopy, setHeldCopy] = useState(false);
+  const [heldCopy, setHeldCopy] = useState<null | { kind: 'kept' | 'failed'; bytes: string | null; documentNumber: string }>(null);
   const newerElsewhereRef = useRef(false);
   newerElsewhereRef.current = newerElsewhere;
   // Why the newer-elsewhere notice shows: the server refused a save as stale (another tab or computer
@@ -1203,11 +1204,12 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         // (an explicit change on this number) opens with another one.
         const identityChange = blankPendingRef.current;
         const serverIdentityCtx = serverDraft?.ctx && !identityChange ? serverDraft.ctx : undefined;
+        let sessionAside: ReturnType<typeof setAsideLocalCopy> = false;
         if (serverDraft && localDraft && !identityChange && localCopyIdentityDiffers(serverDraft.ctx, localDraft.ctx, parsed.documentNumber)) {
           // A copy made here under another division's or template's context: never shown, merged or
-          // sent. It is put aside (not deleted) and the page says so.
+          // sent. It is put aside (not applied) and the page says so.
           try {
-            setAsideLocalCopy(localStorage, parsed.documentNumber);
+            sessionAside = setAsideLocalCopy(localStorage, parsed.documentNumber);
           } catch {
             // No localStorage: the copy is not used either way.
           }
@@ -1215,8 +1217,15 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           localSavedAt = undefined;
         }
         try {
-          // Put aside here or by the Drafts list just before this open.
-          if (takeHeldCopyNotice(localStorage, parsed.documentNumber) && !cancelled) setHeldCopy(true);
+          // Put aside here or by the Drafts list just before this open. The mark stays until
+          // they have the file (Download copy); Dismiss only hides the banner for this visit.
+          const kind = heldCopyNotice(localStorage, parsed.documentNumber) ?? (sessionAside ? sessionAside.stored : null);
+          if (kind && !cancelled) {
+            const bytes =
+              (sessionAside ? sessionAside.held : null) ??
+              (kind === 'kept' ? readHeldCopyRaw((k) => localStorage.getItem(k), parsed.documentNumber) : null);
+            setHeldCopy({ kind, bytes, documentNumber: parsed.documentNumber });
+          }
         } catch {
           // No localStorage: nothing was put aside.
         }
@@ -1788,7 +1797,15 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     <OmBuilderCanvas
       checkPanel={
         <>
-        {heldCopy ? <OmHeldCopyNotice onDismiss={() => setHeldCopy(false)} /> : null}
+        {heldCopy ? (
+          <OmHeldCopyNotice
+            kind={heldCopy.kind}
+            documentNumber={heldCopy.documentNumber}
+            heldBytes={heldCopy.bytes}
+            onDismiss={() => setHeldCopy(null)}
+            onDownloaded={() => setHeldCopy(null)}
+          />
+        ) : null}
         {newerCopyNotice}
         <OmCheckPanel
           key={ctx.documentNumber}
