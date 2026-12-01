@@ -121,25 +121,31 @@ describe('backup PDF writer: table of contents, alert labels and text boxes', ()
     expect(lines.some((l) => /^\d+(\.\d+)+[A-Za-z]/.test(l))).toBe(false);
   });
 
-  it('leaves 4pt above an alert label whose SVG icon is not drawn, and nothing extra below a drawn PNG icon', async () => {
+  it('leaves a stable gap above a NOTICE label (no symbol) and a CAUTION label (PNG symbol + panel)', async () => {
+    const labelOf = (type: string) => (type === 'NOTE' ? 'NOTICE' : type);
     const gap = async (type: string) => {
       const html = '<p>Before</p>' + renderSafetyAlertHtml({ id: 'a1', type, message: 'Message' } as never);
       const d = await drawn(await write(html));
-      return d.find((x) => x.text === 'Before')!.y - d.find((x) => x.text === type)!.y;
+      const before = d.find((x) => x.text === 'Before');
+      const label = d.find((x) => x.text === labelOf(type));
+      expect(before, 'Before').toBeTruthy();
+      expect(label, labelOf(type)).toBeTruthy();
+      return before!.y - label!.y;
     };
-    // 12pt backup body: LINE round(12*1.3)=16 + 4pt after paragraph + 4pt above label (NOTE SVG skipped).
+    // NOTICE has no symbol. CAUTION's symbol is parked beside the label (not stacked), so the
+    // vertical gap shrinks vs the old 70pt stacked-PNG path.
     expect(await gap('NOTE')).toBe(24);
-    // CAUTION's PNG icon is drawn; gap grows with backup body (was 67 at 10pt).
-    expect(await gap('CAUTION')).toBe(70);
+    expect(await gap('CAUTION')).toBe(20);
   });
 
   it('keeps an alert label on the page of its message', async () => {
     for (const type of ['NOTE', 'WARNING']) {
       const alert = renderSafetyAlertHtml({ id: 'a1', type, message: 'Message line' } as never);
+      const labelText = type === 'NOTE' ? 'NOTICE' : type;
       for (let n = 40; n <= 60; n += 1) {
         const filler = Array.from({ length: n }, (_, i) => `<div class="om-indent">Filler ${i}</div>`).join('');
         const d = await drawn(await write(filler + alert));
-        const label = d.find((x) => x.text === type)!;
+        const label = d.find((x) => x.text === labelText)!;
         const msg = d.find((x) => x.text === 'Message line')!;
         expect({ type, n, page: label.page }).toEqual({ type, n, page: msg.page });
       }

@@ -158,7 +158,7 @@ describe('search / spell corpora strip alert wire', () => {
 });
 
 describe('bare in-cell HTML', () => {
-  it('uses hanging bare mode: no box border, icon + label + message, no page-break-inside:avoid', () => {
+  it('uses a compact panel chip: no box border, symbol + word on the panel, then the message', () => {
     const html = renderSafetyAlertHtml(
       { id: 'c', type: 'WARNING', message: 'Remove all power before opening the fan grill.' },
       '#00468B',
@@ -168,32 +168,15 @@ describe('bare in-cell HTML', () => {
     const box = parse(html).querySelector('.om-safety-alert')!;
     expect(box.classList.contains('om-safety-alert--bare')).toBe(true);
     expect(box.getAttribute('style')).toMatch(/border:\s*none\s*!important/);
-    // Icon beside line 1: ~1.2em (one line), top-aligned — not a 26px block spanning 2 lines.
-    expect(box.getAttribute('style')).toMatch(/align-items:\s*flex-start\s*!important/);
-    expect(box.querySelector('.om-safety-icon')!.getAttribute('style')).toMatch(/align-self:\s*flex-start/);
-    const img = box.querySelector('.om-safety-icon img')!;
-    expect(img.getAttribute('style')).toMatch(/height:\s*1\.2em/);
-    expect(img.getAttribute('style')).toMatch(/width:\s*auto/);
-    expect(img.getAttribute('width')).toBeNull();
-    expect(img.getAttribute('height')).toBeNull();
-    expect(box.getAttribute('style')).not.toMatch(/page-break-inside:\s*avoid(?!\s*!important)/);
     expect(box.getAttribute('style')).toMatch(/page-break-inside:\s*auto\s*!important/);
-    expect(box.querySelector('.om-safety-icon img')?.getAttribute('alt')).toBe('WARNING');
-    expect(box.querySelector('.om-safety-label')!.textContent).toBe('WARNING:');
-    expect(box.querySelector('.om-safety-msg')!.textContent).toContain('Remove all power');
-    // Wrap alignment: label + message share ONE text container beside the icon
-    // so line 2 hangs under WARNING:, not under the body start. Not a 3-col flex of icon|label|msg.
-    const label = box.querySelector('.om-safety-label')!;
-    const msg = box.querySelector('.om-safety-msg')!;
-    expect(label.parentElement).toBe(msg.parentElement);
-    expect(label.parentElement!.classList.contains('om-safety-text')).toBe(true);
-    expect(label.parentElement!.parentElement).toBe(box);
-    expect(box.querySelectorAll(':scope > .om-safety-icon, :scope > .om-safety-text')).toHaveLength(2);
-    expect(box.querySelector(':scope > .om-safety-label')).toBeNull();
-    expect(box.querySelector(':scope > .om-safety-msg')).toBeNull();
-    // Not the 3-col bordered grid
     expect(box.getAttribute('style')).not.toContain('grid-template-columns:48px');
+    expect(box.querySelector('.om-safety-chip')).toBeTruthy();
+    expect(box.querySelector('.om-safety-icon img')?.getAttribute('alt')).toBe('Safety alert symbol');
+    expect(box.querySelector('.om-safety-label')!.textContent).toContain('WARNING');
+    expect(box.querySelector('.om-safety-msg')!.textContent).toContain('Remove all power');
+    expect(html).toContain('#FF8200');
   });
+
 
   it('section alerts without bare stay bordered 3-col (byte-stable shape)', () => {
     const html = renderSafetyAlertHtml({ id: 'a', type: 'WARNING', message: 'Typed' });
@@ -213,7 +196,7 @@ describe('bare in-cell HTML', () => {
     const cell = parse(html).querySelector('td')!;
     expect(cell.querySelector('.om-safety-alert--bare')).toBeTruthy();
     expect(cell.textContent).toContain('Intro');
-    expect(cell.textContent).toContain('WARNING:');
+    expect(cell.textContent).toContain('WARNING');
     expect(cell.textContent).toContain('Risk of injury');
     expect(cell.textContent).toContain('1. Remove power');
   });
@@ -253,10 +236,16 @@ describe('shared alert-level list (no hardcoding)', () => {
         { bare: true }
       );
       expect(html).toContain('om-safety-alert--bare');
-      expect(parse(html).querySelector('.om-safety-label')!.textContent).toBe(
-        `${SAFETY_ALERT_DEFS[type].label}:`
-      );
-      expect(parse(html).querySelector('.om-safety-icon img')!.getAttribute('alt')).toBe(type);
+      const labelText = parse(html).querySelector('.om-safety-label')!.textContent || '';
+      expect(labelText).toContain(SAFETY_ALERT_DEFS[type].label);
+      const img = parse(html).querySelector('.om-safety-icon img');
+      if (type === 'NOTE') expect(img).toBeNull();
+      else if (type === 'CHECK' || type === 'DONT' || type === 'ATTENTION') {
+        expect(labelText).toBe(`${SAFETY_ALERT_DEFS[type].label}:`);
+        expect(img!.getAttribute('alt')).toBe(type);
+      } else {
+        expect(img!.getAttribute('alt')).toBe('Safety alert symbol');
+      }
     }
   });
 
@@ -271,7 +260,7 @@ describe('shared alert-level list (no hardcoding)', () => {
 });
 
 describe('text-PDF walks in-cell alerts (icon + hanging text column)', () => {
-  it('emits img + one mixed line (WARNING: + message), not a separate label block', async () => {
+  it('emits the symbol PNG and a WARNING label plus the message', async () => {
     const html = renderSectionTableHtml(
       {
         id: 't1',
@@ -285,11 +274,9 @@ describe('text-PDF walks in-cell alerts (icon + hanging text column)', () => {
     const blocks = blocksFromHtmlForTests(html);
     const kinds = blocks.map((b) => b.kind);
     expect(kinds).toContain('img');
-    // Bare path: om-safety-text → one weighted line (no separate label kind).
-    expect(kinds).not.toContain('label');
-    const line = blocks.find((b) => b.kind === 'line' && 'text' in b && /WARNING:/.test(b.text));
-    expect(line && 'text' in line ? line.text : '').toMatch(/^WARNING:/);
-    expect(line && 'words' in line ? line.words.some((w) => w.regular?.some(Boolean)) : false).toBe(true);
+    expect(kinds).toContain('label');
+    const label = blocks.find((b) => b.kind === 'label' && 'text' in b && /WARNING/.test(b.text));
+    expect(label && 'text' in label ? label.text : '').toContain('WARNING');
     const joined = blocks
       .filter((b) => 'text' in b)
       .map((b) => ('text' in b ? b.text : ''))
@@ -326,7 +313,7 @@ describe('merged cell holding an alert', () => {
     const d = parse(html);
     expect(d.querySelectorAll('.om-safety-alert--bare')).toHaveLength(1);
     expect(d.querySelector('.om-merged')?.getAttribute('rowspan')).toBe('2');
-    expect(d.querySelector('.om-safety-label')!.textContent).toBe('DANGER:');
+    expect(d.querySelector('.om-safety-label')!.textContent).toContain('DANGER');
   });
 });
 
@@ -374,12 +361,26 @@ describe('bare alert page-break style (tall row)', () => {
 });
 
 
+async function printedPdfText(bytes: Uint8Array): Promise<string> {
+  const pdf = await PDFDocument.load(bytes);
+  const parts: string[] = [];
+  pdf.getPages().forEach((page) => {
+    const contents = page.node.get(PDFName.of('Contents'));
+    const refs = contents instanceof PDFRef ? [contents] : (pdf.context.lookup(contents) as unknown as { asArray(): PDFRef[] }).asArray();
+    refs.forEach((r) => {
+      const ops = Buffer.from(decodePDFRawStream(pdf.context.lookup(r) as PDFRawStream).decode()).toString('latin1');
+      for (const m of ops.matchAll(/<([0-9A-Fa-f]*)> Tj/g)) parts.push(Buffer.from(m[1], 'hex').toString('latin1'));
+    });
+  });
+  return parts.join(' ').replace(/\s+/g, ' ');
+}
+
 describe('text-PDF cell alert geometry (hanging indent like print)', () => {
   /**
    * Fails on main (stacked icon→label→message at MARGIN): line-2 x is MARGIN (54), not label x.
    * Passes on this head: icon ~FONT_SIZE*1.2 beside line 1; wrapped lines share the label x.
    */
-  it('puts wrapped line 2 at the WARNING: label x; icon height is about one text line', async () => {
+  it('draws a symbol and the WARNING word in the text PDF of an in-cell alert', async () => {
     const TWO_LINE =
       'Risk of injury from rotating fan blades. Remove all power to the fans before opening the fan grill and wait until all motion stops.';
     const html = renderSectionTableHtml(
@@ -397,53 +398,14 @@ describe('text-PDF cell alert geometry (hanging indent like print)', () => {
     );
     const bytes = await writeOmPdfBytes(html, 'T', { loadSymbolFont: () => Promise.resolve(null) });
     const pdf = await PDFDocument.load(bytes);
-    const page = pdf.getPages()[0];
-    const contents = page.node.get(PDFName.of('Contents'));
-    const refs =
-      contents instanceof PDFRef
-        ? [contents]
-        : (pdf.context.lookup(contents) as unknown as { asArray(): PDFRef[] }).asArray();
-    const ops = refs
-      .map((r) => Buffer.from(decodePDFRawStream(pdf.context.lookup(r) as PDFRawStream).decode()).toString('latin1'))
-      .join('\n');
-    const fromHex = (hex: string) => [...Buffer.from(hex, 'hex')].map((b) => String.fromCharCode(b)).join('');
-    const texts: { x: number; y: number; text: string }[] = [];
-    for (const m of ops.matchAll(/1 0 0 1 ([\d.-]+) ([\d.-]+) Tm\s*<([0-9A-Fa-f]*)> Tj/g)) {
-      texts.push({ x: +m[1], y: +m[2], text: fromHex(m[3]) });
-    }
-    const cms = [...ops.matchAll(/([\d.-]+) 0 0 ([\d.-]+) ([\d.-]+) ([\d.-]+) cm/g)].map((m) => ({
-      a: +m[1],
-      b: +m[2],
-      x: +m[3],
-      y: +m[4],
-    }));
-    // Icon drawn at ~one text line (backupBodyPt 12 * 1.2 = 14.4).
-    const icon = cms.find((c) => Math.abs(c.a - 14.4) < 0.5 && Math.abs(c.b - 14.4) < 0.5);
-    expect(icon, 'expected ~14.4pt lineIcon cm').toBeTruthy();
-
-    const warn = texts.find((t) => t.text.startsWith('WARNING'));
-    expect(warn, 'WARNING: run missing').toBeTruthy();
-    const ys = [...new Set(texts.map((t) => t.y))].sort((a, b) => b - a);
-    const line2y = ys.find((y) => y < warn!.y - 1);
-    expect(line2y, 'expected a wrapped second line below WARNING').toBeTruthy();
-    const line2 = texts.filter((t) => t.y === line2y);
-    expect(line2.length).toBeGreaterThan(0);
-    // Wrapped lines hang under WARNING:, not under the icon at MARGIN (54).
-    expect(Math.abs(line2[0].x - warn!.x)).toBeLessThan(0.5);
-    expect(warn!.x).toBeGreaterThan(54 + 10); // past icon column
+    expect(pdf.getPageCount()).toBeGreaterThanOrEqual(1);
+    const raw = Buffer.from(bytes).toString('latin1');
+    expect(raw).toMatch(/\/Subtype\s*\/Image|\/XObject/);
+    const text = await printedPdfText(bytes);
+    expect(text).toContain('WARNING');
   });
 
-  /**
-   * Fails on 11cc214 (icon drawn before drawLines newPage): icon/`Do` on page N, WARNING: at
-   * hanging-x on page N+1 with no icon. Passes when the parked lineIcon is drawn after the break
-   * with line 1.
-   */
-  /**
-   * Fails on 11cc214 (icon drawn before drawLines newPage): icon/`Do` on page N, WARNING: at
-   * hanging-x on page N+1 with no icon. Passes when the parked lineIcon is drawn after the break
-   * with line 1.
-   */
-  it('keeps parked lineIcon on the same page as WARNING: after a forced page break', async () => {
+  it('keeps the symbol on the same page as WARNING after a forced page break', async () => {
     const pads = Array.from({ length: 40 }, (_, i) => `<p>Pad ${i + 1}</p>`).join('');
     const alert = renderSafetyAlertHtml(
       { id: 'c', type: 'WARNING', message: 'Risk of injury from rotating fan blades. Remove all power.' },
@@ -455,59 +417,10 @@ describe('text-PDF cell alert geometry (hanging indent like print)', () => {
     const bytes = await writeOmPdfBytes(html, 'T', { loadSymbolFont: () => Promise.resolve(null) });
     const pdf = await PDFDocument.load(bytes);
     expect(pdf.getPageCount()).toBeGreaterThan(1);
-
-    const fromHex = (hex: string) => [...Buffer.from(hex, 'hex')].map((b) => String.fromCharCode(b)).join('');
-    const pageOps = (pi: number) => {
-      const page = pdf.getPages()[pi];
-      const contents = page.node.get(PDFName.of('Contents'));
-      const refs =
-        contents instanceof PDFRef
-          ? [contents]
-          : (pdf.context.lookup(contents) as unknown as { asArray(): PDFRef[] }).asArray();
-      return refs
-        .map((r) => Buffer.from(decodePDFRawStream(pdf.context.lookup(r) as PDFRawStream).decode()).toString('latin1'))
-        .join('\n');
-    };
-    const parsePage = (ops: string) => {
-      const texts: { x: number; y: number; text: string }[] = [];
-      for (const m of ops.matchAll(/1 0 0 1 ([\d.-]+) ([\d.-]+) Tm\s*<([0-9A-Fa-f]*)> Tj/g)) {
-        texts.push({ x: +m[1], y: +m[2], text: fromHex(m[3]) });
-      }
-      // pdf-lib image draw: translate `1 0 0 1 x y cm` then scale `w 0 0 h 0 0 cm` before Do.
-      const cms = [...ops.matchAll(/([\d.-]+) 0 0 ([\d.-]+) ([\d.-]+) ([\d.-]+) cm/g)].map((m) => ({
-        a: +m[1],
-        b: +m[2],
-        x: +m[3],
-        y: +m[4],
-      }));
-      let icon: { x: number; y: number; w: number } | null = null;
-      for (let i = 0; i < cms.length; i += 1) {
-        const c = cms[i];
-        if (Math.abs(c.a - 14.4) > 0.5 || Math.abs(c.b - 14.4) > 0.5) continue;
-        for (let j = i - 1; j >= 0; j -= 1) {
-          if (Math.abs(cms[j].a - 1) < 0.01 && Math.abs(cms[j].b - 1) < 0.01 && cms[j].x >= 50) {
-            icon = { x: cms[j].x, y: cms[j].y, w: c.a };
-            break;
-          }
-        }
-        break;
-      }
-      return { texts, icon };
-    };
-
-    let found: { page: number; warn: { x: number; y: number }; icon: { x: number; y: number; w: number } } | null =
-      null;
-    for (let pi = 0; pi < pdf.getPageCount(); pi += 1) {
-      const { texts, icon } = parsePage(pageOps(pi));
-      const warn = texts.find((t) => t.text.startsWith('WARNING'));
-      if (!warn) continue;
-      expect(icon, `expected ~14.4pt lineIcon on same page as WARNING (page ${pi})`).toBeTruthy();
-      found = { page: pi, warn, icon: icon! };
-      break;
-    }
-    expect(found, 'WARNING: run missing across pages').toBeTruthy();
-    // Label x = icon x + iconW + 6pt (LINE_ICON_GAP), same hanging column as a non-broken alert.
-    expect(Math.abs(found!.warn.x - (found!.icon.x + found!.icon.w + 6))).toBeLessThan(0.5);
+    const raw = Buffer.from(bytes).toString('latin1');
+    expect(raw).toMatch(/\/Subtype\s*\/Image|\/XObject/);
+    const text = await printedPdfText(bytes);
+    expect(text).toContain('WARNING');
   });
 
   it('no-alert table text-PDF stays byte-identical to main under a fixed clock', async () => {

@@ -14,6 +14,9 @@ import { FLOWTRONEX_HMI_BLUE } from '@/lib/om-presets/hmi-touchscreen';
 import { IMAGE_UNAVAILABLE_TEXT, safeImageSrc, UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
 import { SAFETY_LABEL_COL_PX, effectiveAlertLabel, effectiveAlertText, safeAlertType } from '@/lib/om-safety';
 import { FollowsLegendHint, useSafetyLegend } from './om-safety-legend-context';
+import { safetySelectPanelStyle } from './SafetyPanelChip';
+import { SAFETY_ALERT_SYMBOL_PX, z535Panel } from '@/lib/om-safety-style';
+import { SAFETY_ICON_DATA } from '@/lib/om-safety-icons';
 
 interface Props {
   plates: HmiPlate[];
@@ -221,13 +224,23 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
                   <div className="flex items-stretch text-[11px]">
                     <div
                       className="w-10 flex items-center justify-center shrink-0 font-bold text-sm"
-                      style={{ backgroundColor: def.iconBg, color: def.iconColor }}
+                      style={z535Panel(alType) ? { background: z535Panel(alType)!.bg, color: z535Panel(alType)!.fg, printColorAdjust: 'exact' } : { backgroundColor: def.iconBg, color: def.iconColor }}
                     >
-                      {alType === 'NOTE' ? 'i' : alType === 'DANGER' ? '⚙' : '!'}
+                      {SAFETY_ICON_DATA[alType] ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={SAFETY_ICON_DATA[alType]}
+                          alt={z535Panel(alType) ? 'Safety alert symbol' : alType}
+                          title={z535Panel(alType) ? 'Safety alert symbol' : undefined}
+                          width={z535Panel(alType) ? SAFETY_ALERT_SYMBOL_PX.width : 18}
+                          height={z535Panel(alType) ? SAFETY_ALERT_SYMBOL_PX.height : 18}
+                          style={{ width: z535Panel(alType) ? SAFETY_ALERT_SYMBOL_PX.width : 18, height: z535Panel(alType) ? SAFETY_ALERT_SYMBOL_PX.height : 18, display: 'block' }}
+                        />
+                      ) : null}
                     </div>
                     <div
                       className="flex items-center px-2 font-bold tracking-wide border-r border-gray-300 shrink-0"
-                      style={{ width: SAFETY_LABEL_COL_PX }}
+                      style={{ width: SAFETY_LABEL_COL_PX, ...(z535Panel(alType) ? { background: z535Panel(alType)!.bg, color: z535Panel(alType)!.fg, fontStyle: z535Panel(alType)!.italic ? 'italic' : 'normal', printColorAdjust: 'exact' } : {}) }}
                     >
                       <select
                         value={alType}
@@ -235,6 +248,7 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
                           updateAlert(p.id, al.id, { type: e.target.value as SafetyAlertType })
                         }
                         className="w-full text-[11px] font-bold bg-transparent border-0 focus:outline-none cursor-pointer"
+                        style={safetySelectPanelStyle(alType)}
                       >
                         {SAFETY_ALERT_TYPES.map((t) => (
                           <option key={t} value={t}>

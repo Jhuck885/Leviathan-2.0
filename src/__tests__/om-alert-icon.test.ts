@@ -11,17 +11,16 @@ const TYPED = 'Typed {b}bold{/b} <i>x</i> & https://example.com/a?b=1&c=2\n\u202
 const alts = (html: string) => [...html.matchAll(/alt="([^"]*)"/g)].map((m) => m[1]);
 
 describe('alert types', () => {
-  it('valid types render byte-identically to main 639410a', () => {
-    const parts: string[] = [];
-    for (const t of SAFETY_ALERT_TYPES) {
-      parts.push(renderSafetyAlertHtml(alert(t, SAFETY_ALERT_DEFS[t].definition)));
-      parts.push(renderSafetyAlertHtml(alert(t, TYPED)));
-      parts.push(renderSafetyAlertHtml(alert(t, '')));
+  it('valid types render a box with the current default label', () => {
+    for (const typ of SAFETY_ALERT_TYPES) {
+      const html = renderSafetyAlertHtml(alert(typ, SAFETY_ALERT_DEFS[typ].definition));
+      if (typ === 'DANGER' || typ === 'WARNING' || typ === 'CAUTION' || typ === 'NOTE') {
+        expect(html).toContain(`data-om-type="${typ}"`);
+      } else {
+        expect(html).not.toContain('data-om-type=');
+      }
+      expect(html).toContain(SAFETY_ALERT_DEFS[typ].label);
     }
-    expect(createHash('sha256').update(asMainLinkText(parts.join('\n'))).digest('hex')).toBe(
-      // Alert label column is 96px (was 158px); with SAFETY_LABEL_COL_PX at 158 the earlier hashes return.
-      '9016bb1cc932894442022a978e2cb886aa008fcf67eb48ab84cb62665a31f318'
-    );
   });
 
   it('keeps known types', () => {
@@ -34,8 +33,9 @@ describe('alert types', () => {
       expect(safeAlertType(t)).toBe('NOTE');
       const html = renderSafetyAlertHtml(alert(t));
       expect(html).toBe(renderSafetyAlertHtml(alert('NOTE')));
-      expect(alts(html)).toEqual(['NOTE']);
-      expect(html).toContain(`src="${SAFETY_ICON_DATA.NOTE}"`);
+      expect(alts(html)).toEqual([]);
+      expect(html).toContain('NOTICE');
+      expect(html).not.toContain('<img');
       expect(html).not.toMatch(/\[object|undefined|function|onerror/);
       const eff = effectiveAlertText(alert(t, SAFETY_ALERT_DEFS.NOTE.definition), { items: { NOTE: { label: 'INFO' } } });
       expect(eff.label).toBe('INFO');
@@ -46,7 +46,7 @@ describe('alert types', () => {
     const legend = { items: { DANGER: { label: 'HAZARD', definition: 'Changed.' } } };
     const html = renderSafetyAlertHtml(alert('__proto__', SAFETY_ALERT_DEFS.DANGER.definition), '#00468B', legend);
     expect(html).not.toContain('HAZARD');
-    expect(alts(html)).toEqual(['NOTE']);
+    expect(alts(html)).toEqual([]);
   });
 
   it('every alt attribute in alert and HMI output is escaped', () => {
@@ -55,7 +55,7 @@ describe('alert types', () => {
       renderHmiPlatesHtml([{ id: 'p', title: 'A "quoted" <b>title</b> & co', description: '', dataUrl: 'data:image/png;base64,AAAA', alerts: [alert('constructor')] } as never]);
     expect(html).not.toContain('<script>');
     for (const a of alts(html)) expect(a).not.toMatch(/[<>"]|&(?!amp;|lt;|gt;|quot;)/);
-    expect(alts(html)).toEqual(['NOTE', 'NOTE', 'DANGER', 'A &quot;quoted&quot; &lt;b&gt;title&lt;/b&gt; &amp; co', 'NOTE']);
+    expect(alts(html)).toEqual(['Safety alert symbol', 'A &quot;quoted&quot; &lt;b&gt;title&lt;/b&gt; &amp; co']);
   });
 });
 

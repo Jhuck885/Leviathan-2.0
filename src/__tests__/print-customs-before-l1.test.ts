@@ -21,6 +21,7 @@ import {
   deletedMajorsBook,
   dropBook,
   moveInBook,
+  parsePrintHtml,
   printOf,
   tocAndBodyCustoms,
   twoMajorBook,
@@ -36,11 +37,26 @@ const customsOf = (book: Book) =>
     .filter((c) => !c.box && !c.page && !(book.sectionOverrides?.hidden || []).includes(c.id));
 /** The body's major headings ("Section 1.0 ..."), in order. */
 const majorHeadings = (html: string) =>
-  [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('h2[data-sec], h3[data-sec]')]
+  [...parsePrintHtml(html).querySelectorAll('h2[data-sec], h3[data-sec]')]
     .map((e) => /^Section (\d+)\.0\b/.exec((e.textContent || '').replace(/\s+/g, ' ').trim())?.[1])
     .filter((n): n is string => !!n);
 /** The added sections the editor canvas paints, in order (every major open). */
+const canvasCustomsMemo = new WeakMap<Book, Map<string, Promise<string[]>>>();
 async function canvasCustoms(book: Book, ids: Set<string>): Promise<string[]> {
+  const k = [...ids].sort().join('\0');
+  let by = canvasCustomsMemo.get(book);
+  if (!by) {
+    by = new Map();
+    canvasCustomsMemo.set(book, by);
+  }
+  const hit = by.get(k);
+  if (hit) return hit;
+  const built = canvasCustomsUncached(book, ids);
+  by.set(k, built);
+  return built;
+}
+
+async function canvasCustomsUncached(book: Book, ids: Set<string>): Promise<string[]> {
   const host = document.createElement('div');
   document.body.appendChild(host);
   const root = createRoot(host);

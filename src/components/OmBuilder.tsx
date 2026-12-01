@@ -1481,7 +1481,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         return;
       }
       const kids = customSubsections(target, all);
-      if (!window.confirm(levelChangeConfirmText(target, level, kids.length))) return;
+      if (!window.confirm(levelChangeConfirmText(target, level, kids.length, { level: e.placedLevel, num: e.placedNum }))) return;
       markBuilderEdited();
       setCustomSections((prev) => zipBuilderEdit(prev, e, tpl.fixed));
       // The user's level wins: a restore no longer takes this section (or its subsections) back.

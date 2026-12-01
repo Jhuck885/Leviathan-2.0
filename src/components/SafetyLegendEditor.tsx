@@ -1,24 +1,25 @@
 'use client';
 
 import { useState } from 'react';
-import { SAFETY_ICON_DATA } from '@/lib/om-safety-icons';
 import {
   defaultLegendText,
   legendEditText,
-  moveLegendItem,
   normalizeSafetyLegend,
+  resetLegendAll,
   resetLegendItem,
   resolveSafetyLegend,
   setLegendText,
   type SafetyLegendOverrides,
   type SafetyLegendType,
 } from '@/lib/om-safety-legend';
+import { SAFETY_LEGEND_DEFAULTS } from '@/lib/om-safety-legend-defaults';
+import { otherSignalWords, SafetyPanelChip } from './SafetyPanelChip';
 
 const btn =
   'text-[11px] font-semibold px-1.5 py-0.5 rounded border border-gray-300 bg-white hover:bg-gray-50 ' +
   'disabled:opacity-40 disabled:cursor-not-allowed';
 
-/** Section 1.3 safety legend: label, definition and order per alert. Only changes are stored. */
+/** Section 1.3 safety legend: label and definition per alert. Order, colour and symbol are fixed. */
 export function SafetyLegendEditor({
   value,
   onChange,
@@ -44,7 +45,7 @@ export function SafetyLegendEditor({
           {changed && <span className="ml-1 text-[10px] font-normal text-gray-500">(edited)</span>}
         </button>
         {open && changed && (
-          <button type="button" className={btn} onClick={() => onChange(undefined)}>
+          <button type="button" className={btn} onClick={() => onChange(resetLegendAll(value))}>
             Reset all to default
           </button>
         )}
@@ -52,17 +53,18 @@ export function SafetyLegendEditor({
       {open && (
         <div className="px-3 pb-3 space-y-2">
           <p className="text-[11px] text-gray-500">
-            Printed under 1.3 Safety Information, and in any section where + Safety Legend is added. Icons stay as they are; a blank field prints the default text.
+            Printed under 1.3 Safety Information, and in any section where + Safety Legend is added. Colours and
+            symbols follow ANSI Z535 and can&apos;t be changed.
           </p>
-          {rows.map((row, i) => {
+          {rows.map((row) => {
             const type: SafetyLegendType = row.type;
             const edit = legendEditText(value, type);
             const def = defaultLegendText(type);
             const isDefault = edit.label === def.label && edit.definition === def.definition;
+            const clash = otherSignalWords(type).find((w) => edit.label.trim().toUpperCase() === w);
             return (
               <div key={type} className="border border-gray-200 rounded p-2 flex gap-2 items-start">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={SAFETY_ICON_DATA[type]} alt={type} width={28} height={28} className="mt-1 shrink-0" />
+                <SafetyPanelChip type={type} label={edit.label || def.label} compact className="mt-1 shrink-0" />
                 <div className="flex-1 space-y-1">
                   <input
                     type="text"
@@ -73,6 +75,15 @@ export function SafetyLegendEditor({
                     onChange={(e) => onChange(setLegendText(value, type, 'label', e.target.value))}
                     className="w-full text-xs font-bold border border-gray-300 rounded px-2 py-1"
                   />
+                  <p className="text-[10px] text-gray-500">
+                    Colour and symbol follow the ANSI level and don&apos;t change when you rename it.
+                  </p>
+                  {clash ? (
+                    <p className="text-[10px] text-amber-800" role="status">
+                      This prints with {SAFETY_LEGEND_DEFAULTS.find((d) => d.type === type)?.label}&apos;s panel. Use
+                      the {clash} row instead?
+                    </p>
+                  ) : null}
                   <textarea
                     aria-label={`${type} definition`}
                     value={edit.definition}
@@ -84,24 +95,6 @@ export function SafetyLegendEditor({
                   />
                 </div>
                 <div className="flex flex-col gap-1 shrink-0">
-                  <button
-                    type="button"
-                    className={btn}
-                    aria-label={`Move ${type} up`}
-                    disabled={i === 0}
-                    onClick={() => onChange(moveLegendItem(value, type, -1))}
-                  >
-                    {'\u2191'}
-                  </button>
-                  <button
-                    type="button"
-                    className={btn}
-                    aria-label={`Move ${type} down`}
-                    disabled={i === rows.length - 1}
-                    onClick={() => onChange(moveLegendItem(value, type, 1))}
-                  >
-                    {'\u2193'}
-                  </button>
                   <button
                     type="button"
                     className={btn}

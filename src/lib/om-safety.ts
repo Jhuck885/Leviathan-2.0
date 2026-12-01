@@ -11,6 +11,13 @@ import { bodyFontSizeCss } from './om-body-typo';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from './om-safety-icons';
 import { escHtml, formatInlineMarks, formatRichText } from './om-rich-text';
 import { legendOverrideFor, resolveSafetyLegend } from './om-safety-legend';
+import { isSafetyLegendType, isStockLegendDefinition, LEGACY_STOCK_DEFINITIONS } from './om-safety-legend-defaults';
+import {
+  SAFETY_ALERT_SYMBOL_PX,
+  isZ535Level,
+  z535Panel,
+  z535PanelCellCss,
+} from './om-safety-style';
 
 const LINE = '#111';
 
@@ -39,15 +46,19 @@ export function safeAlertType(raw: unknown): SafetyAlertType {
 
 function iconHtml(type: SafetyAlertType): string {
   const src = SAFETY_ICON_DATA[type];
-  const s = SAFETY_ICON_SIZE_PX;
+  if (!src) return '';
+  const z535 = isZ535Level(type);
+  const w = z535 ? SAFETY_ALERT_SYMBOL_PX.width : SAFETY_ICON_SIZE_PX;
+  const h = z535 ? SAFETY_ALERT_SYMBOL_PX.height : SAFETY_ICON_SIZE_PX;
+  const alt = z535 ? 'Safety alert symbol' : type;
   return (
-    `<img src="${escHtml(src)}" alt="${escHtml(type)}" width="${s}" height="${s}" ` +
-    `style="width:${s}px;height:${s}px;max-width:${s}px;max-height:${s}px;display:block;margin:0 auto;" />`
+    `<img src="${escHtml(src)}" alt="${escHtml(alt)}" width="${w}" height="${h}" ` +
+    `style="width:${w}px;height:${h}px;max-width:${w}px;max-height:${h}px;display:block;margin:0 auto;" />`
   );
 }
 
 /**
- * Width of the alert label column (WARNING, CAUTION, NOTE, DANGER), the same for every type: the longest
+ * Width of the alert label column (WARNING, CAUTION, NOTICE, DANGER), the same for every type: the longest
  * stock label (WARNING, about 55-63 px in bold 11 px Century Gothic or its fallbacks) plus its 10 px side padding,
  * with room for the type picker's arrow on the canvas. The icon column stays 48 px; the definition takes the rest.
  * A longer custom legend label (up to 60 characters) wraps inside this column (overflow-wrap:anywhere on the label cell).
@@ -57,26 +68,65 @@ export const SAFETY_LABEL_COL_PX = 96;
 /**
  * Bare (in-cell) alert icon height as a multiple of the alert's font-size.
  * ~one text line: sits beside line 1 only, not spanning a 2-line body.
- * Section alerts keep SAFETY_ICON_SIZE_PX.
+ * Section alerts keep SAFETY_ICON_SIZE_PX / SAFETY_ALERT_SYMBOL_PX.
  */
 export const BARE_ALERT_ICON_EM = 1.2;
 
 export type AlertBoxOptions = {
   /**
-   * In-cell alerts only: no box or column borders, no page-break-inside:avoid.
-   * Hanging icon + bold signal word + body. Section alerts omit this.
+   * In-cell alerts only: compact chip (Z535) or hanging icon (CHECK / DONT / ATTENTION).
+   * Section alerts and the legend omit this.
    */
   bare?: boolean;
+  type?: SafetyAlertType;
 };
 
+function panelAttrs(type: SafetyAlertType | undefined): string {
+  if (!type) return '';
+  const p = z535Panel(type);
+  if (!p) return '';
+  return (
+    ` data-om-panel="${p.bg}" data-om-ink="${p.fg}"` +
+    (p.italic ? ' data-om-italic="1"' : '')
+  );
+}
+
 function alertBoxHtml(icon: string, label: string, bodyHtml: string, opts?: AlertBoxOptions): string {
+  const type = opts?.type ? safeAlertType(opts.type) : undefined;
+  const panel = type ? z535Panel(type) : null;
+
   if (opts?.bare) {
-    // Inline !important so print CSS (.om-safety-alert { border… !important }) does not re-box,
-    // and so OM_GRID_STYLE / OM_PRINT_TABLE_BORDER_CSS stay byte-identical for freeze.
-    // Hanging layout: icon column | ONE text block with signal word + body inline so
-    // wrapped lines align under WARNING: (not under the body start). Same class hooks for text-PDF.
-    // Icon beside line 1: ~1.2em tall (one line), flex-start so it does not
-    // span / look centered on a multi-line body; align-self pins the icon column the same.
+    if (panel && type) {
+      const chipCss = z535PanelCellCss(
+        type,
+        'display:inline-flex;align-items:center;gap:4px;padding:1px 4px;height:1.2em;line-height:1.2em;flex-shrink:0;box-sizing:border-box;border:none !important;'
+      );
+      const em = BARE_ALERT_ICON_EM;
+      const chipIcon = icon
+        ? icon
+            .replace(/\s*width="\d+"/, '')
+            .replace(/\s*height="\d+"/, '')
+            .replace(
+              /style="[^"]*"/,
+              `style="height:${em}em;width:auto;max-height:${em}em;display:block;flex-shrink:0;"`
+            )
+        : '';
+      return (
+        `<div class="om-safety-alert om-safety-alert--bare" data-om-type="${type}" style="` +
+        `display:flex;align-items:flex-start !important;gap:6px;` +
+        `width:auto;max-width:100%;box-sizing:border-box;` +
+        `border:none !important;margin:6px 0 8px;padding:0;` +
+        `font-family:${OM_FONT_STACK};font-size:${bodyFontSizeCss()};background:transparent;` +
+        `page-break-inside:auto !important;break-inside:auto !important;` +
+        `">` +
+        `<span class="om-safety-chip om-safety-label"${panelAttrs(type)} style="${chipCss}">` +
+        (chipIcon ? `<span class="om-safety-icon" style="display:flex;align-items:center;padding:0;border:none !important;line-height:0;">${chipIcon}</span>` : '') +
+        `<strong style="font-weight:700;letter-spacing:0.03em;${panel.italic ? 'font-style:italic;' : ''}">${label}</strong>` +
+        `</span>` +
+        `<span class="om-safety-msg" style="flex:1;min-width:0;padding:0;border:none !important;margin:0;line-height:1.35;">${bodyHtml}</span>` +
+        `</div>`
+      );
+    }
     const em = BARE_ALERT_ICON_EM;
     const bareIcon = icon
       .replace(/\s*width="\d+"/, '')
@@ -103,6 +153,32 @@ function alertBoxHtml(icon: string, label: string, bodyHtml: string, opts?: Aler
       `</div>`
     );
   }
+
+  if (panel && type) {
+    const cell = z535PanelCellCss(type, '');
+    return (
+      `<div class="om-safety-alert" data-om-type="${type}" style="` +
+      `display:grid;grid-template-columns:48px ${SAFETY_LABEL_COL_PX}px 1fr;` +
+      `width:calc(100% - 2px);max-width:calc(100% - 2px);box-sizing:border-box;` +
+      `border:1px solid ${LINE};margin:12px 0 14px;` +
+      `font-family:${OM_FONT_STACK};font-size:${bodyFontSizeCss()};background:#fff;` +
+      `page-break-inside:avoid;break-inside:avoid;` +
+      `">` +
+      `<div class="om-safety-icon"${panelAttrs(type)} style="` +
+      `${cell}padding:6px 4px;display:flex;align-items:center;justify-content:center;border:none;` +
+      `">${icon}</div>` +
+      `<div class="om-safety-label"${panelAttrs(type)} style="` +
+      `${cell}padding:8px 10px 8px 2px;border-right:1px solid ${LINE};` +
+      `overflow-wrap:anywhere;display:flex;align-items:center;` +
+      `">${label}</div>` +
+      `<div class="om-safety-msg" style="` +
+      `padding:8px 10px;display:block;` +
+      `">${bodyHtml}</div>` +
+      `</div>`
+    );
+  }
+
+  // CHECK / DONT / ATTENTION keep the pre-Z535 boxed markup (no data-om-type).
   return (
     `<div class="om-safety-alert" style="` +
     `display:grid;grid-template-columns:48px ${SAFETY_LABEL_COL_PX}px 1fr;` +
@@ -159,7 +235,9 @@ export function renderSafetyLegendHtml(legend?: unknown): string {
     `page-break-inside:avoid;break-inside:avoid;` +
     `">`;
   resolveSafetyLegend(legend).forEach((row) => {
-    html += alertBoxHtml(iconHtml(row.type), escHtml(row.label), legendDefinitionHtml(row.definition));
+    html += alertBoxHtml(iconHtml(row.type), escHtml(row.label), legendDefinitionHtml(row.definition), {
+      type: row.type,
+    });
   });
   html += `</div>`;
   return html;
@@ -176,25 +254,40 @@ export type EffectiveAlertText = {
   definitionFromLegend: boolean;
 };
 
+export function isStockAlertMessage(type: SafetyAlertType, stored: string): boolean {
+  // Only the four Z535 legend types follow the legend. An empty message is not stock.
+  if (!isSafetyLegendType(type)) return false;
+  const n = normalizeSafetyAlertMessage(stored || '');
+  if (!n) return false;
+  if (n === normalizeSafetyAlertMessage(SAFETY_ALERT_DEFS[type].definition)) return true;
+  if (isStockLegendDefinition(type, n)) return true;
+  return n === normalizeSafetyAlertMessage(LEGACY_STOCK_DEFINITIONS[type]);
+}
+
 /**
  * What an alert box shows for the manual's legend. The label follows the legend for its type; a stored
- * message that is still the stock definition follows the legend's definition. A typed message is kept.
- * Nothing stored is changed.
+ * message on a Z535 type that is still the stock definition (current or a frozen legacy default) follows
+ * the legend's definition. An empty message stays blank (prints "—"). CHECK, DONT and ATTENTION never
+ * follow the legend. A typed message is kept. Nothing stored is changed.
  */
 export function effectiveAlertText(
   alert: Pick<SectionSafetyAlert, 'type' | 'message'>,
   legend?: unknown
 ): EffectiveAlertText {
-  const d = SAFETY_ALERT_DEFS[safeAlertType(alert.type)];
+  const typ = safeAlertType(alert.type);
+  const d = SAFETY_ALERT_DEFS[typ];
   const stored = normalizeSafetyAlertMessage(alert.message || '');
-  const over = legendOverrideFor(legend, safeAlertType(alert.type));
-  const definitionFromLegend =
-    over?.definition !== undefined && stored === normalizeSafetyAlertMessage(d.definition);
+  const over = legendOverrideFor(legend, typ);
+  const stock = isStockAlertMessage(typ, stored);
+  const label = over?.label !== undefined ? over.label : d.label;
+  const message = stock
+    ? normalizeSafetyAlertMessage(over?.definition !== undefined ? over.definition : d.definition)
+    : stored;
   return {
-    label: over?.label !== undefined ? over.label : d.label,
-    message: definitionFromLegend ? normalizeSafetyAlertMessage(over!.definition!) : stored,
+    label,
+    message,
     labelFromLegend: over?.label !== undefined,
-    definitionFromLegend,
+    definitionFromLegend: stock,
   };
 }
 
@@ -212,7 +305,7 @@ export function effectiveAlertLabel(type: SafetyAlertType, legend?: unknown): st
  * One inline alert box. With the manual's legend overrides, the box uses the legend's label for its
  * type, and a message that is still the stock definition prints the legend's definition as plain text
  * (the same rendering as the 1.3 legend). Messages the writer typed keep the rich-text rendering.
- * Without overrides the output is unchanged.
+ * Without overrides the output is the current stock text.
  */
 export function renderSafetyAlertHtml(
   alert: SectionSafetyAlert,
@@ -220,13 +313,14 @@ export function renderSafetyAlertHtml(
   legend?: unknown,
   opts?: AlertBoxOptions
 ): string {
+  const typ = safeAlertType(alert.type);
   const eff = effectiveAlertText(alert, legend);
   const body = eff.definitionFromLegend
     ? legendDefinitionHtml(eff.message)
     : opts?.bare && !/\r|\n/.test(eff.message || '')
       ? formatInlineMarks(eff.message || '\u2014')
       : formatRichText(eff.message || '\u2014', { linkColor });
-  return alertBoxHtml(iconHtml(safeAlertType(alert.type)), escHtml(eff.label), body, opts);
+  return alertBoxHtml(iconHtml(typ), escHtml(eff.label), body, { ...opts, type: typ });
 }
 
 export function renderSafetyAlertsHtml(
