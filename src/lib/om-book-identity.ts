@@ -121,18 +121,18 @@ export function rawIdentityDiffers(serverCtx: Ctx, localCtx: Ctx): boolean {
   const sd = rawDiv(serverCtx);
   const ld = rawDiv(localCtx);
   if (sd && ld && sd !== ld) return true;
-  const named = (ctx: Ctx) => ({
-    ps: ctx.psTemplateId != null && String(ctx.psTemplateId) !== '' ? String(ctx.psTemplateId) : '',
-    wet: ctx.wetTemplateId != null && String(ctx.wetTemplateId) !== '' ? String(ctx.wetTemplateId) : '',
-    wsp: ctx.wspTemplateId != null && String(ctx.wspTemplateId) !== '' ? String(ctx.wspTemplateId) : '',
-    blank: ctx.blankDocument === true || ctx.blankDocument === 'true' || ctx.blankDocument === 1 || ctx.blankDocument === '1',
-  });
-  const s = named(serverCtx);
-  const l = named(localCtx);
-  if (l.ps && l.ps !== s.ps) return true;
-  if (l.wet && l.wet !== s.wet) return true;
-  if (l.wsp && l.wsp !== s.wsp) return true;
-  if (l.blank !== s.blank && (l.blank || s.blank) && (l.ps || l.wet || l.wsp || l.blank)) return true;
+  // Only a value both copies actually name can conflict. A local copy often has the template id
+  // the builder filled in after open, while a stored server ctx may only have the division: that
+  // is the same book, and the held fields must still win when they are newer.
+  const named = (ctx: Ctx, key: string) => {
+    const v = ctx[key];
+    return v != null && String(v) !== '' ? String(v) : '';
+  };
+  for (const key of ['psTemplateId', 'wetTemplateId', 'wspTemplateId'] as const) {
+    const s = named(serverCtx, key);
+    const l = named(localCtx, key);
+    if (s && l && s !== l) return true;
+  }
   return false;
 }
 

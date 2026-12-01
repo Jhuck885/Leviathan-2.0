@@ -419,4 +419,22 @@ describe('a numbered book: a local copy whose raw ctx is another division', () =
     expect(opened.fields?.s6_1 ?? '').not.toBe('Winterizing');
     expect(JSON.parse(readHeldCopy(store.getItem, doc)!.keys['mci_om_draft_']).fields.s1).toBe('WET stock text');
   });
+
+  it('a newer local copy of the same division still wins when the server ctx named only the division', () => {
+    const server = serverBookFor('trt-plh-goby');
+    const doc = docOf(server);
+    // The server row may only carry the division; the browser copy has the template id the builder filled in.
+    const serverCtx = { documentNumber: doc, projectType: 'TRT' };
+    const localCtx = { documentNumber: doc, num: doc, projectType: 'TRT', wetTemplateId: 'plh-goby', docType: 'OMM' };
+    expect(sameBookIdentity(serverCtx, localCtx, doc)).toBe(true);
+    expect(localCopyIdentityDiffers(serverCtx, localCtx, doc)).toBe(false);
+    const local: Book = { ...server, ctx: localCtx, fields: { s1: 'A held edit' }, updatedAt: '2026-12-02T00:00:00.000Z' };
+    const stored: Book = { ...server, ctx: serverCtx, fields: { s1: 'older server copy' }, updatedAt: '2026-01-01T00:00:00.000Z' };
+    expect(localCopyWins(stored, local)).toBe(true);
+    const store = memStore({ ['mci_om_draft_' + doc]: JSON.stringify(local) });
+    const opened = openAsBuilderDoes(stored, { store, local });
+    expect(opened.setAside).toBe(false);
+    expect(opened.fields?.s1).toBe('A held edit');
+  });
 });
+
