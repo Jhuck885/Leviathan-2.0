@@ -95,12 +95,15 @@ function collectRows(model: XrefModel): Row[] {
 
   healed.customs.forEach((s) => {
     if (s.box || isSoloPage(s) || isParentBodyDuplicate(s, model.parentHeadings, shownParentByTemplate(model.parentHeadings, model.overrides?.numbers))) return;
+    // Print leaves this section out and the numbering gives it no number: it is not a target, and a
+    // reference already pointing at it reads as a missing section, as print writes it.
+    const notPrinted = healed.unnumbered.has(s.id);
     rows.push({
       id: s.id,
-      num: String(s.sectionNum),
+      num: notPrinted ? '' : String(s.sectionNum),
       level: s.level,
       title: String(s.title || '').replace(/^\d+(?:\.\d+)*\s+/, '') || 'Untitled',
-      hidden: false,
+      hidden: notPrinted,
       source: 'custom',
     });
   });
@@ -173,7 +176,7 @@ export function listXrefTargets(model: XrefModel): XrefTarget[] {
 export function resolveXref(id: string, model: XrefModel): XrefResolved {
   const row = isXrefId(id) ? collectRows(model).find((r) => r.id === id) : undefined;
   if (!row) return { state: 'missing', num: '', title: '', label: 'Section ?' };
-  return { state: row.hidden ? 'hidden' : 'ok', num: row.num, title: row.title, label: xrefLabel(row.num) };
+  return { state: row.hidden ? 'hidden' : 'ok', num: row.num, title: row.title, label: row.num ? xrefLabel(row.num) : 'Section ?' };
 }
 
 // ---- Export (print path) ----

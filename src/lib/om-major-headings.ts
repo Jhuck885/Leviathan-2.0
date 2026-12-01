@@ -276,7 +276,8 @@ export function majorTocHeadingsFromState(input: MajorHeadingInput): { num: stri
     input.tpl.fixed,
     { ...input.sectionOverrides, numbers: densified.numbers },
     densified.customSections,
-    input.tpl.parentHeadings
+    input.tpl.parentHeadings,
+    densified.unnumbered
   );
   return toc
     .filter((e) => e.level === 1)

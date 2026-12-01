@@ -279,7 +279,7 @@ export function CustomSectionsBlock({
                 onChange={(content) => handleContent(s.id, content)}
                 alignButtons
                 rows={isMajor ? 5 : 4}
-                ariaLabel={s.box ? 'Text box' : `${shownNum} ${s.title}`}
+                ariaLabel={s.box ? 'Text box' : `${[shownNum, s.title].filter(Boolean).join(' ')}${notPrinted ? ' (not printed)' : ''}`}
                 placeholder={s.box ? 'Type in the box. Use the font tools above.' : 'Optional — leave blank for an empty structural section'}
               />
               </div>

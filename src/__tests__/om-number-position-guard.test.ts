@@ -16,11 +16,16 @@ import {
   printHeadings,
   printHtml,
   tocHeadings,
+  withCanvas,
   type SavedBook,
 } from './fixtures/number-surfaces';
 import { builderStateForBook } from '@/lib/drafts-import/open-render';
 import { addCustomShownEdit } from '@/lib/om-builder-edits';
 import { displaySectionNumbers, reflowSectionNumbers } from '@/lib/om-section-numbering';
+import { listXrefTargets, resolveXref, type XrefModel } from '@/lib/om-xref';
+import { notPrintedCustoms } from '@/lib/om-print-repeats';
+import { buildEffectiveToc } from '@/lib/om-section-overrides';
+import { displayDensifiedFromState } from '@/lib/om-major-headings';
 import { getOmTemplate } from '@/lib/om-template';
 import type { CustomSection } from '@/components/OmSectionInsert';
 
@@ -146,6 +151,111 @@ describe('saved broken-number shapes', () => {
     const { display, legacy } = shownNumbers(shapes['viceroy-shape']);
     expect(display.customs.map((c) => [c.id, c.sectionNum])).toEqual(legacy.customs.map((c) => [c.id, c.sectionNum]));
     expect(display.numberOverrides).toEqual(legacy.numberOverrides);
+  });
+});
+
+describe('a Not-printed section takes no number on any surface', () => {
+  const d = shapes['mnt-repeated-text'];
+  const ids = ['fx-wc', 'fx-gr'];
+  const st = () => builderStateForBook(loadedBook(d) as never, d.documentNumber);
+  const tplOf = (s: ReturnType<typeof st>) => getOmTemplate(String(s.ctx.projectType), s.ctx as never);
+  const notPrintedOf = (s: ReturnType<typeof st>) =>
+    notPrintedCustoms({
+      fixed: tplOf(s).fixed,
+      hiddenIds: s.sectionOverrides.hidden || [],
+      customs: Object.values(s.customSections).flat() as CustomSection[],
+      fields: s.fields as Record<string, string>,
+      mediaMap: (d.mediaMap ?? {}) as never,
+    });
+
+  it('the set is the two repeated-text sections', () => {
+    expect([...notPrintedOf(st())].sort()).toEqual([...ids].sort());
+  });
+
+  it('print: no heading and no TOC row for them, and no ".0" number anywhere', () => {
+    const html = printHtml(d);
+    // The template's own sections of those names print once (6.1, 6.2); the added repeats print nowhere.
+    for (const list of [printHeadings(html), tocHeadings(html)]) {
+      expect(list.filter((h) => /^(WATER CUSHION|GRAVEL INSTALL)$/i.test(h.title)).map((h) => h.num)).toEqual(['6.1', '6.2']);
+      expect(list.some((h) => /\.0$/.test(h.num))).toBe(false);
+    }
+  });
+
+  it('Pages table (buildEffectiveToc from the shown numbers) and the table in the editor list no row for them', async () => {
+    const s = st();
+    const tpl = tplOf(s);
+    const notPrinted = notPrintedOf(s);
+    const dens = displayDensifiedFromState({ tpl, customSections: s.customSections, sectionOverrides: s.sectionOverrides, notPrinted });
+    expect([...dens.unnumbered].sort()).toEqual([...ids].sort());
+    const toc = buildEffectiveToc(
+      tpl.officialToc,
+      tpl.fixed,
+      { ...s.sectionOverrides, numbers: dens.numbers },
+      dens.customSections,
+      undefined,
+      dens.unnumbered
+    );
+    expect(toc.filter((e) => /^(WATER CUSHION|GRAVEL INSTALL)$/i.test(e.title)).map((e) => e.num)).toEqual(['6.1', '6.2']);
+    expect(toc.some((e) => /\.0$/.test(e.num))).toBe(false);
+    expect(toc.filter((e) => /TURBIDEX INSTALL/i.test(e.title)).map((e) => e.num)).toContain('7.1');
+    // The rendered Pages table (OmTocPanel) says the same.
+    const rows = await withCanvas(d, (host) =>
+      [...host.querySelectorAll('table tbody tr')].map((tr) => (tr.textContent || '').replace(/\s+/g, ' ').trim())
+    );
+    expect(rows.length, 'Pages table is rendered').toBeGreaterThan(0);
+    expect(rows.filter((r) => /WATER CUSHION|GRAVEL INSTALL/i.test(r)).length).toBe(2);
+    expect(rows.filter((r) => /\b\d+(?:\.\d+)*\.0\b/.test(r) && !/^\d+\.0\b/.test(r))).toEqual([]);
+    expect(rows.some((r) => /TURBIDEX INSTALL/i.test(r) && /\b7\.1\b/.test(r))).toBe(true);
+  });
+
+  it('nav and cross-reference picker: not targets; an existing reference reads as hidden with no number', () => {
+    const s = st();
+    const model: XrefModel = {
+      fixed: tplOf(s).fixed,
+      customSections: s.customSections as never,
+      overrides: s.sectionOverrides,
+      parentHeadings: tplOf(s).parentHeadings,
+      notPrinted: notPrintedOf(s),
+    };
+    const targets = listXrefTargets(model);
+    expect(targets.map((t) => t.id)).not.toEqual(expect.arrayContaining(ids));
+    expect(targets.some((t) => /\.0$/.test(t.num))).toBe(false);
+    expect(targets.find((t) => t.id === 'fx-tu')?.num).toBe('7.1');
+    for (const id of ids) {
+      const r = resolveXref(id, model);
+      expect(r.state).toBe('hidden');
+      expect(r.num).toBe('');
+      expect(r.label).toBe('Section ?');
+    }
+  });
+
+  it('cards and badges: no badge, a visible note, and an accessible name that names the title and says not printed', async () => {
+    const cards = await withCanvas(d, (host) =>
+      ids.map((id) => {
+        const el = host.querySelector(`[data-om-section="${id}"]`);
+        const badge = el?.querySelector('.font-mono')?.textContent?.trim() ?? null;
+        const ta = el?.querySelector('[aria-label]');
+        return {
+          id,
+          found: !!el,
+          badge,
+          note: !!el?.querySelector('[data-om-not-printed]'),
+          labels: [...(el?.querySelectorAll('[aria-label]') ?? [])].map((n) => n.getAttribute('aria-label')),
+          ta: ta?.getAttribute('aria-label') ?? '',
+        };
+      })
+    );
+    for (const c of cards) {
+      expect(c.found, c.id).toBe(true);
+      expect(c.badge || '', c.id).toBe('');
+      expect(c.note, c.id).toBe(true);
+      expect(c.labels.some((l) => /not printed/i.test(String(l)) && !/^\s/.test(String(l)) && !/^\d/.test(String(l))), c.id).toBe(true);
+    }
+  });
+
+  it('no aria-label on the canvas starts with a blank where a number was left out', async () => {
+    const labels = await withCanvas(d, (host) => [...host.querySelectorAll('[aria-label]')].map((n) => n.getAttribute('aria-label') || ''));
+    expect(labels.filter((l) => /^\s|\s\s/.test(l))).toEqual([]);
   });
 });
 

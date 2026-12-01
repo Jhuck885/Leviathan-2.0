@@ -224,7 +224,9 @@ export function buildEffectiveToc(
     { id?: string; sectionNum: string; title: string; level: SectionLevel; box?: boolean; page?: boolean }[]
   >,
   /** Template parent titles; when the stored fixed list is from another bundle, still label synthetic parents. */
-  parentHeadings?: Record<string, string>
+  parentHeadings?: Record<string, string>,
+  /** Custom sections that print leaves out (the numbering's `unnumbered` set): they take no row and no number. */
+  unnumbered?: ReadonlySet<string>
 ): TocEntry[] {
   const safe = normalizeSectionOverrides(overrides);
   // Same rule as the numbering: nothing under a deleted template major is listed.
@@ -342,6 +344,7 @@ export function buildEffectiveToc(
     const shownMajor = parseInt(resolveSectionNum('s' + major, String(major), safe), 10) || major;
     (list || []).forEach((s) => {
       if (s.box || s.page || isSoloPage(s)) return;
+      if (s.id && unnumbered?.has(s.id)) return;
       const lvl: SectionLevel = s.level === 1 ? 1 : s.level === 3 ? 3 : s.level === 4 ? 4 : 2;
       // Sort a custom under the major of the number it is shown as, like the fixed rows.
       const maj = parseInt(String(s.sectionNum).split('.')[0], 10) || shownMajor;

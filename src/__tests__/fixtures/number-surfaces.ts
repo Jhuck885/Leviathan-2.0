@@ -75,6 +75,11 @@ export function tocHeadings(html: string): Heading[] {
 
 /** Major bars, gray subgroup bars and section cards on the builder canvas, every major and group open, in paint order. */
 export async function editorHeadings(d: SavedBook): Promise<Heading[]> {
+  return withCanvas(d, (host) => collectEditorHeadings(host));
+}
+
+/** Renders the builder canvas for a saved book (every major and group open), runs `read` on it, and unmounts. */
+export async function withCanvas<T>(d: SavedBook, read: (host: HTMLElement) => T): Promise<T> {
   const st = builderStateForBook(loadedBook(d) as never, d.documentNumber);
   const ctx = st.ctx as unknown as Record<string, unknown>;
   const tpl = getOmTemplate(String(ctx.projectType), ctx as never);
@@ -94,6 +99,15 @@ export async function editorHeadings(d: SavedBook): Promise<Heading[]> {
     saveBusy: false, pdfBusy: false, draftStatus: '',
   };
   await act(async () => root.render(createElement(OmBuilderCanvas as never, props as never)));
+  try {
+    return read(host);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+}
+
+function collectEditorHeadings(host: HTMLElement): Heading[] {
   const out: Heading[] = [];
   host.querySelectorAll('[data-om-major-bar], [data-om-sub-bar], [data-om-section]').forEach((el) => {
     const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
@@ -112,8 +126,6 @@ export async function editorHeadings(d: SavedBook): Promise<Heading[]> {
     const after = text.slice(text.indexOf(label) + label.length).replace(/^\s*—\s*/, '');
     out.push({ num: hit[1].replace(/\.0$/, ''), title: after.split('↑')[0].trim(), id });
   });
-  await act(async () => root.unmount());
-  host.remove();
   // A major's body row repeats its bar, and a group's first card repeats its gray bar: keep one of each.
   return out.filter((h, i) => {
     const prev = out[i - 1];

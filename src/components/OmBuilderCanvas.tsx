@@ -509,8 +509,9 @@ export function OmBuilderCanvas(props: {
   const landscapeFrom = useCallback((num: string) => landscapeParentNum(num, landscapeNums), [landscapeNums]);
   const tocEntries = useMemo(
     () =>
-      buildEffectiveToc(tpl.officialToc, tpl.fixed, displayOverrides, customSections),
-    [tpl, displayOverrides, customSections]
+      // The shown numbers (one map): a custom section print leaves out is not a Pages row.
+      buildEffectiveToc(tpl.officialToc, tpl.fixed, displayOverrides, densifiedCustoms, undefined, unnumberedIds),
+    [tpl, displayOverrides, densifiedCustoms, unnumberedIds]
   );
   const pdfBySec = useMemo(
     () => pdfPageCountsBySection(viewMediaMap, tpl.fixed, customsFlat, sectionOverrides),
@@ -973,7 +974,7 @@ export function OmBuilderCanvas(props: {
                 {pagesBefore(num)}
                 <OmFieldBlock
                   id={id}
-                  label={`${num} ${title}`}
+                  label={[num, title].filter(Boolean).join(' ')}
                   value={fields[id] || ''}
                   onChange={(v) => setField(id, v)}
                   rows={id === 's6_1' || id === 's5_1' ? 6 : 3}
