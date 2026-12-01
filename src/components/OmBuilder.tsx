@@ -303,6 +303,9 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   const missingDocRef = useRef('');
   /** Persistable fingerprint after last pure open (or successful save). AutoSave skips when equal. */
   const loadedBaselineRef = useRef<string | null>(null);
+  // Keep my version put this browser's copy on screen: AutoSave leaves exactly that state alone. The
+  // person's own Save (or any further edit of theirs) sends it. null: nothing is held back.
+  const keptHoldRef = useRef<string | null>(null);
   /** The server book's stored payload at open (or the last landed save). */
   const storedBookRef = useRef<SavedBookPayload | null>(null);
   /** Persistable slice (including ctx) at the last pure open or landed save, for reconciling a later save. */
@@ -753,6 +756,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           ctx: { ...ctx, sectionOverrides },
         };
         loadedBaselineRef.current = persistableDraftFingerprint(openedAfter);
+        keptHoldRef.current = null;
         openedSliceRef.current = openedAfter;
         setRestoreAllUndo((undo) => restoreUndoAfterSave(undo, { silent, kept, sent: { customs: bodyCustoms, overrides: bodyOverrides } }));
       }
@@ -1025,6 +1029,11 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           },
         });
         if (now === baseline) return;
+        // Keep my version's state is the person's to save: AutoSave waits for a further edit of theirs.
+        if (keptHoldRef.current !== null) {
+          if (now === keptHoldRef.current) return;
+          keptHoldRef.current = null;
+        }
       }
       void postDraft(true);
     }, 10000);
@@ -1386,14 +1395,57 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     if (!heldCopy || !heldCopy.bytes || !ctx || heldCopy.documentNumber !== ctx.documentNumber) return;
     const draft = draftFromHeldCopy(heldCopy.bytes, heldCopy.documentNumber);
     if (!draft) return;
+    const applied: Record<string, unknown> = {};
     applyHeldCopyToEditor(ctx, draft, openedSliceRef.current?.mediaMap, {
-      setFields,
-      setMediaMap,
-      setCustomSections,
-      setCover,
-      setRevisionRows,
-      setCtx,
-      setSectionOverrides,
+      setFields: (v) => {
+        applied.fields = v;
+        setFields(v);
+      },
+      setMediaMap: (v) => {
+        applied.mediaMap = v;
+        setMediaMap(v);
+      },
+      setCustomSections: (v) => {
+        applied.customSections = v;
+        setCustomSections(v);
+      },
+      setCover: (v) => {
+        applied.cover = v;
+        setCover(v);
+      },
+      setRevisionRows: (v) => {
+        applied.revisionRows = v;
+        setRevisionRows(v);
+      },
+      setCtx: (v) => {
+        applied.ctx = v;
+        setCtx(v);
+      },
+      setSectionOverrides: (v) => {
+        applied.sectionOverrides = v;
+        setSectionOverrides(v);
+      },
+    });
+    const appliedCtx = (applied.ctx || ctx) as OmBuilderContext;
+    keptHoldRef.current = persistableDraftFingerprint({
+      fields: applied.fields as typeof fields,
+      customSections: applied.customSections as typeof customSections,
+      sectionOverrides: applied.sectionOverrides as typeof sectionOverrides,
+      cover: applied.cover as typeof cover,
+      revisionRows: applied.revisionRows as typeof revisionRows,
+      mediaMap: applied.mediaMap as typeof mediaMap,
+      ctxPersist: {
+        documentNumber: appliedCtx.documentNumber,
+        projectType: appliedCtx.projectType,
+        docType: appliedCtx.docType,
+        wetTemplateId: appliedCtx.wetTemplateId,
+        psTemplateId: appliedCtx.psTemplateId,
+        wspTemplateId: appliedCtx.wspTemplateId,
+        blankDocument: appliedCtx.blankDocument,
+        ...(persistableBodyFontSize(appliedCtx.bodyFontSize)
+          ? { bodyFontSize: persistableBodyFontSize(appliedCtx.bodyFontSize) }
+          : {}),
+      },
     });
     markBuilderEdited();
     try {

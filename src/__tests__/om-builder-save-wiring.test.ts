@@ -1557,6 +1557,20 @@ describe('Keep my version: newer unsaved work on the same book (real OmBuilder)'
     expect(fieldOf(posts[0])).toBe('my unsaved edit');
   });
 
+  it('with AutoSave on, the kept version is not sent by the timer: only the person\'s own Save writes it', async () => {
+    serverBook();
+    plantLocal();
+    await open(X);
+    await flush(300);
+    localStorage.setItem('mci_carta_autosave', '1');
+    await act(async () => heldButton('Keep my version')!.click());
+    await flush(10_800);
+    expect(posts).toHaveLength(0);
+    expect(await save()).toMatchObject({ kind: 'saved' });
+    expect(posts).toHaveLength(1);
+    expect(fieldOf(posts[0])).toBe('my unsaved edit');
+  }, 30000);
+
   it('quota failure: the notice does not say it was kept, the live copy stays, and Keep my version still puts it back', async () => {
     serverBook();
     plantLocal();
