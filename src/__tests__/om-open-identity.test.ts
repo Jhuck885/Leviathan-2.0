@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest';
 import { contextAfterLoad, readBootContext } from '@/lib/om-open-context';
 import { applyDraftToState, normalizeContext, type LoadedDraft, type OmBuilderContext } from '@/lib/om-builder-model';
 import { localCopyWins, resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
-import { localCopyWouldChangeBook, reconcileSavePayload, storedPayloadFromDraft, type OpenedSaveSlice } from '@/lib/om-save-payload';
+import { decideLocalCopy, payloadEquals, reconcileSavePayload, type LocalCopyDecision, storedPayloadFromDraft, type OpenedSaveSlice } from '@/lib/om-save-payload';
 import {
   assertSameBookIdentity,
   BookIdentityError,
@@ -26,7 +26,8 @@ import {
   localCopyIdentityDiffers,
   sameBookIdentity,
 } from '@/lib/om-book-identity';
-import { heldCopyNotice, readHeldCopy, setAsideLocalCopy } from '@/lib/om-local-book-cache';
+import { heldCopyNotice, readHeldCopy, readHeldCopyRaw, setAsideLocalCopy } from '@/lib/om-local-book-cache';
+import { applyHeldCopyToEditor, draftFromHeldCopy, heldCopyOffersKeep } from '@/lib/om-held-keep';
 import { selectOmTemplate } from '@/lib/om-template-select';
 import { getOmTemplate } from '@/lib/om-template';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
@@ -63,10 +64,14 @@ function openAsBuilderDoes(server: Book | null, opts: { store?: ReturnType<typeo
   let parsed = normalizeContext(openedCtx)!;
   let local: Book | null = opts.local ?? null;
   let setAside: 'kept' | 'failed' | false = false;
-  if (server && local && localCopyWouldChangeBook(server, local, doc)) {
-    const outcome = setAsideLocalCopy(store, doc);
-    setAside = outcome ? outcome.stored : false;
-    local = null;
+  let decision: LocalCopyDecision = 'open-saved';
+  if (server && local) {
+    decision = decideLocalCopy(server, local, doc);
+    if (decision !== 'open-saved') {
+      const outcome = setAsideLocalCopy(store, doc);
+      setAside = outcome ? outcome.stored : false;
+      local = null;
+    }
   }
   const draft = resolveDraftForLoad(
     server ? { ...server, savedAt: server.updatedAt } : null,
@@ -88,7 +93,7 @@ function openAsBuilderDoes(server: Book | null, opts: { store?: ReturnType<typeo
   out.ctx = state.ctx as OmBuilderContext;
   out.fields = state.fields as Record<string, string>;
   out.state = state;
-  return { ...out, setAside, store, createdAt: draft?.createdAt };
+  return { ...out, setAside, decision, store, createdAt: draft?.createdAt };
 }
 
 
@@ -470,23 +475,103 @@ describe('a numbered book: a local copy whose raw ctx is another division', () =
     expect(JSON.parse(readHeldCopy(store.getItem, doc)!.keys['mci_om_draft_']).fields.s1).toBe('WET stock text');
   });
 
-  it('a newer local copy of the same division is not applied, even when the server ctx named only the division', () => {
+  // The same book, the same template identity, newer unsaved work in this browser (the server ctx may
+  // name only the division while the browser copy has the template id the builder filled in).
+  const sameBookNewer = () => {
     const server = serverBookFor('trt-plh-goby');
     const doc = docOf(server);
-    // The server row may only carry the division; the browser copy has the template id the builder filled in.
     const serverCtx = { documentNumber: doc, projectType: 'TRT' };
     const localCtx = { documentNumber: doc, num: doc, projectType: 'TRT', wetTemplateId: 'plh-goby', docType: 'OMM' };
     expect(sameBookIdentity(serverCtx, localCtx, doc)).toBe(true);
     expect(localCopyIdentityDiffers(serverCtx, localCtx, doc)).toBe(false);
     const local: Book = { ...server, ctx: localCtx, fields: { s1: 'A held edit' }, updatedAt: '2026-12-02T00:00:00.000Z' };
     const stored: Book = { ...server, ctx: serverCtx, fields: { s1: 'older server copy' }, updatedAt: '2026-01-01T00:00:00.000Z' };
+    return { doc, local, stored };
+  };
+
+  it('a newer copy of the same book, same template, is offered back and not lost; the saved book opens and nothing is applied', () => {
+    const { doc, local, stored } = sameBookNewer();
     expect(localCopyWins(stored, local)).toBe(false);
     expect(resolveDraftForLoad(stored, local)).toBe(stored);
+    expect(decideLocalCopy(stored, local, doc)).toBe('newer-same-template');
     const store = memStore({ ['mci_om_draft_' + doc]: JSON.stringify(local) });
     const opened = openAsBuilderDoes(stored, { store, local });
+    expect(opened.decision).toBe('newer-same-template');
     expect(opened.setAside).toBe('kept');
     expect(opened.fields?.s1).toBe('older server copy');
+    // Not lost: the held copy has the edit, the notice mark stays, and it is offered as Keep my version.
+    const held = readHeldCopyRaw(store.getItem, doc);
     expect(JSON.parse(readHeldCopy(store.getItem, doc)!.keys['mci_om_draft_']).fields.s1).toBe('A held edit');
+    expect(heldCopyNotice(store, doc)).toBe('kept');
+    expect(heldCopyOffersKeep(stored, held, doc)).toBe(true);
+  });
+
+  it('Keep my version loads the copy into the editor as unsaved edits; the save writes exactly those edits and nothing else', () => {
+    const { doc, local, stored } = sameBookNewer();
+    const store = memStore({ ['mci_om_draft_' + doc]: JSON.stringify(local) });
+    const opened = openAsBuilderDoes(stored, { store, local });
+    const draft = draftFromHeldCopy(readHeldCopyRaw(store.getItem, doc)!, doc)!;
+    expect(draft.fields?.s1).toBe('A held edit');
+    // What the Keep handler does: the same paint as an open, over the page's own context.
+    const kept: Record<string, unknown> = {};
+    applyHeldCopyToEditor(opened.ctx as OmBuilderContext, draft, (opened.state as Record<string, unknown>).mediaMap as DraftLike['mediaMap'], {
+      setFields: (v) => (kept.fields = v),
+      setMediaMap: (v) => (kept.mediaMap = v),
+      setCustomSections: (v) => (kept.customSections = v),
+      setCover: (v) => (kept.cover = v),
+      setRevisionRows: (v) => (kept.revisionRows = v),
+      setCtx: (v) => (kept.ctx = v),
+      setSectionOverrides: (v) => (kept.sectionOverrides = v),
+    });
+    expect((kept.fields as Record<string, string>).s1).toBe('A held edit');
+    const storedPayload = storedPayloadFromDraft(stored);
+    const written = saveAfterOpen(stored, opened, kept);
+    expect(written.fields).toEqual({ ...storedPayload.fields, s1: 'A held edit' });
+    // Identity, customSections, overrides and mediaMap stay the stored ones: only the user's edit differs.
+    // (An edited save mirrors the overrides onto ctx.sectionOverrides, as every edited save does.)
+    const writtenCtx = { ...(written.ctx as Record<string, unknown>) };
+    delete writtenCtx.sectionOverrides;
+    expect(writtenCtx).toEqual(storedPayload.ctx);
+    for (const k of ['customSections', 'sectionOverrides', 'mediaMap', 'cover', 'revisionRows'] as const) {
+      expect([k, JSON.stringify(written[k] ?? null)]).toEqual([k, JSON.stringify(storedPayload[k] ?? null)]);
+    }
+    expect(sameBookIdentity(stored.ctx, written.ctx, doc)).toBe(true);
+  });
+
+  it('opening without clicking Keep leaves the saved row byte-identical, and a save then writes the stored payload unchanged', () => {
+    const { doc, local, stored } = sameBookNewer();
+    const before = JSON.stringify(stored);
+    const store = memStore({ ['mci_om_draft_' + doc]: JSON.stringify(local) });
+    const opened = openAsBuilderDoes(stored, { store, local });
+    expect(JSON.stringify(stored)).toBe(before);
+    const storedPayload = storedPayloadFromDraft(stored);
+    expect(payloadEquals(saveAfterOpen(stored, opened), storedPayload)).toBe(true);
+    expect(saveAfterOpen(stored, opened).fields).toEqual(storedPayload.fields);
+  });
+
+  it('a copy no newer than the saved book still opens the saved book: set aside, download only, never offered as Keep', () => {
+    const { doc, local, stored } = sameBookNewer();
+    for (const updatedAt of ['2026-01-01T00:00:00.000Z', '2025-06-01T00:00:00.000Z']) {
+      const older: Book = { ...local, updatedAt };
+      expect(decideLocalCopy(stored, older, doc)).toBe('older-same-template');
+      const store = memStore({ ['mci_om_draft_' + doc]: JSON.stringify(older) });
+      const opened = openAsBuilderDoes(stored, { store, local: older });
+      expect(opened.setAside).toBe('kept');
+      expect(opened.fields?.s1).toBe('older server copy');
+      expect(heldCopyOffersKeep(stored, readHeldCopyRaw(store.getItem, doc), doc)).toBe(false);
+    }
+  });
+
+  it('a copy of another template stays download-only: set aside, never offered as Keep, never applied', () => {
+    const server = serverBookFor('ps-go-by');
+    const doc = docOf(server);
+    const foreign: Book = { ...server, ctx: { ...server.ctx, psTemplateId: 'ps-wtp' }, fields: { s1: 'WTP stock text' }, updatedAt: '2026-12-02T00:00:00.000Z' };
+    expect(decideLocalCopy(server, foreign, doc)).toBe('other-template');
+    const store = memStore({ ['mci_om_draft_' + doc]: JSON.stringify(foreign) });
+    const opened = openAsBuilderDoes(server, { store, local: foreign });
+    expect(opened.setAside).toBe('kept');
+    expect(opened.fields?.s1).not.toBe('WTP stock text');
+    expect(heldCopyOffersKeep(server, readHeldCopyRaw(store.getItem, doc), doc)).toBe(false);
   });
 });
 

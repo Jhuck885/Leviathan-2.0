@@ -1467,3 +1467,146 @@ describe('a same-number field change rewrites the row: the page saves on the ver
     expect(lastBase()).toBe(V2);
   });
 });
+
+describe('Keep my version: newer unsaved work on the same book (real OmBuilder)', () => {
+  const T0 = () => new Date(Date.now() - 60_000).toISOString();
+  const storedFields = { r0aField: 'saved text', other: 'same' };
+  const serverBook = (ctx: Record<string, unknown> = { documentNumber: X, projectType: 'TRT' }, updatedAt = T0()) => {
+    getDraft = { fields: { ...storedFields }, ctx, updatedAt };
+  };
+  const plantLocal = (o: { ctx?: Record<string, unknown>; savedAt?: string } = {}) => {
+    localStorage.setItem(
+      'mci_om_draft_' + X,
+      JSON.stringify({
+        documentNumber: X,
+        ctx: o.ctx ?? { documentNumber: X, projectType: 'TRT' },
+        fields: { r0aField: 'my unsaved edit', other: 'same' },
+        savedAt: o.savedAt ?? new Date().toISOString(),
+      })
+    );
+  };
+  const held = () => document.querySelector('[data-testid="om-held-copy"]') as HTMLElement | null;
+  const heldButton = (text: string) => [...(held()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === text) as HTMLButtonElement | undefined;
+  const heldEdit = () => fieldOf(JSON.parse(readHeldCopy((k) => localStorage.getItem(k), X)!.keys['mci_om_draft_']));
+
+  it('a newer copy of the same book, same template: the saved book opens, the copy is offered and not lost, nothing posts', async () => {
+    serverBook();
+    const row = JSON.stringify(getDraft);
+    plantLocal();
+    await open(X);
+    await flush(300);
+    expect(held()).not.toBeNull();
+    expect(held()!.textContent).toContain('Unsaved changes found in this browser');
+    expect([...held()!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Dismiss', 'Download copy', 'Keep my version']);
+    expect(posts).toHaveLength(0);
+    expect(JSON.stringify(getDraft)).toBe(row);
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
+    expect(heldEdit()).toBe('my unsaved edit');
+  });
+
+  it('open without clicking Keep leaves the saved row byte-identical: a save then writes the stored payload, not the copy', async () => {
+    serverBook();
+    const row = JSON.stringify(getDraft);
+    plantLocal();
+    await open(X);
+    await flush(300);
+    expect(await save()).toMatchObject({ kind: 'saved' });
+    expect(posts).toHaveLength(1);
+    expect((posts[0] as { fields: Record<string, string> }).fields).toEqual(storedFields);
+    expect(JSON.stringify(getDraft)).toBe(row);
+    expect(heldEdit()).toBe('my unsaved edit');
+  });
+
+  it('Keep my version loads the copy as unsaved edits (nothing posts), and the person\'s own Save writes exactly their edits', async () => {
+    serverBook();
+    plantLocal();
+    await open(X);
+    await flush(300);
+    await act(async () => heldButton('Keep my version')!.click());
+    await flush(100);
+    expect(held()).toBeNull();
+    expect(posts).toHaveLength(0);
+    expect(heldCopyNotice(localStorage, X)).toBeNull();
+    // Still kept in this browser until a save lands: Keep never deletes the held record.
+    expect(heldEdit()).toBe('my unsaved edit');
+    expect(await save()).toMatchObject({ kind: 'saved' });
+    expect(posts).toHaveLength(1);
+    const body = posts[0] as { fields: Record<string, string>; ctx: Record<string, unknown> };
+    expect(body.fields).toEqual({ ...storedFields, r0aField: 'my unsaved edit' });
+    expect(body.ctx.projectType).toBe('TRT');
+    expect(body.ctx.documentNumber).toBe(X);
+  });
+
+  it('Dismiss hides it without losing it: the notice returns on the next open until the person acts', async () => {
+    serverBook();
+    plantLocal();
+    await open(X);
+    await flush(300);
+    await act(async () => heldButton('Dismiss')!.click());
+    expect(held()).toBeNull();
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
+    await closeBuilder();
+    expect(posts).toHaveLength(0);
+    await open(X);
+    await flush(300);
+    expect(held()).not.toBeNull();
+    expect(heldButton('Keep my version')).toBeTruthy();
+    await act(async () => heldButton('Keep my version')!.click());
+    await flush(100);
+    expect(await save()).toMatchObject({ kind: 'saved' });
+    expect(fieldOf(posts[0])).toBe('my unsaved edit');
+  });
+
+  it('quota failure: the notice does not say it was kept, the live copy stays, and Keep my version still puts it back', async () => {
+    serverBook();
+    plantLocal();
+    const realSet = Storage.prototype.setItem;
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) {
+      if (String(k).startsWith('mci_om_held_copy_')) {
+        const err = new Error('QuotaExceededError');
+        err.name = 'QuotaExceededError';
+        throw err;
+      }
+      return realSet.call(this, k, v);
+    });
+    try {
+      await open(X);
+      await flush(300);
+      expect(held()!.getAttribute('data-kind')).toBe('failed');
+      expect(held()!.textContent).not.toContain('still kept');
+      expect(localDraft(X)).not.toBeNull();
+      expect(posts).toHaveLength(0);
+      await act(async () => heldButton('Keep my version')!.click());
+      await flush(100);
+      expect(await save()).toMatchObject({ kind: 'saved' });
+      expect(fieldOf(posts[0])).toBe('my unsaved edit');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('a copy no newer than the saved book: the saved book opens, set aside, download only (no Keep my version)', async () => {
+    serverBook({ documentNumber: X, projectType: 'TRT' }, new Date(Date.now() + 60_000).toISOString());
+    plantLocal();
+    await open(X);
+    await flush(300);
+    expect(held()).not.toBeNull();
+    expect([...held()!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Dismiss', 'Download copy']);
+    expect(posts).toHaveLength(0);
+    expect(await save()).toMatchObject({ kind: 'saved' });
+    expect((posts[0] as { fields: Record<string, string> }).fields).toEqual(storedFields);
+  });
+
+  it('a copy of another template (the Cortex case): set aside, download only, never applied', async () => {
+    serverBook({ documentNumber: X, projectType: 'TRT', wetTemplateId: 'plh-goby' });
+    plantLocal({ ctx: { documentNumber: X, projectType: 'TRT', wetTemplateId: 'ro-template' } });
+    await open(X);
+    await flush(300);
+    expect(held()).not.toBeNull();
+    expect(held()!.textContent).not.toContain('Keep my version');
+    expect(held()!.textContent).toContain('Browser copy set aside');
+    expect(await save()).toMatchObject({ kind: 'saved' });
+    expect((posts[0] as { fields: Record<string, string> }).fields).toEqual(storedFields);
+    expect(heldEdit()).toBe('my unsaved edit');
+  });
+});

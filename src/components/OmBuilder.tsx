@@ -65,9 +65,11 @@ import {
   pruneLocalBookCopiesWithServer,
   setAsideLocalCopy,
   heldCopyNotice,
+  clearHeldCopyNotice,
   readHeldCopyRaw,
 } from '@/lib/om-local-book-cache';
 import { IDENTITY_CHANGE_KEY } from '@/lib/om-book-identity';
+import { applyHeldCopyToEditor, draftFromHeldCopy, heldCopyOffersKeep } from '@/lib/om-held-keep';
 import { OmHeldCopyNotice } from './OmHeldCopyNotice';
 import { bootDocumentNumberFromWindow } from '@/lib/om-draft-boot';
 import {
@@ -122,7 +124,7 @@ import { forgetRemovedCustoms, recordRemoved, recordRemovedUnder, removedItems, 
 import { markBuilderEdited } from '@/lib/om-builder-edited';
 import { persistableDraftFingerprint } from '@/lib/om-persist-baseline';
 import {
-  localCopyWouldChangeBook,
+  decideLocalCopy,
   reconcileSavePayload,
   storedPayloadFromDraft,
   type OpenedSaveSlice,
@@ -207,7 +209,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   // The hold lifted, but the server copy was saved elsewhere after this tab's held save: stay, and say so.
   const [newerElsewhere, setNewerElsewhere] = useState(false);
   // This browser's copy had another template identity than the server copy: it was put aside on open.
-  const [heldCopy, setHeldCopy] = useState<null | { kind: 'kept' | 'failed'; bytes: string | null; documentNumber: string }>(null);
+  const [heldCopy, setHeldCopy] = useState<null | { kind: 'kept' | 'failed'; bytes: string | null; documentNumber: string; canKeep: boolean }>(null);
   const newerElsewhereRef = useRef(false);
   newerElsewhereRef.current = newerElsewhere;
   // Why the newer-elsewhere notice shows: the server refused a save as stale (another tab or computer
@@ -1264,26 +1266,39 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         if (serverDraft) {
           storedBookRef.current = storedPayloadFromDraft(serverDraft);
         }
-        if (serverDraft && localDraft && !identityChange && localCopyWouldChangeBook(serverDraft, localDraft, parsed.documentNumber)) {
-          // A copy made here that is not the saved book: never shown, merged or sent. It is put
-          // aside (not applied) and the page says so.
-          try {
-            sessionAside = setAsideLocalCopy(localStorage, parsed.documentNumber);
-          } catch {
-            // No localStorage: the copy is not used either way.
+        if (serverDraft && localDraft && !identityChange) {
+          // A copy made here that is not the saved book is never shown, merged or sent. Another
+          // template identity, or newer unsaved work on this book, is put aside (not applied) and
+          // the page says so; the second can be put back with Keep my version. A copy that is not
+          // newer than the saved book is set aside too, download only.
+          const decision = decideLocalCopy(serverDraft, localDraft, parsed.documentNumber, shift);
+          if (decision !== 'open-saved') {
+            try {
+              sessionAside = setAsideLocalCopy(localStorage, parsed.documentNumber);
+            } catch {
+              // No localStorage: the copy is not used either way.
+            }
           }
-          localDraft = null;
-          localSavedAt = undefined;
+          if (decision !== 'open-saved') {
+            localDraft = null;
+            localSavedAt = undefined;
+          }
         }
         try {
           // Put aside here or by the Drafts list just before this open. The mark stays until
-          // they have the file (Download copy); Dismiss only hides the banner for this visit.
+          // they have the file (Download copy) or put it back (Keep my version); Dismiss only
+          // hides the banner for this visit.
           const kind = heldCopyNotice(localStorage, parsed.documentNumber) ?? (sessionAside ? sessionAside.stored : null);
           if (kind && !cancelled) {
             const bytes =
               (sessionAside ? sessionAside.held : null) ??
               (kind === 'kept' ? readHeldCopyRaw((k) => localStorage.getItem(k), parsed.documentNumber) : null);
-            setHeldCopy({ kind, bytes, documentNumber: parsed.documentNumber });
+            setHeldCopy({
+              kind,
+              bytes,
+              documentNumber: parsed.documentNumber,
+              canKeep: !identityChange && heldCopyOffersKeep(serverDraft, bytes, parsed.documentNumber, shift),
+            });
           }
         } catch {
           // No localStorage: nothing was put aside.
@@ -1364,6 +1379,30 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       cancelled = true;
     };
   }, [keepServerVersion]);
+
+  // Keep my version: the browser's own newer work on this book goes back into the editor as
+  // unsaved edits. It is not saved here; Save Draft (or AutoSave, as for any edit) sends it.
+  const keepHeldVersion = useCallback(() => {
+    if (!heldCopy || !heldCopy.bytes || !ctx || heldCopy.documentNumber !== ctx.documentNumber) return;
+    const draft = draftFromHeldCopy(heldCopy.bytes, heldCopy.documentNumber);
+    if (!draft) return;
+    applyHeldCopyToEditor(ctx, draft, openedSliceRef.current?.mediaMap, {
+      setFields,
+      setMediaMap,
+      setCustomSections,
+      setCover,
+      setRevisionRows,
+      setCtx,
+      setSectionOverrides,
+    });
+    markBuilderEdited();
+    try {
+      clearHeldCopyNotice(localStorage, heldCopy.documentNumber, 'restored');
+    } catch {
+      // The copy is still kept in this browser; the notice may show again on the next open.
+    }
+    setHeldCopy(null);
+  }, [heldCopy, ctx]);
 
   const setField = useCallback((id: string, value: string) => {
     setFields((prev) => ({ ...prev, [id]: value }));
@@ -1848,6 +1887,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
             heldBytes={heldCopy.bytes}
             onDismiss={() => setHeldCopy(null)}
             onDownloaded={() => setHeldCopy(null)}
+            canKeep={heldCopy.canKeep}
+            onKeep={keepHeldVersion}
           />
         ) : null}
         {newerCopyNotice}

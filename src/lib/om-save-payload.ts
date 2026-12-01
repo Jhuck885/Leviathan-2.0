@@ -11,7 +11,7 @@ import {
   type PersistableDraftSlice,
 } from '@/lib/om-persist-baseline';
 import { OPENED_FROM_MANUAL, LAUNCHED_HERE } from '@/lib/om-open-context';
-import type { DraftLike } from '@/lib/om-draft-merge';
+import { localCopyNewerThanServer, type DraftLike } from '@/lib/om-draft-merge';
 
 export type SavedBookPayload = {
   ctx: Record<string, unknown>;
@@ -192,4 +192,21 @@ export function localCopyWouldChangeBook(server: DraftLike, local: DraftLike, do
   const current = persistableSliceOf(serverCtx, local as LoadedDraft);
   const next = reconcileSavePayload({ stored, opened, current });
   return !payloadEquals(stored, next);
+}
+
+/**
+ * What opening does with this browser's copy of a book the server has. In every case the saved
+ * book is what opens, and nothing is applied or saved.
+ * - 'open-saved': nothing to put aside (no copy, or applying it would change nothing).
+ * - 'other-template': another template identity. Set aside, download only.
+ * - 'newer-same-template': newer unsaved work on this book. Set aside and offered back as Keep my version.
+ * - 'older-same-template': a copy no newer than the saved book that still differs from it. Set aside,
+ *   download only (the saved book already has later work, so putting this back could overwrite it).
+ */
+export type LocalCopyDecision = 'open-saved' | 'other-template' | 'newer-same-template' | 'older-same-template';
+
+export function decideLocalCopy(server: DraftLike, local: DraftLike, documentNumber: string, localShiftMs = 0): LocalCopyDecision {
+  if (!localCopyWouldChangeBook(server, local, documentNumber)) return 'open-saved';
+  if (localCopyIdentityDiffers(server.ctx, local.ctx, documentNumber)) return 'other-template';
+  return localCopyNewerThanServer(server, local, localShiftMs) ? 'newer-same-template' : 'older-same-template';
 }

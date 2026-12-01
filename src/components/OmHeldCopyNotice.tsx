@@ -11,6 +11,16 @@ export const HELD_COPY_FAILED_MESSAGE =
   'This browser had a copy of this book. The saved book opened instead. ' +
   "Your browser copy wasn't saved over it. This browser could not keep a copy of it.";
 
+/** The same book, same template: this browser's newer unsaved work. Keep my version puts it in the editor, unsaved. */
+export const KEEP_COPY_TITLE = 'Unsaved changes found in this browser';
+export const KEEP_COPY_MESSAGE =
+  'This browser had newer changes to this book that were never saved. The saved book opened instead. ' +
+  "Your changes weren't saved over it, and they're still kept in this browser.";
+export const KEEP_COPY_FAILED_MESSAGE =
+  'This browser had newer changes to this book that were never saved. The saved book opened instead. ' +
+  "Your changes weren't saved over it. This browser could not keep a second copy, so keep them now or download a copy.";
+export const KEEP_COPY_HELP = 'Puts them back here, unsaved';
+
 const BTN =
   'rounded border border-[#1565A3] px-3 py-1.5 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1565A3]';
 const BTN_SECONDARY = `${BTN} bg-white text-[#1565A3] hover:bg-blue-50`;
@@ -38,6 +48,8 @@ export function OmHeldCopyNotice({
   heldBytes,
   onDismiss,
   onDownloaded,
+  canKeep = false,
+  onKeep,
 }: {
   kind: HeldCopyKind;
   documentNumber: string;
@@ -45,23 +57,42 @@ export function OmHeldCopyNotice({
   heldBytes: string | null;
   onDismiss: () => void;
   onDownloaded?: () => void;
+  /** The copy is this book's own (same template identity): offer Keep my version. */
+  canKeep?: boolean;
+  /** Puts the copy into the editor as unsaved edits. Never saves. */
+  onKeep?: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.focus({ preventScroll: false });
   }, []);
   const canDownload = typeof heldBytes === 'string' && heldBytes.length > 0;
-  const body = kind === 'failed' ? HELD_COPY_FAILED_MESSAGE : HELD_COPY_MESSAGE;
+  const keepOffered = canKeep && canDownload && typeof onKeep === 'function';
+  const title = keepOffered ? KEEP_COPY_TITLE : HELD_COPY_TITLE;
+  const body = keepOffered
+    ? kind === 'failed'
+      ? KEEP_COPY_FAILED_MESSAGE
+      : KEEP_COPY_MESSAGE
+    : kind === 'failed'
+      ? HELD_COPY_FAILED_MESSAGE
+      : HELD_COPY_MESSAGE;
 
   function handleDownload() {
     if (!canDownload || heldBytes === null) return;
     downloadHeldCopy(heldBytes, documentNumber);
+    // A file is not a way back into the editor: while Keep my version is offered, the notice stays.
+    if (keepOffered) return;
     try {
       clearHeldCopyNotice(localStorage, documentNumber);
     } catch {
       // The file was already offered; the mark may still be here.
     }
     onDownloaded?.();
+  }
+
+  function handleKeep() {
+    if (!keepOffered) return;
+    onKeep?.();
   }
 
   function handleDismiss() {
@@ -88,7 +119,7 @@ export function OmHeldCopyNotice({
     >
       <div className="min-w-[16rem] flex-1">
         <p id="om-held-copy-title" className="font-semibold">
-          {HELD_COPY_TITLE}
+          {title}
         </p>
         <p id="om-held-copy-body" className="mt-0.5">
           {body}
@@ -99,9 +130,19 @@ export function OmHeldCopyNotice({
           Dismiss
         </button>
         {canDownload ? (
-          <button type="button" className={BTN_PRIMARY} onClick={handleDownload}>
+          <button type="button" className={keepOffered ? BTN_SECONDARY : BTN_PRIMARY} onClick={handleDownload}>
             Download copy
           </button>
+        ) : null}
+        {keepOffered ? (
+          <div className="flex flex-col items-center">
+            <button type="button" aria-describedby="om-held-keep-help" className={BTN_PRIMARY} onClick={handleKeep}>
+              Keep my version
+            </button>
+            <span id="om-held-keep-help" className="mt-1 text-xs text-amber-900/80">
+              {KEEP_COPY_HELP}
+            </span>
+          </div>
         ) : null}
       </div>
     </div>

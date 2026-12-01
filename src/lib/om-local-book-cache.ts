@@ -444,7 +444,7 @@ export function setAsideLocalCopy(store: Pick<Storage, 'getItem' | 'setItem' | '
   return { stored: 'kept', held };
 }
 
-/** 'kept' or 'failed' until the person has the file (or has dismissed a failed notice with nothing to download). 'downloaded' after a successful download. */
+/** 'kept' or 'failed' until the person has the file (or has dismissed a failed notice with nothing to download). 'downloaded' after a successful download, 'restored' after Keep my version. */
 const HELD_NOTICE_PREFIX = 'mci_om_held_notice_';
 
 /** Whether the set-aside notice should show for `doc`. The mark is not used up by reading it. */
@@ -453,7 +453,7 @@ export function heldCopyNotice(read: ((key: string) => string | null) | Pick<Sto
     const get = typeof read === 'function' ? read : (k: string) => read.getItem(k);
     const key = doc.trim();
     const mark = get(HELD_NOTICE_PREFIX + key);
-    if (mark === 'downloaded') return null;
+    if (mark === 'downloaded' || mark === 'restored') return null;
     if (mark === 'failed') return 'failed';
     if (mark === 'kept' || get(HELD_COPY_PREFIX + key)) return 'kept';
     return null;
@@ -462,10 +462,13 @@ export function heldCopyNotice(read: ((key: string) => string | null) | Pick<Sto
   }
 }
 
-/** After a successful download (they have the file), or after dismissing a failed notice with nothing left to download. */
-export function clearHeldCopyNotice(store: Pick<Storage, 'setItem'>, doc: string): void {
+/**
+ * After a successful download (they have the file), after Keep my version put the copy into the
+ * editor ('restored'), or after dismissing a failed notice with nothing left to download.
+ */
+export function clearHeldCopyNotice(store: Pick<Storage, 'setItem'>, doc: string, mark: 'downloaded' | 'restored' = 'downloaded'): void {
   try {
-    store.setItem(HELD_NOTICE_PREFIX + doc.trim(), 'downloaded');
+    store.setItem(HELD_NOTICE_PREFIX + doc.trim(), mark);
   } catch {
     // no room for the mark: the next open may show the notice again
   }

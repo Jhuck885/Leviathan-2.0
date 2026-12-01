@@ -347,4 +347,50 @@ describe('a local copy put aside because its template differs', () => {
     clearHeldCopyNotice(s, doc);
     expect(heldCopyNotice(s, doc)).toBeNull();
   });
+
+  it('verify path: setItem succeeds but the read-back does not match, so it takes the failed path and keeps the live keys', () => {
+    const draftKey = 'mci_om_draft_' + doc;
+    const heldKey = 'mci_om_held_copy_' + doc;
+    const inner = quotaStore();
+    // A store that accepts the write and then returns different bytes for that key (a write that did not stick).
+    const s = {
+      getItem: (k: string) => (k === heldKey && inner.getItem(k) !== null ? '{"torn":' : inner.getItem(k)),
+      setItem: (k: string, v: string) => inner.setItem(k, v),
+      removeItem: (k: string) => inner.removeItem(k),
+    };
+    s.setItem(draftKey, draft);
+    s.setItem('mci_om_owed_server_save_' + doc, '1');
+    const outcome = setAsideLocalCopy(s, doc);
+    expect(outcome).toEqual({ stored: 'failed', held: expect.any(String) });
+    if (!outcome) throw new Error('expected a set-aside');
+    expect(outcome.held).toContain('Foreign stock text');
+    // The bad record is cleared, the live keys and the owed mark stay, and the notice does not say kept.
+    expect(inner.getItem(heldKey)).toBeNull();
+    expect(inner.getItem(draftKey)).toBe(draft);
+    expect(inner.getItem('mci_om_owed_server_save_' + doc)).toBe('1');
+    expect(heldCopyNotice(inner, doc)).toBe('failed');
+    expect(heldCopyFile(outcome.held, doc).body).toBe(outcome.held);
+  });
+
+  it('verify path: a read-back that throws is also the failed path', () => {
+    const draftKey = 'mci_om_draft_' + doc;
+    const heldKey = 'mci_om_held_copy_' + doc;
+    const inner = quotaStore();
+    let armed = false;
+    const s = {
+      getItem: (k: string) => {
+        if (armed && k === heldKey) throw new Error('SecurityError');
+        return inner.getItem(k);
+      },
+      setItem: (k: string, v: string) => {
+        inner.setItem(k, v);
+        if (k === heldKey) armed = true;
+      },
+      removeItem: (k: string) => inner.removeItem(k),
+    };
+    s.setItem(draftKey, draft);
+    const outcome = setAsideLocalCopy(s, doc);
+    expect(outcome).toMatchObject({ stored: 'failed' });
+    expect(inner.getItem(draftKey)).toBe(draft);
+  });
 });

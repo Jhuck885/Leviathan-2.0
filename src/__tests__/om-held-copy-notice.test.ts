@@ -8,6 +8,9 @@ import {
   HELD_COPY_FAILED_MESSAGE,
   HELD_COPY_MESSAGE,
   HELD_COPY_TITLE,
+  KEEP_COPY_FAILED_MESSAGE,
+  KEEP_COPY_MESSAGE,
+  KEEP_COPY_TITLE,
   OmHeldCopyNotice,
 } from '@/components/OmHeldCopyNotice';
 import { heldCopyNotice, setAsideLocalCopy } from '@/lib/om-local-book-cache';
@@ -165,5 +168,81 @@ describe('OmHeldCopyNotice', () => {
     expect(root.textContent).not.toContain('still kept');
     expect([...root.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Dismiss']);
     view.unmount();
+  });
+
+  describe('same book, same template: Keep my version', () => {
+    const KEPT = JSON.stringify({ documentNumber: DOC, heldAt: '2026-12-01T20:00:00.000Z', keys: { mci_om_draft_: DRAFT } });
+    const buttons = (root: HTMLElement) => [...root.querySelectorAll('button')];
+    const byText = (root: HTMLElement, text: string) => buttons(root).find((b) => b.textContent === text) as HTMLButtonElement;
+
+    it('offers Keep my version (primary) beside Download copy and Dismiss, with the alert role, focus and rings', () => {
+      vi.stubGlobal('localStorage', memory);
+      const kept: string[] = [];
+      const view = mount({ kind: 'kept', documentNumber: DOC, heldBytes: KEPT, onDismiss: () => undefined, canKeep: true, onKeep: () => kept.push('keep') });
+      const root = view.el.querySelector('[data-testid="om-held-copy"]') as HTMLElement;
+      expect(root.getAttribute('role')).toBe('alert');
+      expect(root.tabIndex).toBe(-1);
+      expect(document.activeElement).toBe(root);
+      expect(root.textContent).toContain(KEEP_COPY_TITLE);
+      expect(root.textContent).toContain(KEEP_COPY_MESSAGE);
+      expect(root.textContent).toContain("Your changes weren't saved over it, and they're still kept in this browser.");
+      expect(buttons(root).map((b) => b.textContent)).toEqual(['Dismiss', 'Download copy', 'Keep my version']);
+      for (const b of buttons(root)) {
+        expect(b.className).toContain('focus-visible:ring-2');
+        expect(b.className).toContain('focus-visible:ring-[#1565A3]');
+      }
+      expect(byText(root, 'Keep my version').className).toContain('bg-[#1565A3]');
+      expect(byText(root, 'Download copy').className).not.toContain('bg-[#1565A3]');
+      act(() => byText(root, 'Keep my version').click());
+      expect(kept).toEqual(['keep']);
+      view.unmount();
+    });
+
+    it('Dismiss hides it for the visit only: the mark stays, nothing is consumed', () => {
+      vi.stubGlobal('localStorage', memory);
+      memory.setItem('mci_om_held_copy_' + DOC, KEPT);
+      memory.setItem('mci_om_held_notice_' + DOC, 'kept');
+      const dismissed: string[] = [];
+      const view = mount({ kind: 'kept', documentNumber: DOC, heldBytes: KEPT, onDismiss: () => dismissed.push('d'), canKeep: true, onKeep: () => undefined });
+      act(() => byText(view.el, 'Dismiss').click());
+      expect(dismissed).toEqual(['d']);
+      expect(heldCopyNotice(memory, DOC)).toBe('kept');
+      expect(memory.getItem('mci_om_held_copy_' + DOC)).toBe(KEPT);
+      view.unmount();
+    });
+
+    it('Download copy does not use up the notice while Keep my version is offered (a file is not a way back into the editor)', () => {
+      vi.stubGlobal('localStorage', memory);
+      vi.stubGlobal('URL', { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined });
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+      memory.setItem('mci_om_held_copy_' + DOC, KEPT);
+      memory.setItem('mci_om_held_notice_' + DOC, 'kept');
+      const downloaded: string[] = [];
+      const view = mount({ kind: 'kept', documentNumber: DOC, heldBytes: KEPT, onDismiss: () => undefined, onDownloaded: () => downloaded.push('d'), canKeep: true, onKeep: () => undefined });
+      act(() => byText(view.el, 'Download copy').click());
+      expect(downloaded).toEqual([]);
+      expect(heldCopyNotice(memory, DOC)).toBe('kept');
+      expect(view.el.querySelector('[data-testid="om-held-copy"]')).not.toBeNull();
+      view.unmount();
+    });
+
+    it('quota failure: it does not say the copy was kept, and Keep my version still works from this visit', () => {
+      const kept: string[] = [];
+      const view = mount({ kind: 'failed', documentNumber: DOC, heldBytes: KEPT, onDismiss: () => undefined, canKeep: true, onKeep: () => kept.push('keep') });
+      const root = view.el.querySelector('[data-testid="om-held-copy"]') as HTMLElement;
+      expect(root.textContent).toContain(KEEP_COPY_FAILED_MESSAGE);
+      expect(root.textContent).not.toContain('still kept');
+      act(() => byText(root, 'Keep my version').click());
+      expect(kept).toEqual(['keep']);
+      view.unmount();
+    });
+
+    it('another template (canKeep false): download only, the older wording, no Keep my version', () => {
+      const view = mount({ kind: 'kept', documentNumber: DOC, heldBytes: KEPT, onDismiss: () => undefined, canKeep: false, onKeep: () => undefined });
+      const root = view.el.querySelector('[data-testid="om-held-copy"]') as HTMLElement;
+      expect(root.textContent).toContain(HELD_COPY_TITLE);
+      expect(buttons(root).map((b) => b.textContent)).toEqual(['Dismiss', 'Download copy']);
+      view.unmount();
+    });
   });
 });

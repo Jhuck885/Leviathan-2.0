@@ -193,6 +193,17 @@ export function localCopyWins(
   return (l ? l + localShiftMs : 0) >= ts(server);
 }
 
+/**
+ * This browser's copy was saved after the server copy (this browser's clock corrected by
+ * `localShiftMs`). Equal or older is not newer: the saved book already has that work.
+ */
+export function localCopyNewerThanServer(server: DraftLike | null, local: DraftLike | null, localShiftMs = 0): boolean {
+  if (!local) return false;
+  if (!server) return true;
+  const l = ts(local);
+  return l > 0 && l + localShiftMs > ts(server);
+}
+
 export function resolveDraftForLoad(
   server: DraftLike | null,
   local: DraftLike | null,
