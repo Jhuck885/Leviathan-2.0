@@ -105,6 +105,8 @@ describe('OmHeldCopyNotice', () => {
     for (const b of buttons) {
       expect(b.className).toContain('focus-visible:ring-2');
       expect(b.className).toContain('focus-visible:ring-[#1565A3]');
+      // The ring sits off the edge, so it still shows around the filled primary button.
+      expect(b.className).toContain('focus-visible:ring-offset-2');
     }
 
     act(() => buttons[0].click());
@@ -190,6 +192,8 @@ describe('OmHeldCopyNotice', () => {
       for (const b of buttons(root)) {
         expect(b.className).toContain('focus-visible:ring-2');
         expect(b.className).toContain('focus-visible:ring-[#1565A3]');
+      // The ring sits off the edge, so it still shows around the filled primary button.
+      expect(b.className).toContain('focus-visible:ring-offset-2');
       }
       expect(byText(root, 'Keep my version').className).toContain('bg-[#1565A3]');
       expect(byText(root, 'Download copy').className).not.toContain('bg-[#1565A3]');

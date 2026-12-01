@@ -22,7 +22,7 @@ export const KEEP_COPY_FAILED_MESSAGE =
 export const KEEP_COPY_HELP = 'Puts them back here, unsaved';
 
 const BTN =
-  'rounded border border-[#1565A3] px-3 py-1.5 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1565A3]';
+  'rounded border border-[#1565A3] px-3 py-1.5 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#1565A3]';
 const BTN_SECONDARY = `${BTN} bg-white text-[#1565A3] hover:bg-blue-50`;
 const BTN_PRIMARY = `${BTN} bg-[#1565A3] text-white hover:bg-[#0F4F82]`;
 
