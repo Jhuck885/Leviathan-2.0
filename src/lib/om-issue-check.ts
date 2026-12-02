@@ -7,6 +7,7 @@
  * page headers, headings with their title overrides, standard text, tables, captions, alerts, HMI
  * plates, text boxes and full pages. Hidden sections never print, so they are never read.
  */
+import { notPrintedCustoms } from './om-print-repeats';
 import { DEFAULT_COVER_BANNER, coverBannerText } from './om-cover-banner';
 import { extractOverrides, migrateCustoms, type LoadedDraft } from './om-builder-model';
 import { isHidden, resolveSectionTitle } from './om-section-overrides';
@@ -345,7 +346,14 @@ export function checkBook(stored: CheckableBook, opts: CheckOptions = {}): Check
     documentNumber: str(ctx.documentNumber),
     wspTemplateId: str(ctx.wspTemplateId) || undefined,
   });
-  const model: XrefModel = { fixed: tpl.fixed, customSections, overrides, parentHeadings: tpl.parentHeadings };
+  const notPrinted = notPrintedCustoms({
+    fixed: tpl.fixed,
+    hiddenIds: overrides.hidden || [],
+    customs: Object.values(customSections || {}).flat(),
+    fields: Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, typeof v === 'string' ? v : ''])),
+    mediaMap,
+  });
+  const model: XrefModel = { fixed: tpl.fixed, customSections, overrides, parentHeadings: tpl.parentHeadings, notPrinted };
 
   REQUIRED_CONTEXT.forEach(([key, label]) => {
     if (!str(ctx[key]).trim()) {

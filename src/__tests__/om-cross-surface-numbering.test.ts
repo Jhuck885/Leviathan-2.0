@@ -377,11 +377,12 @@ function assertSearchEntriesMatchToc(
 }
 
 describe('source contract: canvas never renders raw sub.label', () => {
-  it('OmBuilderCanvas uses displaySubGroupLabel + resolveParentNum (no parentSlotId bar path)', () => {
+  it('OmBuilderCanvas uses displaySubGroupLabel + the shared display map (no parentSlotId bar path)', () => {
     const src = readFileSync(join(ROOT, 'components/OmBuilderCanvas.tsx'), 'utf8');
     expect(src).toContain("from '@/lib/om-subgroup-label'");
     expect(src).toContain('displaySubGroupLabel(');
-    expect(src).toContain('resolveParentNum');
+    expect(src).toContain('displayDensifiedFromState(');
+    expect(src).toContain('shownNumOf(');
     expect(src).not.toMatch(/\{\s*sub\.label\s*\}/);
     // Deleted path: gray bars must not resolve via parentSlotId(...) alone.
     expect(src).not.toMatch(/resolveSectionNum\(\s*parentSlotId\s*\(/);

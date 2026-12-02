@@ -1,0 +1,100 @@
+{
+ "documentNumber": "MCI\u2013TRT-9999997\u2013FIXTURE\u2013MNT-7X-UNDER-6\u2013OMM\u2013REV0.1",
+ "ctx": {
+  "documentNumber": "MCI\u2013TRT-9999997\u2013FIXTURE\u2013MNT-7X-UNDER-6\u2013OMM\u2013REV0.1",
+  "sectionOverrides": {
+   "hidden": [],
+   "numbers": {},
+   "titles": {},
+   "pages": {}
+  },
+  "projectType": "TRT",
+  "wetTemplateId": "mmf-filter-maint",
+  "docType": "MNT"
+ },
+ "fields": {},
+ "customSections": {
+  "1": [
+   {
+    "id": "fx-p",
+    "sectionNum": "1.1",
+    "title": "Purpose",
+    "content": "",
+    "level": 2
+   },
+   {
+    "id": "fx-c",
+    "sectionNum": "1.2",
+    "title": "Charge",
+    "content": "",
+    "level": 2
+   }
+  ],
+  "2": [
+   {
+    "id": "fx-pr",
+    "sectionNum": "2",
+    "title": "Prerequisites",
+    "content": "",
+    "level": 1
+   }
+  ],
+  "3": [
+   {
+    "id": "fx-un",
+    "sectionNum": "3",
+    "title": "Media Unloading",
+    "content": "",
+    "level": 1
+   }
+  ],
+  "4": [
+   {
+    "id": "fx-ml",
+    "sectionNum": "4",
+    "title": "MEDIA LOADING",
+    "content": "",
+    "level": 1
+   },
+   {
+    "id": "fx-wc",
+    "sectionNum": "4.1",
+    "title": "WATER CUSHION",
+    "content": "",
+    "level": 2
+   },
+   {
+    "id": "fx-gr",
+    "sectionNum": "4.2",
+    "title": "GRAVEL INSTALL",
+    "content": "",
+    "level": 2
+   },
+   {
+    "id": "fx-tu",
+    "sectionNum": "4.3",
+    "title": "TURBIDEX INSTALL",
+    "content": "",
+    "level": 2
+   }
+  ],
+  "5": [
+   {
+    "id": "fx-cl",
+    "sectionNum": "5",
+    "title": "CLOSE, SOAK & CLASSIFY",
+    "content": "",
+    "level": 1
+   }
+  ]
+ },
+ "mediaMap": {},
+ "cover": {},
+ "revisionRows": [],
+ "sectionOverrides": {
+  "hidden": [],
+  "numbers": {},
+  "titles": {},
+  "pages": {}
+ }
+}

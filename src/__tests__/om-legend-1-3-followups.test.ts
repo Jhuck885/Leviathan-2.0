@@ -62,14 +62,15 @@ const placement = (m: Manual) => {
 };
 
 const custom13 = { 1: [{ id: 'c13', sectionNum: '1.3', title: 'Own safety', content: 'Own safety body', level: 2 }] } as Opts['customSections'];
-const renumbered = overrides({ numbers: { s2_1_1: '1.3.9' } });
+// A stock section moved under 1.3 within its own major (a stored number into another major does not move it).
+const renumbered = overrides({ numbers: { s1_2: '1.3.9' } });
 
 // A custom 1.3 whose text repeats a stock field: print drops it unless it has media, and the flag counts.
 const REPEATED = 'This repeated paragraph is long enough to count as the same text as a stock field.';
 const repeatedFields = { ...FIELDS, s2_1: REPEATED };
 const repeated13 = { 1: [{ id: 'c13r', sectionNum: '1.3', title: 'Own safety', content: REPEATED, level: 2 }] } as Opts['customSections'];
-const renumbered221 = overrides({ numbers: { s2_2_1: '1.3.10' } });
-const repeatedManual: Manual = { fields: repeatedFields, customSections: repeated13, sectionOverrides: renumbered221, mediaMap: { c13r: L, s2_2_1: L } };
+const renumbered221 = overrides({ numbers: { s1_2: '1.3.10' } });
+const repeatedManual: Manual = { fields: repeatedFields, customSections: repeated13, sectionOverrides: renumbered221, mediaMap: { c13r: L, s1_2: L } };
 
 describe('print', () => {
   it('nit 1: with no template legend (a custom section numbered 1.3), 1.3.x flags print their own legend', () => {
@@ -81,7 +82,7 @@ describe('print', () => {
 
   it('nit 2: a stock section renumbered under 1.3 does not print the legend a second time', () => {
     expect(legends(print({ sectionOverrides: renumbered }))).toBe(1);
-    expect(legends(print({ sectionOverrides: renumbered, mediaMap: { s2_1_1: L } }))).toBe(1);
+    expect(legends(print({ sectionOverrides: renumbered, mediaMap: { s1_2: L } }))).toBe(1);
   });
 
   it('nit 3: under a template 1.3, legend-only stock subsection still emits heading (always-emit) but no second legend', () => {
@@ -122,18 +123,18 @@ describe('templateLegendCoverage', () => {
     // The custom 1.3 prints with its own legend, so there is no template legend; 2.2.1 (shown under it) prints its own too.
     expect(legends(html)).toBe(2);
     const full = { ctx, fields: repeatedFields, fixed: tpl.fixed, customSections: repeated13, mediaMap: repeatedManual.mediaMap!, sectionOverrides: renumbered221 };
-    expect(templateLegendCoverage(full).has('s2_2_1')).toBe(false);
-    expect(templateLegendCoverage(legendCoverageInput(full)).has('s2_2_1')).toBe(false);
+    expect(templateLegendCoverage(full).has('s1_2')).toBe(false);
+    expect(templateLegendCoverage(legendCoverageInput(full)).has('s1_2')).toBe(false);
     // Without the flag on the custom, print drops it and the template legend covers 2.2.1.
-    const noFlag = { ...full, mediaMap: { s2_2_1: L } };
-    expect(templateLegendCoverage(legendCoverageInput(noFlag)).has('s2_2_1')).toBe(true);
+    const noFlag = { ...full, mediaMap: { s1_2: L } };
+    expect(templateLegendCoverage(legendCoverageInput(noFlag)).has('s1_2')).toBe(true);
   });
 
   it('gives the same sections from the reduced manual as from the full one', () => {
     const manuals: Manual[] = [
       {},
       { customSections: custom13, mediaMap: { s1_3_1: L } },
-      { sectionOverrides: renumbered, mediaMap: { s2_1_1: L } },
+      { sectionOverrides: renumbered, mediaMap: { s1_2: L } },
       { sectionOverrides: overrides({ hidden: stock13 }) },
       { mediaMap: { s1_3_2: { ...L, alerts: [{ id: 'a1', type: 'NOTE', message: 'n' }], textBoxes: [{ id: 'b1', content: 'Box', align: 'left', border: true }] } } },
     ];
@@ -211,12 +212,12 @@ describe('legend placement follows what prints', () => {
   it('#42 parent heading from a custom section: a stock section renumbered under it is still covered', () => {
     // The custom sorts first under 1.3, so the custom branch prints the 1.3 heading and legend.
     const extra = { 1: [{ id: 'c130', sectionNum: '1.3.0', title: 'Extra safety', content: 'Extra safety body', level: 3 }] } as Opts['customSections'];
-    const m = { customSections: extra, sectionOverrides: renumbered, mediaMap: { s2_1_1: L } };
+    const m = { customSections: extra, sectionOverrides: renumbered, mediaMap: { s1_2: L } };
     const html = body(print(m));
     expect(html.indexOf('Extra safety body')).toBeGreaterThan(html.indexOf('class="om-safety-legend"'));
-    expect(html.indexOf('Extra safety body')).toBeLessThan(html.indexOf('data-sec="1.3.2"'));
+    expect(html.indexOf('Extra safety body')).toBeLessThan(html.indexOf('data-sec="1.2.2"'));
     expect(legends(html)).toBe(1);
-    expect(placement(m).covered.has('s2_1_1')).toBe(true);
+    expect(placement(m).covered.has('s1_2')).toBe(true);
   });
 
   it('should: a custom 1.3 with every stock 1.3.x hidden drops the 1.3 intro flag', () => {
@@ -264,7 +265,7 @@ describe('builder notice follows print', () => {
       mediaMap: m.mediaMap || {}, onMediaChange: noop, cover: emptyCover(), setCover: noop, revisionRows: [], setRevisionRows: noop,
       sectionOverrides: m.sectionOverrides || emptySectionOverrides(), setSectionOverrides: noop, setCtx: noop,
       handleDocumentNumberChange: noop, handleAddSection: noop, handleDeleteCustom: noop, handleMoveCustom: noop, canMove: () => false,
-      extraMajors: [], openMajors: { 1: true, 2: true }, openSubs: { '1.3': true, '1.7': true, '2.1': true, '2.2': true }, setOpenMajors: noop, setOpenSubs: noop,
+      extraMajors: [], openMajors: { 1: true, 2: true }, openSubs: { '1.2': true, '1.3': true, '1.7': true, '2.1': true, '2.2': true }, setOpenMajors: noop, setOpenSubs: noop,
       toggleMajor: noop, toggleSub: noop, hideIds: noop, renameSection: noop, deleteSection: noop,
       showPreview: false, previewRef: { current: null }, buildPreviewHTML: () => '', generatePreview: noop, generatePdf: noop, saveDraft: noop,
       saveBusy: false, pdfBusy: false, draftStatus: '',
@@ -303,13 +304,13 @@ describe('builder notice follows print', () => {
 
   it('should: the builder agrees with print for a repeated-text custom 1.3 kept by its flag', async () => {
     await mount(repeatedManual);
-    const card = sectionEl('s2_2_1').querySelector('[data-testid="section-safety-legend"]');
+    const card = sectionEl('s1_2').querySelector('[data-testid="section-safety-legend"]');
     expect(card?.textContent || '').toContain('prints here');
     expect(notice.test(card?.textContent || '')).toBe(false);
   });
 
   it('nit 2: a stock section renumbered under 1.3 gets the notice, as print skips its legend', async () => {
-    await mount({ sectionOverrides: renumbered, mediaMap: { s2_1_1: L } });
+    await mount({ sectionOverrides: renumbered, mediaMap: { s1_2: L } });
     expect(cards().length).toBe(1);
     expect(notice.test(cards()[0])).toBe(true);
   });

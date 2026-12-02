@@ -1,0 +1,674 @@
+{
+ "documentNumber": "MCI-TRT-9999997-FIXTURE-VICEROY-SHAPE-OMM-REV0",
+ "ctx": {
+  "documentNumber": "MCI-TRT-9999997-FIXTURE-VICEROY-SHAPE-OMM-REV0",
+  "projectType": "TRT",
+  "wetTemplateId": "plh-goby",
+  "docType": "OMM",
+  "blankDocument": false,
+  "sectionOverrides": {
+   "hidden": [
+    "s2_1",
+    "s2_1_1",
+    "s2_1_2",
+    "s2_1_3",
+    "s2_1_4",
+    "s2_1_5",
+    "s2_1_6",
+    "s2_1_7",
+    "s2_1_8",
+    "s2_1_9",
+    "s2_1_10",
+    "s2_2",
+    "s2_2_1",
+    "s3",
+    "s3_1",
+    "s3_2",
+    "s3_3",
+    "s3_4",
+    "s3_5",
+    "s3_6_1",
+    "s3_6_2",
+    "s3_6_3",
+    "s3_6_4",
+    "s4",
+    "s4_1_1",
+    "s4_1_2",
+    "s4_1_3",
+    "s4_1_4",
+    "s4_1_5",
+    "s4_1_6",
+    "s4_1_7",
+    "s4_1_8",
+    "s4_1_9",
+    "s4_2_1",
+    "s4_2_2",
+    "s4_2_3",
+    "s4_2_4",
+    "s4_2_5",
+    "s4_3",
+    "s5",
+    "s5_1",
+    "s5_2",
+    "s5_3",
+    "s5_4",
+    "s5_5",
+    "s5_6",
+    "s5_7",
+    "s5_8",
+    "s5_9",
+    "s5_10_1",
+    "s5_10_2",
+    "s5_10_3",
+    "s5_11",
+    "s5_12",
+    "s5_13",
+    "s6",
+    "s6_1",
+    "s6_2",
+    "s12"
+   ],
+   "numbers": {
+    "s1": "1",
+    "s2": "2",
+    "s7": "7",
+    "s8": "8",
+    "s9": "9",
+    "s10": "10",
+    "s11": "11",
+    "s1_1": "1.1",
+    "s1_2": "1.2",
+    "s1_3_1": "1.3.1",
+    "s1_3_2": "1.3.2",
+    "s1_3_3": "1.3.3",
+    "s1_3_4": "1.3.4",
+    "s1_3_5": "1.3.5",
+    "s1_3_6": "1.3.6",
+    "s1_3_7": "1.3.7",
+    "parent:1.3": "1.3"
+   },
+   "titles": {},
+   "pages": {}
+  }
+ },
+ "fields": {},
+ "customSections": {
+  "2": [
+   {
+    "id": "v01",
+    "sectionNum": "2.1",
+    "title": "Synthetic section 1",
+    "content": "",
+    "level": 2,
+    "insertAfter": "2"
+   },
+   {
+    "id": "v02",
+    "sectionNum": "2.1.1",
+    "title": "Synthetic section 2",
+    "content": "",
+    "level": 3,
+    "insertAfter": "2.1"
+   },
+   {
+    "id": "v03",
+    "sectionNum": "2.1.2",
+    "title": "Synthetic section 3",
+    "content": "",
+    "level": 3,
+    "insertAfter": "2.1.1"
+   },
+   {
+    "id": "v04",
+    "sectionNum": "2.1.3",
+    "title": "Synthetic section 4",
+    "content": "",
+    "level": 3,
+    "insertAfter": "2.1.2"
+   },
+   {
+    "id": "v05",
+    "sectionNum": "2.1.4",
+    "title": "Synthetic section 5",
+    "content": "",
+    "level": 3,
+    "insertAfter": "2.1.3"
+   },
+   {
+    "id": "v06",
+    "sectionNum": "2.1.5",
+    "title": "Synthetic section 6",
+    "content": "",
+    "level": 3,
+    "insertAfter": "2.1.4"
+   },
+   {
+    "id": "v07",
+    "sectionNum": "2.1.6",
+    "title": "Synthetic section 7",
+    "content": "",
+    "level": 3,
+    "insertAfter": "2.1.5"
+   },
+   {
+    "id": "v08",
+    "sectionNum": "2.2",
+    "title": "Synthetic section 8",
+    "content": "",
+    "level": 2,
+    "insertAfter": "2.1.5"
+   },
+   {
+    "id": "v09",
+    "sectionNum": "2.2.1",
+    "title": "Synthetic section 9",
+    "content": "",
+    "level": 3,
+    "insertAfter": "2.2"
+   },
+   {
+    "id": "v10",
+    "sectionNum": "2.2.2",
+    "title": "Synthetic section 10",
+    "content": "",
+    "level": 3,
+    "insertAfter": "2.2.1"
+   },
+   {
+    "id": "v11",
+    "sectionNum": "2.2.3",
+    "title": "Synthetic section 11",
+    "content": "",
+    "level": 3,
+    "insertAfter": "2.2.2"
+   },
+   {
+    "id": "v12",
+    "sectionNum": "2.2.4",
+    "title": "Synthetic section 12",
+    "content": "",
+    "level": 3,
+    "insertAfter": "2.2.3"
+   },
+   {
+    "id": "v13",
+    "sectionNum": "2.2.5",
+    "title": "Synthetic section 13",
+    "content": "",
+    "level": 3,
+    "insertAfter": "2.2.4"
+   },
+   {
+    "id": "v14",
+    "sectionNum": "2.3",
+    "title": "Synthetic section 14",
+    "content": "",
+    "level": 2,
+    "insertAfter": "2.2.5"
+   },
+   {
+    "id": "v15",
+    "sectionNum": "2.3.1",
+    "title": "Synthetic section 15",
+    "content": "",
+    "level": 3,
+    "insertAfter": "2.3"
+   },
+   {
+    "id": "v16",
+    "sectionNum": "2.3.2",
+    "title": "Synthetic section 16",
+    "content": "",
+    "level": 3,
+    "insertAfter": "2.3.1"
+   },
+   {
+    "id": "v17",
+    "sectionNum": "2.3.3",
+    "title": "Synthetic section 17",
+    "content": "",
+    "level": 3,
+    "insertAfter": "2.3.2"
+   },
+   {
+    "id": "v18",
+    "sectionNum": "2.3.4",
+    "title": "Synthetic section 18",
+    "content": "",
+    "level": 3,
+    "insertAfter": "2.3.3"
+   },
+   {
+    "id": "v19",
+    "sectionNum": "2.3.5",
+    "title": "Synthetic section 19",
+    "content": "",
+    "level": 3,
+    "insertAfter": "2.3.4"
+   },
+   {
+    "id": "v20",
+    "sectionNum": "2.3.6",
+    "title": "Synthetic section 20",
+    "content": "",
+    "level": 3,
+    "insertAfter": "2.3.5"
+   },
+   {
+    "id": "v21",
+    "sectionNum": "2.3.7",
+    "title": "Synthetic section 21",
+    "content": "",
+    "level": 3,
+    "insertAfter": "2.3.6"
+   },
+   {
+    "id": "v22",
+    "sectionNum": "2.3.8",
+    "title": "Synthetic section 22",
+    "content": "",
+    "level": 3,
+    "insertAfter": "2.3.7"
+   },
+   {
+    "id": "v23",
+    "sectionNum": "2.3.9",
+    "title": "Synthetic section 23",
+    "content": "",
+    "level": 3,
+    "insertAfter": "2.3.8"
+   },
+   {
+    "id": "v24",
+    "sectionNum": "2.4",
+    "title": "Synthetic section 24",
+    "content": "",
+    "level": 2,
+    "insertAfter": "2.3.9"
+   },
+   {
+    "id": "v25",
+    "sectionNum": "2.5",
+    "title": "Synthetic section 25",
+    "content": "",
+    "level": 2,
+    "insertAfter": "2.4"
+   }
+  ],
+  "3": [
+   {
+    "id": "v26",
+    "sectionNum": "3",
+    "title": "Synthetic section 26",
+    "content": "",
+    "level": 1,
+    "insertAfter": "2.6"
+   },
+   {
+    "id": "v27",
+    "sectionNum": "3.1",
+    "title": "Synthetic section 27",
+    "content": "",
+    "level": 2,
+    "insertAfter": "3"
+   },
+   {
+    "id": "v28",
+    "sectionNum": "3.2",
+    "title": "Synthetic section 28",
+    "content": "",
+    "level": 2,
+    "insertAfter": "3.1"
+   },
+   {
+    "id": "v29",
+    "sectionNum": "3.3",
+    "title": "Synthetic section 29",
+    "content": "",
+    "level": 2,
+    "insertAfter": "3.2"
+   },
+   {
+    "id": "v30",
+    "sectionNum": "3.4",
+    "title": "Synthetic section 30",
+    "content": "",
+    "level": 2,
+    "insertAfter": "3.3"
+   },
+   {
+    "id": "v31",
+    "sectionNum": "3.5",
+    "title": "Synthetic section 31",
+    "content": "",
+    "level": 2,
+    "insertAfter": "3.4"
+   },
+   {
+    "id": "v32",
+    "sectionNum": "3.5.1",
+    "title": "Synthetic section 32",
+    "content": "",
+    "level": 3,
+    "insertAfter": "3.7"
+   },
+   {
+    "id": "v33",
+    "sectionNum": "3.5.2",
+    "title": "Synthetic section 33",
+    "content": "",
+    "level": 3,
+    "insertAfter": "3.6.1"
+   }
+  ],
+  "4": [
+   {
+    "id": "v34",
+    "sectionNum": "4",
+    "title": "Synthetic section 34",
+    "content": "",
+    "level": 1,
+    "insertAfter": "3.6.2"
+   },
+   {
+    "id": "v35",
+    "sectionNum": "4.1",
+    "title": "Synthetic section 35",
+    "content": "",
+    "level": 2,
+    "insertAfter": "4.1"
+   },
+   {
+    "id": "v36",
+    "sectionNum": "4.2.1",
+    "title": "Synthetic section 36",
+    "content": "",
+    "level": 3,
+    "insertAfter": "4.2"
+   },
+   {
+    "id": "v37",
+    "sectionNum": "4.2.2",
+    "title": "Synthetic section 37",
+    "content": "",
+    "level": 3,
+    "insertAfter": "4.2.1"
+   },
+   {
+    "id": "v38",
+    "sectionNum": "4.2.3",
+    "title": "Synthetic section 38",
+    "content": "",
+    "level": 3,
+    "insertAfter": "4.2"
+   },
+   {
+    "id": "v39",
+    "sectionNum": "4.2.4",
+    "title": "Synthetic section 39",
+    "content": "",
+    "level": 3,
+    "insertAfter": "4.2.1"
+   },
+   {
+    "id": "v40",
+    "sectionNum": "4.2.5",
+    "title": "Synthetic section 40",
+    "content": "",
+    "level": 3,
+    "insertAfter": "4.2.2"
+   },
+   {
+    "id": "v41",
+    "sectionNum": "4.2.6",
+    "title": "Synthetic section 41",
+    "content": "",
+    "level": 3,
+    "insertAfter": "4.2.3"
+   },
+   {
+    "id": "v42",
+    "sectionNum": "4.2.7",
+    "title": "Synthetic section 42",
+    "content": "",
+    "level": 3,
+    "insertAfter": "4.2.4"
+   },
+   {
+    "id": "v43",
+    "sectionNum": "4.2",
+    "title": "Synthetic section 43",
+    "content": "",
+    "level": 2,
+    "insertAfter": "4.2.5"
+   },
+   {
+    "id": "v44",
+    "sectionNum": "4.3",
+    "title": "Synthetic section 44",
+    "content": "",
+    "level": 2,
+    "insertAfter": "4.3"
+   }
+  ],
+  "5": [
+   {
+    "id": "v45",
+    "sectionNum": "5",
+    "title": "Synthetic section 45",
+    "content": "",
+    "level": 1,
+    "insertAfter": "4.4"
+   },
+   {
+    "id": "v46",
+    "sectionNum": "5.1",
+    "title": "Synthetic section 46",
+    "content": "",
+    "level": 2,
+    "insertAfter": "5"
+   },
+   {
+    "id": "v47",
+    "sectionNum": "5.2",
+    "title": "Synthetic section 47",
+    "content": "",
+    "level": 2,
+    "insertAfter": "5.1"
+   },
+   {
+    "id": "v48",
+    "sectionNum": "5.3",
+    "title": "Synthetic section 48",
+    "content": "",
+    "level": 2,
+    "insertAfter": "5.2"
+   },
+   {
+    "id": "v49",
+    "sectionNum": "5.4",
+    "title": "Synthetic section 49",
+    "content": "",
+    "level": 2,
+    "insertAfter": "5.3"
+   },
+   {
+    "id": "v50",
+    "sectionNum": "5.5",
+    "title": "Synthetic section 50",
+    "content": "",
+    "level": 2,
+    "insertAfter": "5.4"
+   },
+   {
+    "id": "v51",
+    "sectionNum": "5.6",
+    "title": "Synthetic section 51",
+    "content": "",
+    "level": 2,
+    "insertAfter": "5.5"
+   },
+   {
+    "id": "v52",
+    "sectionNum": "5.7",
+    "title": "Synthetic section 52",
+    "content": "",
+    "level": 2,
+    "insertAfter": "5.6"
+   },
+   {
+    "id": "v53",
+    "sectionNum": "5.8",
+    "title": "Synthetic section 53",
+    "content": "",
+    "level": 2,
+    "insertAfter": "5.7"
+   },
+   {
+    "id": "v54",
+    "sectionNum": "5.9",
+    "title": "Synthetic section 54",
+    "content": "",
+    "level": 2,
+    "insertAfter": "5.8"
+   },
+   {
+    "id": "v55",
+    "sectionNum": "5.9.1",
+    "title": "Synthetic section 55",
+    "content": "",
+    "level": 3,
+    "insertAfter": "5.9"
+   },
+   {
+    "id": "v56",
+    "sectionNum": "5.9.2",
+    "title": "Synthetic section 56",
+    "content": "",
+    "level": 3,
+    "insertAfter": "5.10"
+   },
+   {
+    "id": "v57",
+    "sectionNum": "5.9.3",
+    "title": "Synthetic section 57",
+    "content": "",
+    "level": 3,
+    "insertAfter": "5.10.1"
+   }
+  ],
+  "6": [
+   {
+    "id": "v58",
+    "sectionNum": "6",
+    "title": "Synthetic section 58",
+    "content": "",
+    "level": 1,
+    "insertAfter": "5.10.2"
+   },
+   {
+    "id": "v59",
+    "sectionNum": "6.1",
+    "title": "Synthetic section 59",
+    "content": "",
+    "level": 2,
+    "insertAfter": "6"
+   },
+   {
+    "id": "v60",
+    "sectionNum": "6.2",
+    "title": "Synthetic section 60",
+    "content": "",
+    "level": 2,
+    "insertAfter": "6.1"
+   }
+  ]
+ },
+ "mediaMap": {},
+ "cover": {},
+ "revisionRows": [],
+ "sectionOverrides": {
+  "hidden": [
+   "s2_1",
+   "s2_1_1",
+   "s2_1_2",
+   "s2_1_3",
+   "s2_1_4",
+   "s2_1_5",
+   "s2_1_6",
+   "s2_1_7",
+   "s2_1_8",
+   "s2_1_9",
+   "s2_1_10",
+   "s2_2",
+   "s2_2_1",
+   "s3",
+   "s3_1",
+   "s3_2",
+   "s3_3",
+   "s3_4",
+   "s3_5",
+   "s3_6_1",
+   "s3_6_2",
+   "s3_6_3",
+   "s3_6_4",
+   "s4",
+   "s4_1_1",
+   "s4_1_2",
+   "s4_1_3",
+   "s4_1_4",
+   "s4_1_5",
+   "s4_1_6",
+   "s4_1_7",
+   "s4_1_8",
+   "s4_1_9",
+   "s4_2_1",
+   "s4_2_2",
+   "s4_2_3",
+   "s4_2_4",
+   "s4_2_5",
+   "s4_3",
+   "s5",
+   "s5_1",
+   "s5_2",
+   "s5_3",
+   "s5_4",
+   "s5_5",
+   "s5_6",
+   "s5_7",
+   "s5_8",
+   "s5_9",
+   "s5_10_1",
+   "s5_10_2",
+   "s5_10_3",
+   "s5_11",
+   "s5_12",
+   "s5_13",
+   "s6",
+   "s6_1",
+   "s6_2",
+   "s12"
+  ],
+  "numbers": {
+   "s1": "1",
+   "s2": "2",
+   "s7": "7",
+   "s8": "8",
+   "s9": "9",
+   "s10": "10",
+   "s11": "11",
+   "s1_1": "1.1",
+   "s1_2": "1.2",
+   "s1_3_1": "1.3.1",
+   "s1_3_2": "1.3.2",
+   "s1_3_3": "1.3.3",
+   "s1_3_4": "1.3.4",
+   "s1_3_5": "1.3.5",
+   "s1_3_6": "1.3.6",
+   "s1_3_7": "1.3.7",
+   "parent:1.3": "1.3"
+  },
+  "titles": {},
+  "pages": {}
+ }
+}

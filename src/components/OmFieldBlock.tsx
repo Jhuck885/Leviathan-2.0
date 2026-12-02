@@ -286,7 +286,7 @@ export function OmFieldBlock({
   const shownNum = displaySectionNum(sectionNum);
   // A level 1 section always starts a new page, so its Page break is shown on and locked.
   const isMajorCard = !String(sectionNum || '').includes('.');
-  const displayLabel = sectionTitle ? `${shownNum} ${sectionTitle}` : label;
+  const displayLabel = sectionTitle ? [shownNum, sectionTitle].filter(Boolean).join(' ') : label;
   // A template section's level is its depth (1.2 is level 2, 1.2.3 level 3); it can't change.
   const rowNum = shownNum || (label.match(/^\d+(\.\d+)*/)?.[0] ?? '');
   const fixedLevel = Math.min(4, Math.max(1, rowNum.split('.').filter(Boolean).length)) as SectionLevel;

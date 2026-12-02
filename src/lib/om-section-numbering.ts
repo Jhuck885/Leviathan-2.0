@@ -343,6 +343,26 @@ function resequenceSiblings(
 }
 
 
+/**
+ * How template rows are placed before numbering.
+ * - 'stored': at the number saved for them (or their template number). Edits renumber this way and save the result.
+ * - 'structure': under their nearest shown template ancestor, in template order, which is where the canvas paints them
+ *   and print emits them. Every displayed number comes from this placement (displaySectionNumbers).
+ */
+export type RowPlacement = 'stored' | 'structure';
+
+/**
+ * A deleted (hidden) template major is never painted or printed, so no template section under it is shown or takes a
+ * number, even one left unhidden. Returns the test for a template number.
+ */
+export function underDeletedMajorTest(fixed: FixedSection[], hiddenIds: string[] = []): (templateNum: string) => boolean {
+  const hidden = new Set(hiddenIds);
+  const deletedMajors = new Set(
+    fixed.filter(([id, level, num]) => level === 1 && hidden.has(id) && depthOf(num) === 1).map(([, , num]) => num)
+  );
+  return (templateNum: string) => deletedMajors.has(String(parseSectionNum(templateNum)[0]));
+}
+
 /** One numbered row of the book in print order: a template section, a reserved parent heading, or a custom section. */
 export type NumberingRow = { kind: 'fixed' | 'custom' | 'parent'; id: string; num: string; depth: number };
 
@@ -356,28 +376,75 @@ export function sectionRowsInOrder(
   customs: CustomSection[],
   numberOverrides: NumberOverrides,
   hiddenIds: string[] = [],
-  parentTitles: Record<string, string> = {}
+  parentTitles: Record<string, string> = {},
+  placement: RowPlacement = 'stored'
 ): NumberingRow[] {
   const prior: NumberOverrides = { ...numberOverrides };
   const hiddenSet = new Set(hiddenIds);
   const shown = (id: string, fallback: string) => (prior[id] || '').trim() || fallback;
   const rows: NumberingRow[] = [];
 
+  // Template rows are placed by structure: under their nearest shown template ancestor, in template order.
+  type TemplateRow = { kind: 'fixed' | 'parent'; id: string; templateNum: string; raw: string; key: string };
+  const templateRows: TemplateRow[] = [];
+  // Rows whose structural place differs from their stored or template number; only these break ties by template order.
+  const placed = new Set<string>();
+  const deleted = underDeletedMajorTest(fixed, hiddenIds);
+  const underDeletedMajor = (templateNum: string) => placement === 'structure' && deleted(templateNum);
   fixed.forEach(([id, , templateNum]) => {
-    if (hiddenSet.has(id)) return;
-    const num = shown(id, templateNum);
-    const depth = depthOf(num);
-    if (!depth) return;
-    rows.push({ kind: 'fixed', id, num, depth });
+    if (hiddenSet.has(id) || underDeletedMajor(templateNum)) return;
+    const raw = shown(id, templateNum);
+    if (!depthOf(raw)) return;
+    templateRows.push({ kind: 'fixed', id, templateNum, raw, key: raw });
   });
-
   resolveReserved(fixed).forEach((templateNum) => {
     const prefix = templateNum + '.';
-    const kids = fixed.filter(([, , num]) => num.startsWith(prefix));
-    if (!kids.length || kids.every(([id]) => hiddenSet.has(id))) return;
+    const kids = fixed.filter(([id, , num]) => num.startsWith(prefix) && !hiddenSet.has(id));
+    if (!kids.length || underDeletedMajor(templateNum)) return;
     const slot = parentSlotId(templateNum);
-    const num = shown(slot, templateNum);
-    rows.push({ kind: 'parent', id: slot, num, depth: depthOf(num) || 2 });
+    // A reserved parent heading has no body of its own: it sits where its first shown child sits.
+    const first = [...kids].sort((a, b) => compareSectionNums(a[2], b[2]))[0];
+    const firstOwn = (prior[first[0]] || '').trim();
+    const fromChild =
+      firstOwn && depthOf(firstOwn) === depthOf(first[2]) ? formatSectionNum(parseSectionNum(firstOwn).slice(0, depthOf(templateNum))) : '';
+    const raw = (placement === 'structure' && fromChild) || shown(slot, templateNum);
+    if (raw !== shown(slot, templateNum)) placed.add(slot);
+    templateRows.push({ kind: 'parent', id: slot, templateNum, raw, key: raw });
+  });
+  // Ancestors are keyed before their descendants; rows are still pushed in the original order below.
+  const keyOrder = [...templateRows].sort(
+    (a, b) => depthOf(a.templateNum) - depthOf(b.templateNum) || compareSectionNums(a.templateNum, b.templateNum)
+  );
+  const byTemplateNum = new Map<string, TemplateRow>();
+  const templateOrder = new Map<string, number>();
+  [...templateRows]
+    .sort((a, b) => compareSectionNums(a.templateNum, b.templateNum) || depthOf(a.templateNum) - depthOf(b.templateNum))
+    .forEach((r, i) => templateOrder.set(r.id, i));
+  keyOrder.forEach((r) => {
+    const rawParts = parseSectionNum(r.raw);
+    const tParts = parseSectionNum(r.templateNum);
+    let ancestor: TemplateRow | undefined;
+    for (let len = tParts.length - 1; len >= 1 && !ancestor; len--) {
+      const a = byTemplateNum.get(formatSectionNum(tParts.slice(0, len)));
+      if (a && depthOf(a.key) < rawParts.length) ancestor = a;
+    }
+    if (ancestor && placement === 'structure') {
+      const aParts = parseSectionNum(ancestor.key);
+      const under = aParts.every((v, i) => rawParts[i] === v);
+      if (!under) {
+        // Numbered with its ancestor (the ancestor's saved number is its prefix): keep its place under it.
+        // Otherwise the saved number points somewhere it is not painted: use its template place under it.
+        const aRaw = parseSectionNum(ancestor.raw);
+        const movedWith = aRaw.length < rawParts.length && aRaw.every((v, i) => rawParts[i] === v);
+        const suffix = movedWith ? rawParts.slice(aRaw.length) : tParts.slice(depthOf(ancestor.templateNum));
+        r.key = formatSectionNum([...aParts, ...suffix]);
+        placed.add(r.id);
+      }
+    }
+    if (!byTemplateNum.has(r.templateNum)) byTemplateNum.set(r.templateNum, r);
+  });
+  templateRows.forEach((r) => {
+    rows.push({ kind: r.kind, id: r.id, num: r.key, depth: depthOf(r.key) || (r.kind === 'parent' ? 2 : 0) });
   });
 
   customs.forEach((s) => {
@@ -390,7 +457,48 @@ export function sectionRowsInOrder(
     rows.push({ kind: 'custom', id: s.id, num, depth });
   });
 
-  rows.sort((a, b) => compareSectionNums(a.num, b.num) || (a.kind === 'custom' ? 1 : -1));
+  if (placement === 'structure') {
+    // A custom section that shares a number with a template row comes after that row's whole subtree, and custom
+    // sections numbered under it follow it: each one is placed under its actual parent, never inside a sibling.
+    // A custom section with a parent heading's number takes that heading's place, and the template sections under
+    // the heading follow it, as with stored numbers (see displaySectionNumbers).
+    const customNums = new Set(rows.filter((r) => r.kind === 'custom').map((r) => parseSectionNum(r.num).join('.')));
+    const parentNums = new Set(rows.filter((r) => r.kind === 'parent').map((r) => parseSectionNum(r.num).join('.')));
+    const path = (r: NumberingRow): number[] => {
+      const p = parseSectionNum(r.num);
+      return p.flatMap((v, i) => {
+        const at = p.slice(0, i + 1).join('.');
+        const own = r.kind === 'custom' && !parentNums.has(at) && (i === p.length - 1 || customNums.has(at));
+        return [v, own ? 1 : 0];
+      });
+    };
+    const paths = new Map(rows.map((r) => [r, path(r)]));
+    const byPath = (a: NumberingRow, b: NumberingRow): number => {
+      const pa = paths.get(a) as number[];
+      const pb = paths.get(b) as number[];
+      for (let i = 0; i < Math.min(pa.length, pb.length); i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
+      return pa.length - pb.length;
+    };
+    rows.sort(
+      (a, b) =>
+        byPath(a, b) ||
+        (a.kind !== 'custom' && b.kind !== 'custom' && (placed.has(a.id) || placed.has(b.id))
+          ? (templateOrder.get(a.id) ?? 0) - (templateOrder.get(b.id) ?? 0)
+          : a.kind === 'custom'
+            ? 1
+            : -1)
+    );
+    return rows;
+  }
+  rows.sort(
+    (a, b) =>
+      compareSectionNums(a.num, b.num) ||
+      (a.kind !== 'custom' && b.kind !== 'custom' && (placed.has(a.id) || placed.has(b.id))
+        ? (templateOrder.get(a.id) ?? 0) - (templateOrder.get(b.id) ?? 0)
+        : a.kind === 'custom'
+          ? 1
+          : -1)
+  );
   return rows;
 }
 
@@ -462,6 +570,63 @@ export function numberRowsInOrder(
     });
 
   return { customs: packed, numberOverrides: numbers };
+}
+
+/**
+ * The one source of every displayed section number (canvas badges and bars, nav, TOC, print, cross-references).
+ * Numbers come from current order and the actual parent; stored numbers only place custom sections and nothing is
+ * written back. Callers that save keep their stored map.
+ *
+ * `notPrinted` lists custom sections print leaves out (printRepeatedCustomIds): they take no number, so the sections
+ * after them number on without a gap. Each keeps a place just after the row before it (that row's number + ".0"),
+ * so the canvas still paints it there, and is listed in `unnumbered`.
+ */
+export function displaySectionNumbers(
+  fixed: FixedSection[],
+  customs: CustomSection[],
+  numberOverrides: NumberOverrides,
+  hiddenIds: string[] = [],
+  parentTitles: Record<string, string> = {},
+  notPrinted: ReadonlySet<string> = new Set()
+): { customs: CustomSection[]; numberOverrides: NumberOverrides; unnumbered: Set<string> } {
+  const all = sectionRowsInOrder(fixed, customs, numberOverrides, hiddenIds, parentTitles, 'structure');
+  // A parent heading followed by a custom section with its number is replaced by that section: the heading
+  // takes no number of its own and shares the section's, so print skips the heading as before.
+  const replacedBy = new Map<string, string>();
+  all.forEach((r, i) => {
+    const next = all[i + 1];
+    if (r.kind === 'parent' && next && next.kind === 'custom' && !notPrinted.has(next.id) && next.depth === r.depth && parseSectionNum(next.num).join('.') === parseSectionNum(r.num).join('.')) {
+      replacedBy.set(r.id, next.id);
+    }
+  });
+  const rows = all.filter((r) => !replacedBy.has(r.id));
+  const skipped = (r: NumberingRow) => r.kind === 'custom' && notPrinted.has(r.id);
+  const numbered = numberRowsInOrder(
+    customs,
+    rows.filter((r) => !skipped(r))
+  );
+  const byId = new Map(numbered.customs.map((c) => [c.id, c.sectionNum]));
+  replacedBy.forEach((customId, parentId) => {
+    const n = byId.get(customId);
+    if (n) numbered.numberOverrides[parentId] = n;
+  });
+  const unnumbered = new Set<string>();
+  if (!rows.some(skipped)) return { ...numbered, unnumbered };
+  const place = new Map<string, string>();
+  let last = '';
+  rows.forEach((r) => {
+    if (skipped(r)) {
+      place.set(r.id, last ? last + '.0' : '0');
+      unnumbered.add(r.id);
+      return;
+    }
+    last = (r.kind === 'custom' ? byId.get(r.id) : numbered.numberOverrides[r.id]) || last;
+  });
+  return {
+    customs: numbered.customs.map((c) => (place.has(c.id) ? { ...c, sectionNum: place.get(c.id) as string } : c)),
+    numberOverrides: numbered.numberOverrides,
+    unnumbered,
+  };
 }
 
 export function reflowSectionNumbers(
