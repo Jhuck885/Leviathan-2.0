@@ -27,7 +27,8 @@ export function SafetyLegendEditor({
   value: SafetyLegendOverrides | undefined;
   onChange: (next: SafetyLegendOverrides | undefined) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  // Opens with its section, like every subsection: closed, it looked like the one section left shut.
+  const [open, setOpen] = useState(true);
   const rows = resolveSafetyLegend(value);
   const changed = !!normalizeSafetyLegend(value);
 

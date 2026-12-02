@@ -261,11 +261,13 @@ describe('Save Draft does not store a new numbered book when the register cannot
 
 describe('another account cannot clear a stored label by leaving ctx out', () => {
   const MASTER = { manualStatus: 'Master', masterNumber: 'M-1' };
+  // The saves carry body text: an empty body over the stored one is refused (empty-over-content guard).
+  const fields = { marker: 'edited' };
   const bodies: [string, Record<string, unknown>][] = [
-    ['no ctx', { fields: {} }],
-    ['ctx null', { ctx: null, fields: {} }],
-    ['ctx a string', { ctx: 'x', fields: {} }],
-    ['ctx an array', { ctx: [], fields: {} }],
+    ['no ctx', { fields }],
+    ['ctx null', { ctx: null, fields }],
+    ['ctx a string', { ctx: 'x', fields }],
+    ['ctx an array', { ctx: [], fields }],
   ];
 
   beforeEach(() => {
@@ -283,7 +285,7 @@ describe('another account cannot clear a stored label by leaving ctx out', () =>
 
   it('a stored book with no label: a save without ctx gets no label', async () => {
     seed(A);
-    expect((await post(SAVE, '/api/drafts', { documentNumber: A, fields: {} })).status).toBe(200);
+    expect((await post(SAVE, '/api/drafts', { documentNumber: A, fields: { marker: 'edited' } })).status).toBe(200);
     expect(db.rows.get(A)?.ctx).not.toHaveProperty('manualStatus');
   });
 });

@@ -79,6 +79,42 @@ export function contextAfterLoad(current: Ctx, loadedCtx: unknown): Ctx {
   return { ...saved, documentNumber: doc, num: doc, [OPENED_FROM_MANUAL]: true };
 }
 
+/** Book-link and label keys: the loader decides these itself (see applyDraftToState), never filled here. */
+const NOT_FILLED_FROM_STORED = new Set([
+  OPENED_FROM_MANUAL,
+  'launchedHere',
+  'sectionOverrides',
+  'manualStatus',
+  'masterName',
+  'masterNumber',
+  'workingOf',
+  'role',
+  'masterOf',
+  'masterDivision',
+  'publishedAt',
+]);
+
+function isUnset(v: unknown): boolean {
+  return v === undefined || v === null || (typeof v === 'string' && !v.trim());
+}
+
+/**
+ * A launcher context that names only the number (after Rename, Open Working copy, or a link) takes
+ * the loaded book's own saved details for every key it leaves out: client, description, project
+ * number, revision, template ids, blank flag. What the launcher set always wins, and nothing is
+ * written on load. Returns `current` itself when nothing was missing.
+ */
+export function fillContextFromStored(current: Ctx, loadedCtx: unknown): Ctx {
+  if (!loadedCtx || typeof loadedCtx !== 'object' || Array.isArray(loadedCtx)) return current;
+  let next: Ctx | null = null;
+  for (const [key, value] of Object.entries(loadedCtx as Ctx)) {
+    if (NOT_FILLED_FROM_STORED.has(key) || isUnset(value) || !isUnset(current[key])) continue;
+    if (!next) next = { ...current };
+    next[key] = value;
+  }
+  return next || current;
+}
+
 /** Set once the server has this number (loaded or saved), so a later 404 means it was moved or deleted. */
 export function serverKnownKey(documentNumber: string): string {
   return 'mci_om_server_known_' + documentNumber.trim();

@@ -14,6 +14,7 @@ import { createAllWetAttachmentIndexes } from '@/lib/om-presets/wet-attachment-i
 import { createWetPreventiveMaintenanceTable } from '@/lib/om-presets/wet-pm-table';
 import { type MediaMap, emptyMedia, getMedia } from '@/lib/om-media';
 import { isBlankOmSession } from '@/lib/om-blank-flag';
+import { plainText } from '@/lib/book-body-content';
 import { tableLooksLikeWetIndex } from '@/lib/om-ftx-index-guard';
 import { sanitizePsFields, sanitizeFloboyBrandFields, stripForeignGoByFields } from '@/lib/om-division-sanitize';
 import { isPsHousingUnit, isPsWtp } from '@/lib/om-ps-templates';
@@ -104,22 +105,11 @@ function stripWetIndexesFromPs(map: MediaMap): MediaMap {
   return next;
 }
 
+// Text is read by the same rule as the save guard and the load (book-body-content):
+// empty markup is no text.
 function draftFieldsHaveText(fields?: Record<string, string> | null): boolean {
   if (!fields || typeof fields !== 'object') return false;
-  return Object.values(fields).some((v) => typeof v === 'string' && v.trim().length > 0);
-}
-
-function draftMediaHasPayload(map?: MediaMap | null): boolean {
-  if (!map || typeof map !== 'object') return false;
-  return Object.values(map).some((m) => {
-    if (!m) return false;
-    return (
-      (m.images && m.images.length > 0) ||
-      (m.tables && m.tables.length > 0) ||
-      (m.alerts && m.alerts.length > 0) ||
-      (m.hmiPlates && m.hmiPlates.length > 0)
-    );
-  });
+  return Object.values(fields).some((v) => !!plainText(v));
 }
 
 function applySavedFields(
@@ -163,6 +153,12 @@ export function initialOmFields(
     : DEFAULT_WET_TEMPLATE_ID;
 
   const wsp = locked.kind === 'WSP' || looksWsp(docType, documentNumber);
+
+  // A Written Spec flagged blank (File > Blank, a WSP Blank book) never gets the WSP stock text, with
+  // saved text or without: blank before the WSP branch, so no save ever sends stock text.
+  if (wsp && blankFlag) {
+    return { s1: '', ...(draftFields && typeof draftFields === 'object' ? draftFields : {}) };
+  }
 
   if (wsp) {
     const tpl = selectOmTemplate(type, {
@@ -331,7 +327,8 @@ export function initialOmMedia(
     });
     return stripRedundantTocTitles(map);
   }
-  if ((blankDocument || isBlankOmSession()) && !draftMediaHasPayload(map)) {
+  // Blank means no stock: a book flagged blank never gets stock tables, with content or without.
+  if (blankDocument || isBlankOmSession()) {
     return stripRedundantTocTitles(map);
   }
 

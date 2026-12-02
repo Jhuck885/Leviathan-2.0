@@ -56,7 +56,8 @@ describe('safety legend on the canvas', () => {
     expect(preview.textContent).toContain('HAZARD');
     const editor = host.querySelector('[data-testid="safety-legend-editor"]')!;
     expect(editor).not.toBeNull();
-    await act(async () => (editor.querySelector('button[aria-expanded]') as HTMLButtonElement).click());
+    // The editor opens with its section (nothing to click first).
+    expect(editor.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded')).toBe('true');
     const input = editor.querySelector('input[aria-label="CAUTION label"]') as HTMLInputElement;
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
     await act(async () => {

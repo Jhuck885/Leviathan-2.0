@@ -31,6 +31,39 @@ function readOpts(opts?: SelectOmTemplateOpts | string | null) {
   };
 }
 
+/** The book fields that pick its template. */
+export type BookTemplateInput = {
+  projectType?: string | null;
+  wetTemplateId?: string | null;
+  psTemplateId?: string | null;
+  wspTemplateId?: string | null;
+  blankDocument?: unknown;
+  docType?: string | null;
+  documentNumber?: string | null;
+};
+
+/**
+ * The one set of template inputs for a book: the canvas, the editor's open state and section
+ * numbering all pass the book through this, so they resolve the same template. `blank` replaces
+ * the book's own blankDocument (load numbering uses "first open of a Blank document").
+ */
+export function bookTemplateOpts(book: BookTemplateInput | null | undefined, blank?: boolean): SelectOmTemplateOpts {
+  const b = book || {};
+  return {
+    wetTemplateId: b.wetTemplateId || undefined,
+    psTemplateId: b.psTemplateId || undefined,
+    blankDocument: blank ?? (!!b.blankDocument || b.wetTemplateId === 'blank' || b.psTemplateId === 'blank'),
+    docType: b.docType || undefined,
+    documentNumber: b.documentNumber || undefined,
+    wspTemplateId: b.wspTemplateId || undefined,
+  };
+}
+
+/** The template a book shows: selectOmTemplate over bookTemplateOpts. */
+export function selectBookTemplate(book: BookTemplateInput | null | undefined, blank?: boolean): OmTemplateBundle {
+  return selectOmTemplate(book?.projectType || undefined, bookTemplateOpts(book, blank));
+}
+
 export function selectOmTemplate(
   projectType?: string,
   opts?: SelectOmTemplateOpts | string | null

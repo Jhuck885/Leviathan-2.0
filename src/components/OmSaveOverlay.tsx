@@ -5,7 +5,8 @@
  * Timing lives in om-save-overlay; this draws the view it is given and handles focus and keys.
  * Editor only: print and PDF output never include it.
  */
-import { useEffect, useId, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { OM_SAVE_RESULT_EVENT, OM_SAVE_START_EVENT, type SaveResult } from '@/lib/om-save-command';
 import {
   HIDDEN_VIEW,
   SAVED_LABEL,
@@ -13,6 +14,7 @@ import {
   SAVE_ERROR_SUBLINE,
   SAVING_LABEL,
   STILL_SAVING_SUBLINE,
+  saveOverlaySubline,
   type SaveOverlayStore,
   type SaveOverlayView,
 } from '@/lib/om-save-overlay';
@@ -26,10 +28,16 @@ export function OmSaveOverlay({
   onRetry,
   onClose,
   editorId,
+  errorSubline,
+  onReload,
 }: {
   view: SaveOverlayView;
   onRetry: () => void;
   onClose: () => void;
+  /** A refused empty save: the primary action is Reload book (Retry would be refused again). */
+  onReload?: () => void;
+  /** The error card's own words when the general line would be wrong (a refused empty save). */
+  errorSubline?: string;
   /** The editor element that gets aria-busy while saving. */
   editorId?: string;
 }) {
@@ -123,7 +131,7 @@ export function OmSaveOverlay({
         {...(error
           ? { role: 'alertdialog', 'aria-modal': true, 'aria-labelledby': labelId, 'aria-describedby': sublineId, onKeyDown: onErrorKey }
           : { role: 'status', 'aria-live': 'polite' as const })}
-        className={`w-[280px] ${error ? '' : 'min-h-[140px]'} bg-white border border-[#D0D7DE] rounded-[6px] p-6 shadow-[0_8px_24px_rgba(0,0,0,0.12)] flex flex-col items-center gap-3 text-center`}
+        className={`${onReload ? 'w-[340px] max-w-[calc(100vw-32px)]' : 'w-[280px]'} ${error ? '' : 'min-h-[140px]'} bg-white border border-[#D0D7DE] rounded-[6px] p-6 shadow-[0_8px_24px_rgba(0,0,0,0.12)] flex flex-col items-center gap-3 text-center`}
       >
         {error ? (
           <ErrorIcon />
@@ -146,7 +154,7 @@ export function OmSaveOverlay({
         </p>
         {error ? (
           <p id={sublineId} className="text-[12px] leading-[17px] text-mci-grey">
-            {SAVE_ERROR_SUBLINE}
+            {errorSubline || SAVE_ERROR_SUBLINE}
           </p>
         ) : phase === 'saving' && view.stillSaving ? (
           <p className="text-[12px] leading-[17px] text-mci-grey">{STILL_SAVING_SUBLINE}</p>
@@ -156,10 +164,10 @@ export function OmSaveOverlay({
             <button
               ref={retryRef}
               type="button"
-              onClick={onRetry}
-              className={`w-[84px] h-7 rounded-[4px] bg-[#1565A3] text-white text-[12px] font-semibold ${focusRing}`}
+              onClick={onReload || onRetry}
+              className={`${onReload ? 'px-3' : 'w-[84px]'} h-7 rounded-[4px] bg-[#1565A3] text-white text-[12px] font-semibold ${focusRing}`}
             >
-              Retry
+              {onReload ? 'Reload book' : 'Retry'}
             </button>
             <button
               ref={closeRef}
@@ -214,12 +222,36 @@ function ErrorIcon() {
 export function OmSaveOverlayHost({
   store,
   onRetry,
+  onReloadBook,
   editorId,
 }: {
   store: SaveOverlayStore;
   onRetry: () => void;
+  /** Opens the saved copy of this book; offered instead of Retry after a refused empty save. */
+  onReloadBook?: () => void;
   editorId?: string;
 }) {
   const view = useSyncExternalStore(store.subscribe, store.getView, () => HIDDEN_VIEW);
-  return <OmSaveOverlay view={view} onRetry={onRetry} onClose={store.controller.close} editorId={editorId} />;
+  // The last save's result picks the error card's subline; a new save clears it.
+  const [errorSubline, setErrorSubline] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    const onStart = () => setErrorSubline(undefined);
+    const onResult = (e: Event) => setErrorSubline(saveOverlaySubline((e as CustomEvent<SaveResult>).detail));
+    window.addEventListener(OM_SAVE_START_EVENT, onStart);
+    window.addEventListener(OM_SAVE_RESULT_EVENT, onResult);
+    return () => {
+      window.removeEventListener(OM_SAVE_START_EVENT, onStart);
+      window.removeEventListener(OM_SAVE_RESULT_EVENT, onResult);
+    };
+  }, []);
+  return (
+    <OmSaveOverlay
+      view={view}
+      onRetry={onRetry}
+      onClose={store.controller.close}
+      editorId={editorId}
+      errorSubline={errorSubline}
+      onReload={errorSubline && onReloadBook ? onReloadBook : undefined}
+    />
+  );
 }

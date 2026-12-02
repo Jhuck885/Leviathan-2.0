@@ -1,4 +1,5 @@
 
+import { bodyContentCount, EmptyOverContentError } from './book-body-content';
 import { DRIVE_DRAFTS_FOLDER_URL } from './drive-cabinet';
 import {
   driveDraftsConfigured,
@@ -386,6 +387,16 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
   if (opts.requireRegisterRow && (register.checked || register.failed) && !register.entry && !(await storedBook())) {
     if (register.failed) throw new RegisterGateError(REGISTER_UNAVAILABLE_MESSAGE, 503);
     throw new UnregisteredBookError(documentNumber);
+  }
+  // An empty body never replaces a stored book that has one (an editor that opened empty or did not
+  // load). File > Blank document's own Save Draft is the one deliberate replace (replaceWithEmpty).
+  const replaceWithEmpty = body.replaceWithEmpty === true;
+  if ('replaceWithEmpty' in body) {
+    body = { ...body };
+    delete body.replaceWithEmpty;
+  }
+  if (!replaceWithEmpty && bodyContentCount(body) === 0 && bodyContentCount(await storedBook()) > 0) {
+    throw new EmptyOverContentError();
   }
   if (!isOwner(email)) {
     const ctx = nonOwnerCtx(documentNumber, body.ctx, await storedBook());

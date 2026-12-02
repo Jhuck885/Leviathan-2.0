@@ -7,6 +7,7 @@ import { RegisterGateError } from '@/lib/register-new-book';
 import { BookAccessError, BookDeletedError, BookStaleError, MasterStaleError } from '@/lib/book-access';
 import { BodyFontSizeError } from '@/lib/om-body-typo';
 import { errorResponse, readJsonBody } from '@/lib/api-errors';
+import { EmptyOverContentError } from '@/lib/book-body-content';
 
 export const runtime = 'nodejs';
 
@@ -52,6 +53,9 @@ export async function POST(req: NextRequest) {
     }
     if (err instanceof RegisterGateError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    if (err instanceof EmptyOverContentError) {
+      return NextResponse.json({ error: err.message, code: err.code }, { status: err.status });
     }
     return errorResponse('POST /api/drafts', err, 'Failed to save draft');
   }

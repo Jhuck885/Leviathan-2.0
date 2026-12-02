@@ -1,9 +1,10 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
 import type { MediaMap } from '@/lib/om-media';
 import { sectionTextBoxes, textAlignOf } from '@/lib/om-media';
+import { bodyContentCount } from '@/lib/book-body-content';
 import { applyLocalMediaMirror } from '@/lib/om-local-media';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
-import { selectOmTemplate } from '@/lib/om-template-select';
+import { selectBookTemplate, type BookTemplateInput } from '@/lib/om-template-select';
 import { persistableBodyFontSize } from './om-body-typo';
 import {
   type OmCoverData,
@@ -66,14 +67,6 @@ export interface OmBuilderContext {
 
 export type FieldMap = Record<string, string>;
 
-function filledFieldCount(fields?: Record<string, string> | null): number {
-  if (!fields || typeof fields !== 'object') return 0;
-  let n = 0;
-  Object.values(fields).forEach((v) => {
-    if (typeof v === 'string' && v.trim().length > 0) n += 1;
-  });
-  return n;
-}
 
 /** Custom section as stored in a draft (JSON, so fields may be missing). */
 type StoredCustomSection = {
@@ -107,28 +100,111 @@ export type LoadedDraft = {
   createdAt?: string;
 };
 
+/**
+ * The book holds content: body content by the one rule (bodyContentCount: text, added sections and
+ * tables with text, pictures, notes, plates, PDFs, text boxes with text), or a filled cover. Decides
+ * stock text and the blank flag only: a blank book without content gets no stock text and stays
+ * blank. Whether the stored book is kept on open is draftKeepsWork.
+ */
 export function draftHasPayload(draft: LoadedDraft | null): boolean {
   if (!draft) return false;
-  if (filledFieldCount(draft.fields) > 0) return true;
+  if (bodyContentCount(draft) > 0) return true;
+  return coverHasWork(draft);
+}
+
+const hasEntries = (v: unknown) => !!v && typeof v === 'object' && Object.keys(v as object).length > 0;
+
+/** No value: absent, '', an empty list or an empty object. A stored key holding one is what a fresh blank stores. */
+function isUnsetValue(v: unknown): boolean {
+  if (v === undefined || v === '') return true;
+  if (Array.isArray(v)) return v.length === 0;
+  return !!v && typeof v === 'object' && Object.keys(v as object).length === 0;
+}
+
+/** Keys the File > Blank payload (om-start-blank) stores on its cover; not cover settings. */
+const BLANK_PAYLOAD_COVER_KEYS = new Set(['documentNumber', 'systemLine', 'logoScale', 'systemImageScale']);
+
+/**
+ * The cover differs from what a fresh blank stores (newCover, or emptyCover for a cover saved
+ * without its gaps): a title (or a cleared one, null), specs, pictures, the number lines, gaps,
+ * logo or picture size, the banner, revision columns, header labels or widths, the issue legend.
+ */
+function coverChanged(cover: unknown): boolean {
+  if (!cover || typeof cover !== 'object') return false;
+  const fresh = newCover() as unknown as Record<string, unknown>;
+  const empty = emptyCover() as unknown as Record<string, unknown>;
+  return Object.entries(cover as Record<string, unknown>).some(([key, v]) => {
+    if (BLANK_PAYLOAD_COVER_KEYS.has(key)) return false;
+    if (key in fresh) return v !== fresh[key] && v !== empty[key] && !(v === undefined);
+    return !isUnsetValue(v);
+  });
+}
+
+/**
+ * The revision rows differ from the one default row a fresh blank stores (defaultRevisionRows: dated
+ * the day the book was created, or the day it was opened before its first save).
+ */
+function revisionRowsChanged(draft: LoadedDraft): boolean {
+  const rows = draft.revisionRows;
+  if (!Array.isArray(rows) || rows.length === 0) return false;
+  if (rows.length > 1) return true;
+  const row = rows[0] as unknown as Record<string, unknown>;
+  const dctx = (draft.ctx || {}) as { revision?: unknown; revisionLabel?: unknown };
+  const base = { revision: String(dctx.revision || ''), revisionLabel: String(dctx.revisionLabel || '') };
+  const days = [draft.createdAt, draft.savedAt, draft.updatedAt, undefined].map((at) => defaultRevisionRows(base, at)[0].date);
+  const def = defaultRevisionRows(base)[0] as unknown as Record<string, unknown>;
+  return Object.entries(row).some(([key, v]) => {
+    if (key === 'date') return !days.includes(String(v));
+    if (key in def) return v !== def[key];
+    if (key === 'extra') return !!v && typeof v === 'object' && Object.values(v as object).some((x) => String(x ?? '').trim());
+    return !isUnsetValue(v);
+  });
+}
+
+/** A section's media with anything the user made: a list entry, a text box, or a set alignment, page break or legend. */
+function mediaHasWork(m: unknown): boolean {
+  if (!m || typeof m !== 'object') return false;
+  const e = m as Record<string, unknown>;
+  const any = (v: unknown) => Array.isArray(v) && v.length > 0;
+  return (
+    any(e.images) || any(e.tables) || any(e.alerts) || any(e.hmiPlates) || any(e.pdfs) ||
+    sectionTextBoxes(e as never).length > 0 ||
+    (typeof e.bodyAlign === 'string' && e.bodyAlign !== 'left') ||
+    e.startOnNewPage === true ||
+    e.safetyLegend === true
+  );
+}
+
+/**
+ * The book holds anything the user made, with text or not, i.e. it differs from what a fresh blank
+ * stores: content (draftHasPayload), any added section (a heading with no text yet), any table,
+ * picture, note, plate, PDF, text box or section alignment, any section change (a rename, a removed or
+ * renumbered section, page numbers, the legend, landscape), a cover or revision row changed from the
+ * fresh blank's, or a body text size. A blank-flagged book with any of these is opened as stored,
+ * never dropped as a fresh blank.
+ */
+export function draftKeepsWork(draft: LoadedDraft | null): boolean {
+  if (!draft) return false;
+  if (draftHasPayload(draft)) return true;
   if (draft.customSections && typeof draft.customSections === 'object') {
-    const n = Object.values(draft.customSections as Record<string, unknown[]>).reduce(
-      (sum, list) => sum + (Array.isArray(list) ? list.length : 0),
-      0
-    );
-    if (n > 0) return true;
+    if (Object.values(draft.customSections as Record<string, unknown>).some((list) => Array.isArray(list) && list.length > 0)) return true;
   }
-  if (draft.mediaMap && typeof draft.mediaMap === 'object') {
-    const has = Object.values(draft.mediaMap).some((m) => {
-      if (!m) return false;
-      return (
-        !!(m.images && m.images.length) ||
-        !!(m.tables && m.tables.length) ||
-        !!(m.alerts && m.alerts.length) ||
-        !!(m.hmiPlates && m.hmiPlates.length)
-      );
-    });
-    if (has) return true;
-  }
+  if (draft.mediaMap && typeof draft.mediaMap === 'object' && Object.values(draft.mediaMap).some(mediaHasWork)) return true;
+  if (coverChanged(draft.cover) || revisionRowsChanged(draft)) return true;
+  if (persistableBodyFontSize((draft.ctx as { bodyFontSize?: unknown } | undefined)?.bodyFontSize)) return true;
+  const o = extractOverrides(draft);
+  return (
+    hasEntries(o.titles) ||
+    o.hidden.length > 0 ||
+    hasEntries(o.numbers) ||
+    hasEntries(o.pages) ||
+    o.omitToc === true ||
+    hasEntries(o.safetyLegend) ||
+    (Array.isArray(o.landscape) && o.landscape.length > 0)
+  );
+}
+
+function coverHasWork(draft: LoadedDraft): boolean {
   if (draft.cover && typeof draft.cover === 'object') {
     const c = draft.cover;
     if (String(c.projectTitle || '').trim()) return true;
@@ -238,56 +314,24 @@ export function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
   return rebucketCustomSections(out);
 }
 
-function tplOpts(
-  projectType?: string,
-  wetTemplateId?: string,
-  psTemplateId?: string,
-  blank?: boolean,
-  docType?: string,
-  documentNumber?: string,
-  wspTemplateId?: string
-) {
-  return {
-    wetTemplateId,
-    psTemplateId,
-    blankDocument: !!blank || wetTemplateId === 'blank' || psTemplateId === 'blank',
-    docType,
-    documentNumber,
-    wspTemplateId,
-  };
-}
-
-export function defaultOpenMajors(
-  projectType?: string,
-  wetTemplateId?: string,
-  psTemplateId?: string,
-  blank?: boolean,
-  docType?: string
-): Record<number, boolean> {
+// Default open state: every section of the template the canvas shows. Pass the book exactly as the
+// canvas gets it (the context applyDraftToState sets); the same bookTemplateOpts resolve both, so
+// a Written Spec / PCN / MNT book never opens with its own sections collapsed.
+export function defaultOpenMajors(book?: BookTemplateInput | null): Record<number, boolean> {
   const o: Record<number, boolean> = {};
-  selectOmTemplate(projectType, tplOpts(projectType, wetTemplateId, psTemplateId, blank, docType)).sectionGroups.forEach(
-    (g) => {
-      o[g.major] = true;
-    }
-  );
+  selectBookTemplate(book).sectionGroups.forEach((g) => {
+    o[g.major] = true;
+  });
   return o;
 }
 
-export function defaultOpenSubs(
-  projectType?: string,
-  wetTemplateId?: string,
-  psTemplateId?: string,
-  blank?: boolean,
-  docType?: string
-): Record<string, boolean> {
+export function defaultOpenSubs(book?: BookTemplateInput | null): Record<string, boolean> {
   const o: Record<string, boolean> = {};
-  selectOmTemplate(projectType, tplOpts(projectType, wetTemplateId, psTemplateId, blank, docType)).sectionGroups.forEach(
-    (g) => {
-      g.subs.forEach((s) => {
-        o[s.key] = true;
-      });
-    }
-  );
+  selectBookTemplate(book).sectionGroups.forEach((g) => {
+    g.subs.forEach((s) => {
+      o[s.key] = true;
+    });
+  });
   return o;
 }
 
@@ -319,12 +363,19 @@ export function applyDraftToState(
     blankDocument: parsed.blankDocument,
   });
   const kind = coverDocTypeCode(parsed.documentNumber, parsed.docType);
-  const hasWork = draftHasPayload(draft);
+  // Anything the user made keeps the stored book (hasWork). A book flagged blank never gets stock
+  // text or stock tables back, whatever it holds.
+  const hasWork = draftKeepsWork(draft);
   const vms =
     isCpVmsTemplate(parsed.psTemplateId) ||
     ((parsed.projectType || '').toUpperCase() === 'CP' && kind === 'OMM' && parsed.psTemplateId !== 'blank');
   const firstOpenBlank =
     !hasWork && !incomingWsp && !vms && !!parsed.blankDocument;
+  // File > Blank document on a Written Spec (or a WSP book saved blank): no body, flagged blank. It
+  // keeps its WSP template and sections but opens with no stock text, as Blank does on every builder.
+  const draftCtxBlank =
+    !!draft?.ctx && typeof draft.ctx === 'object' && (draft.ctx as { blankDocument?: unknown }).blankDocument === true;
+  const wspBlank = incomingWsp && (!!parsed.blankDocument || draftCtxBlank);
   let ctx = parsed;
 
   if (!firstOpenBlank && incomingWsp && draft?.ctx && typeof draft.ctx === 'object') {
@@ -337,7 +388,7 @@ export function applyDraftToState(
         wetTemplateId: parsed.wetTemplateId || fromServer.wetTemplateId,
         psTemplateId: parsed.psTemplateId || fromServer.psTemplateId,
         wspTemplateId: parsed.wspTemplateId || fromServer.wspTemplateId,
-        blankDocument: false,
+        blankDocument: wspBlank,
       };
     }
   }
@@ -353,7 +404,7 @@ export function applyDraftToState(
   } else if (hasWork || vms) {
     ctx = {
       ...parsed,
-      blankDocument: vms ? false : parsed.blankDocument,
+      blankDocument: vms ? false : parsed.blankDocument || wspBlank,
       psTemplateId: vms ? parsed.psTemplateId || DEFAULT_CP_TEMPLATE_ID : parsed.psTemplateId,
     };
   }
@@ -383,6 +434,8 @@ export function applyDraftToState(
   }
 
   setters.setCtx(ctx);
+  // Blank means no stock: a book flagged blank gets none, with content or without.
+  const noStockText = firstOpenBlank || wspBlank || (!vms && !!ctx.blankDocument);
   const rawOverrides = firstOpenBlank ? emptySectionOverrides() : extractOverrides(draft);
   const savedOverrides = !!(
     draft &&
@@ -397,14 +450,7 @@ export function applyDraftToState(
   }
   const openedCustoms =
     !firstOpenBlank && draft?.customSections ? migrateCustoms(draft.customSections) : {};
-  const tplForNumbers = selectOmTemplate(ctx.projectType, {
-    wetTemplateId: ctx.wetTemplateId,
-    psTemplateId: ctx.psTemplateId,
-    blankDocument: firstOpenBlank,
-    docType: ctx.docType,
-    documentNumber: ctx.documentNumber,
-    wspTemplateId: ctx.wspTemplateId,
-  });
+  const tplForNumbers = selectBookTemplate(ctx, firstOpenBlank);
   // Load is pure: persisted numbers stay byte-identical to the stored draft.
   // Reflow densify is never written on open — only user actions (insert/delete/move/
   // renumber/level) persist reflowed numbers as that action's result. Display
@@ -457,7 +503,7 @@ export function applyDraftToState(
       client: ctx.client,
       wetTemplateId: ctx.wetTemplateId,
       psTemplateId: ctx.psTemplateId,
-      blankDocument: firstOpenBlank,
+      blankDocument: noStockText,
       docType: ctx.docType,
       documentNumber: ctx.documentNumber,
     },
@@ -502,7 +548,7 @@ export function applyDraftToState(
   const nextMediaEarly = initialOmMedia(
     ctx.projectType,
     mergedMedia,
-    firstOpenBlank,
+    noStockText,
     ctx.psTemplateId,
     ctx.wetTemplateId,
     ctx.docType,

@@ -1,5 +1,6 @@
 'use client';
 
+import { EMPTY_SAVE_CODE, EMPTY_SAVE_MESSAGE, emptiesStoredBody } from '@/lib/book-body-content';
 import { omBuilderHref } from '@/lib/om-draft-boot';
 import { displayDocNumber, isPlaceholderDocNumber } from '@/lib/om-unnumbered';
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
@@ -66,6 +67,7 @@ import {
 import { bootDocumentNumberFromWindow } from '@/lib/om-draft-boot';
 import {
   contextAfterLoad,
+  fillContextFromStored,
   isMissingManual,
   isOpenedFromManual,
   isServerKnown,
@@ -91,6 +93,7 @@ import { answerOpenBookProbes, createSaveNowResponder, markBookOpenedHere, reque
 import { createSaveOverlayStore, saveOverlayOutcome } from '@/lib/om-save-overlay';
 import { createSaveToneController, SAVE_FAILED_STATUS, type SaveTone } from '@/lib/om-save-status-tone';
 import { OmSaveOverlayHost } from './OmSaveOverlay';
+import { requestStoredReload, takeStoredReload } from '@/lib/om-reload-stored';
 import {
   OM_DISCARD_LOCAL_EVENT,
   OM_NEWER_COPY_EVENT,
@@ -186,6 +189,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   const [checked, setChecked] = useState(false);
   // File > Blank document cleared this book here only: no AutoSave or owed save sends it until Save Draft.
   const blankPendingRef = useRef(false);
+  // The body of the book as the server holds it (as opened, then as last saved): see emptiesStoredBody.
+  const storedBodyRef = useRef<{ fields?: unknown; customSections?: unknown; mediaMap?: unknown } | null>(null);
   const [missingDoc, setMissingDoc] = useState('');
   const [workingUnavailable, setWorkingUnavailable] = useState<WorkingUnavailable | null>(null);
   const [publishedOn, setPublishedOn] = useState('');
@@ -393,6 +398,14 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       }
       // Autosave is off on Masters: each silent save would go live for everyone. Explicit Save Draft only.
       if (skipSilentMasterServerSave(silent, ctx.documentNumber, ctx)) return { kind: 'none' };
+      // An empty page never replaces a saved book that has text (it opened empty or did not load).
+      // File > Blank document is the one deliberate replace: its own Save Draft sends it.
+      const replaceWithEmpty = blankPendingRef.current && !silent;
+      if (!replaceWithEmpty && emptiesStoredBody({ fields, customSections, mediaMap: mediaMapRef.current || mediaMap }, storedBodyRef.current)) {
+        // Refused. This page has no book text, so it is not kept: Reload book opens the saved copy.
+        setDraftStatus(EMPTY_SAVE_MESSAGE);
+        return { kind: 'failed', reason: 'empty-over-content' };
+      }
       // When this save took its copy of the book: an owed save marked before it is paid once it lands.
       const copiedAt = Date.now();
       const liveMedia = mediaMapRef.current || mediaMap;
@@ -441,6 +454,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         status: 'draft' as const,
         savedAt,
       };
+      if (replaceWithEmpty) serverPayload.replaceWithEmpty = true;
       // Master saves carry the stamp they were loaded at so a stale tab cannot overwrite a republish.
       if (bookRole(ctx.documentNumber, ctx) === 'master') {
         if (serverSavedAtRef.current) serverPayload.baseUpdatedAt = serverSavedAtRef.current;
@@ -560,6 +574,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           }
           if (res.ok && data.ok) {
             kept = true;
+            storedBodyRef.current = textOnly;
             lastServerStampRef.current = stamp;
             serverSavedAtRef.current = String(data.updatedAt || data.savedAt || '');
             if (data.serverVersion) keepServerVersion(ctx.documentNumber, String(data.serverVersion));
@@ -580,6 +595,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         }
         if (res.ok && data.ok) {
           kept = true;
+          storedBodyRef.current = serverPayload;
           lastServerStampRef.current = stamp;
           serverSavedAtRef.current = String(data.updatedAt || data.savedAt || '');
           if (data.serverVersion) keepServerVersion(ctx.documentNumber, String(data.serverVersion));
@@ -643,6 +659,11 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           setDraftStatus(String(data.error));
           clearDraftStatusLater(8000);
           return resultFromServerReply({ ok: res.ok, status: res.status, data });
+        }
+        // Refused: an empty page is not saved over the stored book's text (nothing was written).
+        if (data.code === EMPTY_SAVE_CODE) {
+          setDraftStatus(EMPTY_SAVE_MESSAGE);
+          return { kind: 'failed', reason: 'empty-over-content' };
         }
                 const superseded = data.code === SUPERSEDED_CODE && !!data.error;
         if (superseded) setSupersededMsg(data.error || '');
@@ -1066,30 +1087,32 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
             mediaMap: applyLocalMediaMirror(parsed.documentNumber, localDraft.mediaMap),
           };
         }
+        // Reload book (after a refused empty save): the saved copy, not this browser's empty one.
+        try {
+          localDraft = takeStoredReload(parsed.documentNumber, localDraft, sessionStorage, localStorage);
+          if (!localDraft) localSavedAt = undefined;
+        } catch {
+          // No storage: the normal open below.
+        }
         const paint = (draft: LoadedDraft | null) => {
+          // The open state is taken from the very context the canvas renders (set by applyDraftToState).
+          let shownCtx: OmBuilderContext = parsed;
           const opened = applyDraftToState(parsed, draft, {
             setFields,
             setMediaMap,
             setCustomSections,
             setCover,
             setRevisionRows,
-            setCtx,
+            setCtx: (next) => {
+              shownCtx = next;
+              setCtx(next);
+            },
             setSectionOverrides,
           });
           loadedBaselineRef.current = persistableDraftFingerprint(opened);
           setCreatedAt(draft?.createdAt);
-          const dctx = (draft?.ctx || {}) as {
-            projectType?: string;
-            wetTemplateId?: string;
-            psTemplateId?: string;
-            blankDocument?: boolean;
-          };
-          const pt = dctx.projectType || parsed.projectType;
-          const wetId = parsed.wetTemplateId || dctx.wetTemplateId;
-          const psId = parsed.psTemplateId || dctx.psTemplateId;
-          const blank = !!(parsed.blankDocument || dctx.blankDocument);
-          setOpenMajors(defaultOpenMajors(pt, wetId, psId, blank));
-          setOpenSubs(defaultOpenSubs(pt, wetId, psId, blank));
+          setOpenMajors(defaultOpenMajors(shownCtx));
+          setOpenSubs(defaultOpenSubs(shownCtx));
         };
         // Opened by link or reload: wait for the server before showing or saving anything, so a
         // renamed or deleted number is not brought back from a stale local copy.
@@ -1154,6 +1177,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         } finally {
           window.clearTimeout(timer);
         }
+        // The server's copy, whichever copy is shown: an empty page is never saved over it.
+        if (serverDraft) storedBodyRef.current = serverDraft;
         let serverKnown = false;
         try {
           if (serverStatus === 200) localStorage.setItem(serverKnownKey(parsed.documentNumber), '1');
@@ -1184,14 +1209,18 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         // pick the wrong copy (and drop held work), so it is compared in server time.
         const shift = loadClockShift(openClock);
         // A Blank document not saved yet is shown as it is: nothing of the old server copy is filled back in.
-        const blankWins = blankPendingRef.current && localCopyWins(serverDraft, localDraft, shift);
-        const draft = (blankWins ? localDraft : resolveDraftForLoad(serverDraft, localDraft, shift)) as LoadedDraft | null;
-        if (blankPendingRef.current && serverDraft && !localCopyWins(serverDraft, localDraft, shift)) {
+        // One rule for which copy opens (see localCopyWins): an empty browser copy never beats a server
+        // copy with a body unless File > Blank document is still pending for this number.
+        const pick = { blankPending: blankPendingRef.current };
+        const localWins = localCopyWins(serverDraft, localDraft, shift, pick);
+        const blankWins = blankPendingRef.current && localWins;
+        const draft = (blankWins ? localDraft : resolveDraftForLoad(serverDraft, localDraft, shift, pick)) as LoadedDraft | null;
+        if (blankPendingRef.current && serverDraft && !localWins) {
           // The server copy is newer than the blank: it is the one shown, so nothing is left unsaved.
           blankPendingRef.current = false;
           clearBlankUnsaved(localStorage, parsed.documentNumber);
         }
-        if (localCopyWins(serverDraft, localDraft, shift)) {
+        if (localWins) {
           try {
             const doc = parsed.documentNumber;
             carriedOwedRef.current = { doc, raw: owedCarriedByLocalCopy(doc, (k) => localStorage.getItem(k), localSavedAt) };
@@ -1202,6 +1231,15 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         let adopted = false;
         if (draft && isOpenedFromManual(openedCtx) && draft.ctx) {
           const next = normalizeContext(contextAfterLoad(openedCtx, draft.ctx));
+          if (next) {
+            parsed = next;
+            adopted = true;
+          }
+        } else if (draft && draft.ctx) {
+          // A launcher that named only the number (Rename, Open Working copy, a link): the book's own
+          // saved details fill what it left out, so the header and template are the stored ones.
+          const filled = fillContextFromStored(openedCtx, draft.ctx);
+          const next = filled !== openedCtx ? normalizeContext(filled) : null;
           if (next) {
             parsed = next;
             adopted = true;
@@ -1225,7 +1263,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         const master = (serverDraft as { role?: string } | null)?.role === 'master' || bookRole(parsed.documentNumber, parsed) === 'master';
         const pendingHere =
           !!serverDraft && !!localDraft && !!draft && !blankPendingRef.current && !master &&
-          localCopyWins(serverDraft, localDraft, shift) &&
+          localWins &&
           openedFingerprint(parsed, draft as LoadedDraft) !== openedFingerprint(parsed, serverDraft as LoadedDraft);
         if (pendingHere) serverVersionRef.current = { doc: parsed.documentNumber, version: storedVersion || openedVersion };
         else if (openedVersion) keepServerVersion(parsed.documentNumber, openedVersion);
@@ -1838,6 +1876,14 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     <OmSaveOverlayHost
       store={saveOverlay}
       onRetry={() => void requestSave({ manual: true })}
+      onReloadBook={() => {
+        try {
+          requestStoredReload(ctx?.documentNumber || '', sessionStorage);
+        } catch {
+          // No storage: a plain reload.
+        }
+        window.location.reload();
+      }}
       editorId={CANVAS_ROOT_ID}
     />
     </TablePrintContext.Provider>
