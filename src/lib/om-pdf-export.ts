@@ -18,6 +18,7 @@ import { isMntFilterExport, pruneMntResiduals, restorePsFromMntBleed } from './o
 import { paintLevel1BrandBlue, paintOmTextColors } from './om-level1-color';
 import { OM_PRINT_TABLE_BORDER_CSS } from './om-print-table-css';
 import { sanitizePrintForAcrobat } from './om-print-acrobat';
+import { fitPrintTableColumns } from './om-print-col-fit';
 import { OM_RICH_PRINT_CSS } from './om-rich-text';
 import { writeOmPdfBytes, downloadPdfBytes } from './om-pdf-write';
 import { glueHeadingToFollowingContent } from './om-print-keep-head';
@@ -875,6 +876,15 @@ export async function exportOmPdf(
     sanitizePrintForAcrobat(w.document);
   } catch (err) {
     console.warn('Acrobat sanitize failed', err);
+  }
+
+  // A word wider than its table column breaks between two letters; such columns are widened to
+  // their longest word, on the text as it prints, before row heights and pages are measured.
+  try {
+    const root = w.document.getElementById('om-root');
+    if (root) fitPrintTableColumns(root);
+  } catch (err) {
+    console.warn('Table column fit failed', err);
   }
 
   // Table rows, and the rows of a merged cell, print whole; ones taller than a page cannot and split.

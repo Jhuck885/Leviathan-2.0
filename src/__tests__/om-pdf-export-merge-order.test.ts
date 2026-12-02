@@ -31,6 +31,13 @@ vi.mock('@/lib/om-print-pages', async (orig) => ({
     return { pageCount: 2, pages, settled: true };
   },
 }));
+// Columns are fitted to their longest word before any row is released or measured.
+vi.mock('@/lib/om-print-col-fit', () => ({
+  fitPrintTableColumns: vi.fn(() => {
+    seen.order.push('fit');
+    return [];
+  }),
+}));
 vi.mock('@/lib/om-toc-paginate', async (orig) => ({
   ...(await orig<typeof import('@/lib/om-toc-paginate')>()),
   applyMeasuredTocPages: vi.fn((root: HTMLElement) => {
@@ -77,7 +84,9 @@ describe('print window merged cells', () => {
     ];
     expect([seen.toc, seen.printed]).toEqual(expected);
     // Released once, before the first merged-cell cut measures the rows and before the TOC.
-    expect(seen.order[0]).toBe('release');
+    expect(seen.order[0]).toBe('fit');
+    expect(seen.order.filter((s) => s === 'fit')).toHaveLength(1);
+    expect(seen.order[1]).toBe('release');
     expect(seen.order.filter((s) => s === 'release')).toHaveLength(1);
     expect(seen.order.indexOf('measure')).toBeGreaterThan(0);
     expect(seen.order.indexOf('toc')).toBeGreaterThan(seen.order.indexOf('measure'));
