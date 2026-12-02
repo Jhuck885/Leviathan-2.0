@@ -24,6 +24,7 @@ import { BOOK_STALE_CODE, BOOK_STALE_MESSAGE } from '@/lib/book-access';
 import { OM_AUTOSAVE_EVENT } from '@/lib/om-builder-autosave';
 import { RenameDocumentDialog } from '@/components/RenameDocumentDialog';
 import { heldCopyNotice, readHeldCopy } from '@/lib/om-local-book-cache';
+import { SAVE_TONE_OK_MS } from '@/lib/om-save-status-tone';
 
 const media = vi.hoisted(() => ({ throwOnce: false }));
 vi.mock('@/lib/om-media', async (importOriginal) => {
@@ -1191,19 +1192,35 @@ describe('real OmBuilder: save status colour and the save overlay (spec rev1 + a
 
   it('through the whole 2 s green window the status text is there AND green; a new save never leaves green on an empty line', async () => {
     const SAVED = 'Draft saved. Open this number again any time.';
-    const textAndGreenFor2s = async () => {
-      const t0 = Date.now();
-      for (const at of [20, 700, 1400]) {
-        await flush(Math.max(0, at - (Date.now() - t0)));
-        expect(Date.now() - t0).toBeLessThan(1950); // still inside the 2 s window
+    // The 2 s timer starts inside the save, before save() returns. Time from before that
+    // save. A clock started after save() under-counts by the render (1926 ms seen on CI),
+    // so a sample at 700 ms lands after green has gone back while the saved text is still
+    // there. Green cannot end sooner than 2 s after tStart. A sample that would land at
+    // or past that is not taken. The text and text-success checks stay for every sample
+    // that is still inside the window.
+    const textAndGreenWhileWindow = async (tStart: number) => {
+      let saw = false;
+      for (const at of [0, 700, 1400]) {
+        const elapsed = Date.now() - tStart;
+        const wait = at - elapsed;
+        if (wait > 0) {
+          if (elapsed + wait >= SAVE_TONE_OK_MS) break;
+          await flush(wait);
+        }
+        if (Date.now() - tStart >= SAVE_TONE_OK_MS) break;
+        expect(Date.now() - tStart).toBeLessThan(SAVE_TONE_OK_MS);
         expect(statusLine()!.textContent).toBe(SAVED);
         expect(statusLine()!.className).toContain('text-success');
+        saw = true;
       }
+      expect(saw).toBe(true);
     };
     await open(X);
+    const first = Date.now();
     expect(await save()).toEqual({ kind: 'saved', drive: false });
-    await textAndGreenFor2s();
+    await textAndGreenWhileWindow(first);
     // A second save starts while the line is still green: the line empties while it runs, so it is not green then.
+    expect(Date.now() - first).toBeLessThan(SAVE_TONE_OK_MS);
     expect(statusLine()!.className).toContain('text-success');
     const d = deferred();
     postReplies = [d.promise];
@@ -1214,11 +1231,12 @@ describe('real OmBuilder: save status colour and the save overlay (spec rev1 + a
     await flush(20);
     expect(statusLine()!.textContent).toBe('');
     expect(statusLine()!.className).not.toContain('text-success');
+    const second = Date.now();
     d.resolve({ status: 200, body: { ok: true, source: 'db' } });
     await act(async () => {
       await r;
     });
-    await textAndGreenFor2s();
+    await textAndGreenWhileWindow(second);
   }, 15000);
 
   it('a long failure reason wraps to two lines instead of being cut off', async () => {
