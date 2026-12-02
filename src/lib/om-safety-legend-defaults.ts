@@ -1,14 +1,13 @@
 /**
- * Default safety-legend labels, definitions and order.
- *
- * Definitions are copied byte-for-byte from evidence/z535-6-definitions.md
- * (sha256 924966434dec59d4b0ca7ab4d0beeece03c032415c70c9002a1c23d5ab136cf1).
+ * Default safety-legend labels, definitions and order: the original legend.
+ * Printed order is WARNING, CAUTION, NOTE, DANGER, and the NOTE row is labelled NOTE.
  * Canvas, print HTML and the text PDF all read these defaults through
  * resolveSafetyLegend / SAFETY_ALERT_DEFS, which are derived from here.
+ * Nothing stored in a book depends on these values: only text a writer typed is stored.
  */
 
 /** The four legend levels, in locked print order. Type keys stay as stored (NOTE is not renamed). */
-export const SAFETY_LEGEND_DEFAULT_ORDER = ['DANGER', 'WARNING', 'CAUTION', 'NOTE'] as const;
+export const SAFETY_LEGEND_DEFAULT_ORDER = ['WARNING', 'CAUTION', 'NOTE', 'DANGER'] as const;
 export type SafetyLegendType = (typeof SAFETY_LEGEND_DEFAULT_ORDER)[number];
 
 export type SafetyLegendDefault = {
@@ -19,33 +18,34 @@ export type SafetyLegendDefault = {
 
 export const SAFETY_LEGEND_DEFAULTS: readonly SafetyLegendDefault[] = [
   {
-    type: 'DANGER',
-    label: 'DANGER',
-    definition:
-      'Indicates a hazardous situation that, if not avoided, will result in death or serious injury. (This signal word is to be limited to the most extreme situations.)',
-  },
-  {
     type: 'WARNING',
     label: 'WARNING',
-    definition: 'Indicates a hazardous situation that, if not avoided, could result in death or serious injury.',
+    definition:
+      'An operation, procedure, practice, or condition which if not strictly observed could result in injury, death, or long-term health hazards to personnel.',
   },
   {
     type: 'CAUTION',
     label: 'CAUTION',
-    definition: 'Indicates a hazardous situation that, if not avoided, could result in minor or moderate injury.',
+    definition:
+      'An operation, procedure, practice, or condition which if not strictly observed could result in minor or moderate injury or damage to equipment.',
   },
   {
     type: 'NOTE',
-    label: 'NOTICE',
-    definition: 'Is the preferred signal word to address practices not related to personal injury.',
+    label: 'NOTE',
+    definition: 'An operation, procedure or condition which is essential to observe for proper operation of equipment.',
+  },
+  {
+    type: 'DANGER',
+    label: 'DANGER',
+    definition: 'Dangerous or energized machine or equipment.',
   },
 ] as const;
 
 /**
- * Stock definitions from main 08de0f1 (om-media.ts SAFETY_ALERT_DEFS).
+ * Stock definitions from main 08de0f1 (om-media.ts SAFETY_ALERT_DEFS). These are the original
+ * wording and equal the current defaults.
  * Used only when matching stored *alert messages* (isStockAlertMessage).
- * A message equal to one of these is treated as stock, so the new wording
- * prints. Legend label and definition overrides are never matched against
+ * A message equal to one of these is treated as stock, so it follows the legend. Legend label and definition overrides are never matched against
  * these; a writer can type them back and they persist. Nothing stored is
  * rewritten on open.
  */
@@ -56,6 +56,19 @@ export const LEGACY_STOCK_DEFINITIONS: Record<SafetyLegendType, string> = {
     'An operation, procedure, practice, or condition which if not strictly observed could result in minor or moderate injury or damage to equipment.',
   NOTE: 'An operation, procedure or condition which is essential to observe for proper operation of equipment.',
   DANGER: 'Dangerous or energized machine or equipment.',
+};
+
+/**
+ * ANSI Z535.6 wording #241 stored on alerts added while that wording was the default.
+ * Used only when matching stored *alert messages* (isStockAlertMessage), so those
+ * alerts print the original wording and the NOTE label. Nothing stored is rewritten.
+ */
+export const ANSI_STOCK_DEFINITIONS: Record<SafetyLegendType, string> = {
+  DANGER:
+    'Indicates a hazardous situation that, if not avoided, will result in death or serious injury. (This signal word is to be limited to the most extreme situations.)',
+  WARNING: 'Indicates a hazardous situation that, if not avoided, could result in death or serious injury.',
+  CAUTION: 'Indicates a hazardous situation that, if not avoided, could result in minor or moderate injury.',
+  NOTE: 'Is the preferred signal word to address practices not related to personal injury.',
 };
 const BY_TYPE: Record<SafetyLegendType, SafetyLegendDefault> = Object.fromEntries(
   SAFETY_LEGEND_DEFAULTS.map((d) => [d.type, d])

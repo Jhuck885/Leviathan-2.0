@@ -35,17 +35,18 @@ async function render(type: unknown): Promise<{ select: HTMLSelectElement; img: 
 }
 
 describe('HMI plate alert type dropdown', () => {
-  it('shows NOTE for an unknown type, with an empty NOTICE panel (no symbol)', async () => {
+  it('shows NOTE for an unknown type, with the original note icon', async () => {
     const { select, img } = await render('BOGUS');
     expect(select.value).toBe('NOTE');
-    expect([...select.options].find((o) => o.value === 'NOTE')?.textContent).toBe('NOTICE');
-    expect(img).toBeNull();
+    expect([...select.options].find((o) => o.value === 'NOTE')?.textContent).toBe('NOTE');
+    expect(img).toBeTruthy();
+    expect(img!.getAttribute('alt')).toBe('NOTE');
   });
 
-  it('shows a known type as stored, with that type\'s symbol', async () => {
+  it('shows a known type as stored, with that type\'s icon', async () => {
     const { select, img } = await render('DANGER');
     expect(select.value).toBe('DANGER');
     expect(img).toBeTruthy();
-    expect(img!.getAttribute('alt')).toBe('Safety alert symbol');
+    expect(img!.getAttribute('alt')).toBe('DANGER');
   });
 });

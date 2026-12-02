@@ -87,7 +87,7 @@ const iconsIn = (html: string) =>
 const edited = () =>
   normalizeSafetyLegend({
     items: { DANGER: { label: 'HAZARD', definition: 'Energized equipment. Lock out before work.' } },
-    order: ['DANGER', 'WARNING', 'CAUTION', 'NOTE'],
+    order: ['WARNING', 'CAUTION', 'NOTE', 'DANGER'],
   });
 
 beforeEach(() => {
@@ -105,18 +105,18 @@ describe('safety legend defaults', () => {
     const a = sha(renderSafetyLegendHtml());
     expect(sha(renderSafetyLegendHtml(undefined))).toBe(a);
     expect(sha(renderSafetyLegendHtml({}))).toBe(a);
-    expect(labelsIn(renderSafetyLegendHtml())).toEqual(['DANGER', 'WARNING', 'CAUTION', 'NOTICE']);
+    expect(labelsIn(renderSafetyLegendHtml())).toEqual(['WARNING', 'CAUTION', 'NOTE', 'DANGER']);
   });
 
   it('a manual with no legend changes prints the current default legend (PS and TRT)', () => {
-    expect(labelsIn(docHtml(ps))).toEqual(['DANGER', 'WARNING', 'CAUTION', 'NOTICE']);
-    expect(labelsIn(docHtml(trt))).toEqual(['DANGER', 'WARNING', 'CAUTION', 'NOTICE']);
+    expect(labelsIn(docHtml(ps))).toEqual(['WARNING', 'CAUTION', 'NOTE', 'DANGER']);
+    expect(labelsIn(docHtml(trt))).toEqual(['WARNING', 'CAUTION', 'NOTE', 'DANGER']);
   });
 
   it('values equal to the defaults are not stored, and saved overrides gain no new key', () => {
     const same = {
       items: { WARNING: { label: SAFETY_ALERT_DEFS.WARNING.label, definition: SAFETY_ALERT_DEFS.WARNING.definition } },
-      order: ['DANGER', 'WARNING', 'CAUTION', 'NOTE'],
+      order: ['WARNING', 'CAUTION', 'NOTE', 'DANGER'],
     };
     expect(normalizeSafetyLegend(same)).toBeUndefined();
     const saved = normalizeSectionOverrides({ hidden: ['s2'], titles: {}, numbers: {}, safetyLegend: same });
@@ -130,13 +130,14 @@ describe('safety legend defaults', () => {
 describe('safety legend overrides', () => {
   it('render in the preview / export document HTML with icons unchanged', () => {
     const html = docHtml(ps, { ...emptySectionOverrides(), safetyLegend: edited() });
-    expect(labelsIn(html)).toEqual(['HAZARD', 'WARNING', 'CAUTION', 'NOTICE']);
+    expect(labelsIn(html)).toEqual(['WARNING', 'CAUTION', 'NOTE', 'HAZARD']);
     expect(legendBlock(html)).toContain('Energized equipment. Lock out before work.');
     expect(legendBlock(html)).not.toContain(SAFETY_ALERT_DEFS.DANGER.definition);
     expect(iconsIn(html)).toEqual([
-      ['Safety alert symbol', SAFETY_ICON_DATA.DANGER],
-      ['Safety alert symbol', SAFETY_ICON_DATA.WARNING],
-      ['Safety alert symbol', SAFETY_ICON_DATA.CAUTION],
+      ['WARNING', SAFETY_ICON_DATA.WARNING],
+      ['CAUTION', SAFETY_ICON_DATA.CAUTION],
+      ['NOTE', SAFETY_ICON_DATA.NOTE],
+      ['DANGER', SAFETY_ICON_DATA.DANGER],
     ]);
   });
 
@@ -159,22 +160,26 @@ describe('safety legend overrides', () => {
     const html = docHtml(ps, { ...emptySectionOverrides(), safetyLegend: edited() });
     await expect(exportOmPdf(html, 'x.pdf', undefined, 'PS', undefined)).rejects.toThrow();
     expect(written).toContain('<div id="om-root">');
-    expect(labelsIn(written)).toEqual(['HAZARD', 'WARNING', 'CAUTION', 'NOTICE']);
+    expect(labelsIn(written)).toEqual(['WARNING', 'CAUTION', 'NOTE', 'HAZARD']);
     expect(written).toContain('Energized equipment. Lock out before work.');
   });
 
   it('keeps a stored custom order in the data but always prints the locked order', () => {
-    expect(resolveSafetyLegend({ order: ['NOTE'] }).map((r) => r.type)).toEqual(['DANGER', 'WARNING', 'CAUTION', 'NOTE']);
-    expect(normalizeSafetyLegend({ order: ['NOTE'] })?.order).toEqual(['NOTE', 'DANGER', 'WARNING', 'CAUTION']);
+    expect(resolveSafetyLegend({ order: ['NOTE'] }).map((r) => r.type)).toEqual(['WARNING', 'CAUTION', 'NOTE', 'DANGER']);
+    expect(normalizeSafetyLegend({ order: ['NOTE'] })?.order).toEqual(['NOTE', 'WARNING', 'CAUTION', 'DANGER']);
     expect(resolveSafetyLegend({ order: ['NOTE', 'NOTE', 'BOGUS', 'CAUTION'] }).map((r) => r.type)).toEqual([
-      'DANGER',
       'WARNING',
       'CAUTION',
       'NOTE',
+      'DANGER',
     ]);
-    expect(moveLegendItem(undefined, 'DANGER', -1)).toBeUndefined();
+    // A book saved while the ANSI order was the default still prints the locked order, and opening keeps its data.
+    const ansiOrder = ['DANGER', 'WARNING', 'CAUTION', 'NOTE'] as const;
+    expect(resolveSafetyLegend({ order: [...ansiOrder] }).map((r) => r.type)).toEqual(['WARNING', 'CAUTION', 'NOTE', 'DANGER']);
+    expect(normalizeSafetyLegend({ order: [...ansiOrder] })?.order).toEqual([...ansiOrder]);
+    expect(moveLegendItem(undefined, 'WARNING', -1)).toBeUndefined();
     const html = docHtml(trt, { ...emptySectionOverrides(), safetyLegend: { order: ['NOTE', 'DANGER', 'CAUTION', 'WARNING'] } });
-    expect(labelsIn(html)).toEqual(['DANGER', 'WARNING', 'CAUTION', 'NOTICE']);
+    expect(labelsIn(html)).toEqual(['WARNING', 'CAUTION', 'NOTE', 'DANGER']);
     expect(normalizeSafetyLegend({ order: ['NOTE', 'DANGER', 'CAUTION', 'WARNING'] })?.order).toEqual([
       'NOTE',
       'DANGER',
@@ -190,7 +195,7 @@ describe('safety legend overrides', () => {
     expect(o).toEqual({ items: { NOTE: { label: 'INFO' } } });
     o = resetLegendItem(o, 'NOTE');
     expect(o).toBeUndefined();
-    expect(labelsIn(renderSafetyLegendHtml(o))).toEqual(['DANGER', 'WARNING', 'CAUTION', 'NOTICE']);
+    expect(labelsIn(renderSafetyLegendHtml(o))).toEqual(['WARNING', 'CAUTION', 'NOTE', 'DANGER']);
   });
 
   it('blank text prints the default', () => {
@@ -236,7 +241,7 @@ describe('templates keep legend overrides', () => {
     const draft = seedDraftFromUserTemplate('MCI-PS-9999998-OMM-REV1', { ...ps }, reread!);
     const opened = extractOverrides(JSON.parse(JSON.stringify(draft)));
     expect(opened.safetyLegend).toEqual(edited());
-    expect(labelsIn(docHtml(ps, opened))).toEqual(['HAZARD', 'WARNING', 'CAUTION', 'NOTICE']);
+    expect(labelsIn(docHtml(ps, opened))).toEqual(['WARNING', 'CAUTION', 'NOTE', 'HAZARD']);
   });
 
   it('server template record round-trip', async () => {
@@ -340,7 +345,7 @@ describe('inline safety alerts follow the legend', () => {
     expect(html).not.toContain(SAFETY_ALERT_DEFS.DANGER.definition);
     expect(boxes.find((b) => b.type === 'WARNING')?.label).toBe('WARNING');
     expect(boxes.find((b) => b.type === 'CHECK')?.label).toBe(SAFETY_ALERT_DEFS.CHECK.label);
-    const dangerIcons = [...html.matchAll(/data-om-type="DANGER"[\s\S]*?<img src="([^"]+)" alt="Safety alert symbol"/g)].map((m) => m[1]);
+    const dangerIcons = [...html.matchAll(/data-om-type="DANGER"[\s\S]*?<img src="([^"]+)" alt="DANGER"/g)].map((m) => m[1]);
     expect(dangerIcons.length).toBeGreaterThanOrEqual(3);
     expect(dangerIcons.every((src) => src === SAFETY_ICON_DATA.DANGER)).toBe(true);
   });
@@ -438,7 +443,7 @@ describe('legend override keys are limited to the four legend alerts', () => {
 
   it('drops __proto__, constructor, made-up and non-legend keys', () => {
     const o = normalizeSafetyLegend(hostile());
-    expect(o).toEqual({ items: { DANGER: { label: 'OK' } }, order: ['NOTE', 'DANGER', 'WARNING', 'CAUTION'] });
+    expect(o).toEqual({ items: { DANGER: { label: 'OK' } }, order: ['NOTE', 'WARNING', 'CAUTION', 'DANGER'] });
     expect(Object.keys(o!.items!)).toEqual(['DANGER']);
     expect(({} as Record<string, unknown>).label).toBeUndefined();
     expect(Object.getPrototypeOf(o!.items)).toBe(Object.prototype);
@@ -447,7 +452,7 @@ describe('legend override keys are limited to the four legend alerts', () => {
   it('lookups for those keys return nothing and render stock', () => {
     const raw = hostile();
     for (const k of ['__proto__', 'constructor', 'toString', 'BOGUS', 'CHECK']) expect(legendOverrideFor(raw, k)).toBeNull();
-    expect(resolveSafetyLegend(raw).map((r) => r.label)).toEqual(['OK', 'WARNING', 'CAUTION', 'NOTICE']);
+    expect(resolveSafetyLegend(raw).map((r) => r.label)).toEqual(['WARNING', 'CAUTION', 'NOTE', 'OK']);
     expect(effectiveAlertText({ type: 'CHECK', message: 'x' }, raw).label).toBe(SAFETY_ALERT_DEFS.CHECK.label);
     expect(normalizeSafetyLegend({ items: { constructor: { label: 'C' } } })).toBeUndefined();
     expect(normalizeSafetyLegend({ items: Object.create({ DANGER: { label: 'inherited' } }) })).toBeUndefined();

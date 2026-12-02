@@ -9,7 +9,6 @@ import { PDFName, PDFRawStream, PDFRef, decodePDFRawStream, PDFDocument } from '
 import { describe, expect, it } from 'vitest';
 import { SAFETY_ALERT_DEFS } from '@/lib/om-media';
 import {
-  LEGACY_STOCK_DEFINITIONS,
   SAFETY_LEGEND_DEFAULTS,
   isStockLegendLabel,
 } from '@/lib/om-safety-legend-defaults';
@@ -99,38 +98,39 @@ function extractCdaBoxes(html: string): string[] {
 }
 
 describe('Must 1: legend label and definition edits persist', () => {
-  it("setLegendText(_, 'NOTE', 'label', 'NOTE') persists and prints NOTE in HTML and the text PDF", async () => {
-    const v = setLegendText(undefined, 'NOTE', 'label', 'NOTE');
-    expect(v).toEqual({ items: { NOTE: { label: 'NOTE' } } });
-    expect(legendEditText(v, 'NOTE').label).toBe('NOTE');
-    expect(isStockLegendLabel('NOTE', 'NOTE')).toBe(false);
-    expect(resolveSafetyLegend(v).find((r) => r.type === 'NOTE')?.label).toBe('NOTE');
+  it("setLegendText(_, 'NOTE', 'label', 'NOTICE') persists and prints NOTICE in HTML and the text PDF", async () => {
+    const v = setLegendText(undefined, 'NOTE', 'label', 'NOTICE');
+    expect(v).toEqual({ items: { NOTE: { label: 'NOTICE' } } });
+    expect(legendEditText(v, 'NOTE').label).toBe('NOTICE');
+    expect(isStockLegendLabel('NOTE', 'NOTICE')).toBe(false);
+    expect(isStockLegendLabel('NOTE', 'NOTE')).toBe(true);
+    expect(resolveSafetyLegend(v).find((r) => r.type === 'NOTE')?.label).toBe('NOTICE');
     const html = renderSafetyLegendHtml(v);
-    expect(labelsIn(html)).toEqual(['DANGER', 'WARNING', 'CAUTION', 'NOTE']);
+    expect(labelsIn(html)).toEqual(['WARNING', 'CAUTION', 'NOTICE', 'DANGER']);
     const bytes = await writeOmPdfBytes(`<div id="om-root">${html}</div>`, 'legend');
     const text = await printedPdfText(bytes);
-    expect(text).toMatch(/\bNOTE\b/);
-    expect(text).not.toMatch(/\bNOTICE\b/);
-    expect(text).toContain(SAFETY_LEGEND_DEFAULTS[3].definition.replace(/\s+/g, ' ').trim());
+    expect(text).toMatch(/\bNOTICE\b/);
+    expect(text).toContain(SAFETY_LEGEND_DEFAULTS[2].definition.replace(/\s+/g, ' ').trim());
   });
 
-  it('typing the old DANGER definition back persists and prints that text', async () => {
-    const old = LEGACY_STOCK_DEFINITIONS.DANGER;
-    const v = setLegendText(undefined, 'DANGER', 'definition', old);
-    expect(v?.items?.DANGER?.definition).toBe(old);
-    expect(legendEditText(v, 'DANGER').definition).toBe(old);
-    expect(resolveSafetyLegend(v)[0].definition).toBe(old);
-    expect(normalizeSafetyLegend({ items: { DANGER: { definition: old } } })?.items?.DANGER?.definition).toBe(old);
+  it('typing the ANSI DANGER definition back persists and prints that text', async () => {
+    const ansi =
+      'Indicates a hazardous situation that, if not avoided, will result in death or serious injury. (This signal word is to be limited to the most extreme situations.)';
+    const v = setLegendText(undefined, 'DANGER', 'definition', ansi);
+    expect(v?.items?.DANGER?.definition).toBe(ansi);
+    expect(legendEditText(v, 'DANGER').definition).toBe(ansi);
+    expect(resolveSafetyLegend(v).find((r) => r.type === 'DANGER')?.definition).toBe(ansi);
+    expect(normalizeSafetyLegend({ items: { DANGER: { definition: ansi } } })?.items?.DANGER?.definition).toBe(ansi);
     const html = renderSafetyLegendHtml(v);
-    expect(html).toContain(old);
+    expect(html).toContain(ansi);
     const text = await printedPdfText(await writeOmPdfBytes(`<div id="om-root">${html}</div>`, 'legend'));
-    expect(text).toContain(old);
-    expect(text).not.toContain(SAFETY_LEGEND_DEFAULTS[0].definition.replace(/\s+/g, ' ').trim());
+    expect(text).toContain(ansi);
+    expect(text).not.toContain(SAFETY_LEGEND_DEFAULTS[3].definition.replace(/\s+/g, ' ').trim());
   });
 });
 
 describe('Must 2: empty is not stock; CHECK/DONT/ATTENTION match main', () => {
-  it('a cleared DANGER, WARNING, CAUTION or NOTICE alert stays blank and prints an em dash', () => {
+  it('a cleared DANGER, WARNING, CAUTION or NOTE alert stays blank and prints an em dash', () => {
     for (const type of Z535) {
       const eff = effectiveAlertText({ type, message: '' });
       expect(eff.message, type).toBe('');
@@ -223,10 +223,10 @@ describe('Should: Reset all keeps the stored order', () => {
     };
     expect(resetLegendAll(raw)).toEqual({ order: ['NOTE', 'DANGER', 'WARNING', 'CAUTION'] });
     expect(resolveSafetyLegend(resetLegendAll(raw)).map((r) => r.label)).toEqual([
-      'DANGER',
       'WARNING',
       'CAUTION',
-      'NOTICE',
+      'NOTE',
+      'DANGER',
     ]);
   });
 });
