@@ -1,0 +1,39 @@
+{
+ "documentNumber": "MCI\u2013TRT-9999997\u2013FIXTURE\u20133.2-2.1.1\u2013OMM\u2013REV0.1",
+ "ctx": {
+  "documentNumber": "MCI\u2013TRT-9999997\u2013FIXTURE\u20133.2-2.1.1\u2013OMM\u2013REV0.1",
+  "projectType": "TRT",
+  "wetTemplateId": "plh-goby",
+  "psTemplateId": null,
+  "docType": "OMM",
+  "sectionOverrides": {
+   "hidden": [
+    "s3_2"
+   ],
+   "numbers": {
+    "s2_1": "3.2"
+   },
+   "titles": {
+    "s2_1": "System Components"
+   },
+   "pages": {}
+  }
+ },
+ "fields": {},
+ "customSections": {},
+ "mediaMap": {},
+ "cover": {},
+ "revisionRows": [],
+ "sectionOverrides": {
+  "hidden": [
+   "s3_2"
+  ],
+  "numbers": {
+   "s2_1": "3.2"
+  },
+  "titles": {
+   "s2_1": "System Components"
+  },
+  "pages": {}
+ }
+}

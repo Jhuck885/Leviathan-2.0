@@ -84,7 +84,7 @@ import {
 } from '@/lib/om-open-context';
 import { applyLocalMediaMirror, saveLocalMediaMirror } from '@/lib/om-local-media';
 import { applyMediaChangeMaterializingGaps } from '@/lib/om-outline-gap-media';
-import { displayDensifiedFromState } from '@/lib/om-major-headings';
+import { displayDensifiedFromState, notPrintedCustomIds } from '@/lib/om-major-headings';
 import {
   persistOmDraftLocal,
   isOmAutosaveOn,
@@ -1759,19 +1759,27 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     [customSections, tpl, sectionOverrides.hidden]
   );
 
+  // Custom sections print leaves out take no number anywhere; keyed by their ids so typing doesn't renumber.
+  const notPrintedKey = useMemo(
+    () => [...notPrintedCustomIds({ tpl, customSections, sectionOverrides, fields, mediaMap })].sort().join('\n'),
+    [tpl, customSections, sectionOverrides, fields, mediaMap]
+  );
+  const notPrinted = useMemo(() => new Set(notPrintedKey ? notPrintedKey.split('\n') : []), [notPrintedKey]);
+
   const xrefValue = useMemo<XrefContextValue>(() => {
     const model: XrefModel = {
       fixed: tpl.fixed,
       customSections,
       overrides: sectionOverrides,
       parentHeadings: tpl.parentHeadings,
+      notPrinted,
     };
     const openMajor = (major: number) => openCanvasMajor(major, tpl.sectionGroups, setOpenMajors, setOpenSubs);
     const jump = (id: string, opts?: { outline?: boolean; bar?: boolean }) =>
       jumpToXref(id, model, { openMajor, notice: (m) => window.alert(m), outline: opts?.outline, bar: opts?.bar });
     const fullPage = (id: string) => xrefFullPage(id, model);
     return { targets: listXrefTargets(model), resolve: (id: string) => resolveXref(id, model), jump, fullPage };
-  }, [tpl.fixed, tpl.parentHeadings, tpl.sectionGroups, customSections, sectionOverrides]);
+  }, [tpl.fixed, tpl.parentHeadings, tpl.sectionGroups, customSections, sectionOverrides, notPrinted]);
 
   // Locked tables show their print view, so they need the caption print gives them. Only built when a table is locked.
   const anyTableLocked = useMemo(

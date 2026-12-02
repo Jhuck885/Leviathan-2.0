@@ -1,0 +1,103 @@
+{
+ "documentNumber": "MCI-TRT-9999997-FIXTURE-MNT-REPEATS-MNT-REV0",
+ "ctx": {
+  "documentNumber": "MCI-TRT-9999997-FIXTURE-MNT-REPEATS-MNT-REV0",
+  "sectionOverrides": {
+   "hidden": [],
+   "numbers": {},
+   "titles": {},
+   "pages": {}
+  },
+  "projectType": "TRT",
+  "wetTemplateId": "mmf-filter-maint",
+  "docType": "MNT"
+ },
+ "fields": {
+  "s4_1": "Synthetic step text one: confirm the laterals are in place before the water cushion fill.",
+  "s4_2": "Synthetic step text two: pour the gravel layer evenly through the access hatch, then level it."
+ },
+ "customSections": {
+  "1": [
+   {
+    "id": "fx-p",
+    "sectionNum": "1.1",
+    "title": "Purpose",
+    "content": "",
+    "level": 2
+   },
+   {
+    "id": "fx-c",
+    "sectionNum": "1.2",
+    "title": "Charge",
+    "content": "",
+    "level": 2
+   }
+  ],
+  "2": [
+   {
+    "id": "fx-pr",
+    "sectionNum": "2",
+    "title": "Prerequisites",
+    "content": "",
+    "level": 1
+   }
+  ],
+  "3": [
+   {
+    "id": "fx-un",
+    "sectionNum": "3",
+    "title": "Media Unloading",
+    "content": "",
+    "level": 1
+   }
+  ],
+  "4": [
+   {
+    "id": "fx-ml",
+    "sectionNum": "4",
+    "title": "MEDIA LOADING",
+    "content": "",
+    "level": 1
+   },
+   {
+    "id": "fx-wc",
+    "sectionNum": "4.1",
+    "title": "WATER CUSHION",
+    "content": "Synthetic step text one: confirm the laterals are in place before the water cushion fill.",
+    "level": 2
+   },
+   {
+    "id": "fx-gr",
+    "sectionNum": "4.2",
+    "title": "GRAVEL INSTALL",
+    "content": "Synthetic step text two: pour the gravel layer evenly through the access hatch, then level it.",
+    "level": 2
+   },
+   {
+    "id": "fx-tu",
+    "sectionNum": "4.3",
+    "title": "TURBIDEX INSTALL",
+    "content": "Synthetic step text three for the custom turbidex install section only.",
+    "level": 2
+   }
+  ],
+  "5": [
+   {
+    "id": "fx-cl",
+    "sectionNum": "5",
+    "title": "CLOSE, SOAK & CLASSIFY",
+    "content": "",
+    "level": 1
+   }
+  ]
+ },
+ "mediaMap": {},
+ "cover": {},
+ "revisionRows": [],
+ "sectionOverrides": {
+  "hidden": [],
+  "numbers": {},
+  "titles": {},
+  "pages": {}
+ }
+}

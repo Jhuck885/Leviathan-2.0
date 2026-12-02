@@ -1,0 +1,90 @@
+{
+ "documentNumber": "MCI\u2013TRT-9999997\u2013FIXTURE\u2013GAP-HIDDEN-SIBLING\u2013OMM\u2013REV0.1",
+ "ctx": {
+  "documentNumber": "MCI\u2013TRT-9999997\u2013FIXTURE\u2013GAP-HIDDEN-SIBLING\u2013OMM\u2013REV0.1",
+  "sectionOverrides": {
+   "hidden": [
+    "s2",
+    "s2_1",
+    "s2_2",
+    "s2_3",
+    "s2_4",
+    "s2_5",
+    "s2_6",
+    "s4",
+    "s4_1",
+    "s4_2",
+    "s4_3"
+   ],
+   "numbers": {},
+   "titles": {},
+   "pages": {}
+  },
+  "projectType": "TRT",
+  "wetTemplateId": "plh-goby",
+  "docType": "OMM"
+ },
+ "fields": {},
+ "customSections": {
+  "2": [
+   {
+    "id": "fx-sd",
+    "sectionNum": "2",
+    "title": "System Description",
+    "content": "",
+    "level": 1
+   },
+   {
+    "id": "fx-sf",
+    "sectionNum": "2.1.1",
+    "title": "Structural Fabrication",
+    "content": "",
+    "level": 3
+   },
+   {
+    "id": "fx-pi",
+    "sectionNum": "2.1.2",
+    "title": "Piping",
+    "content": "",
+    "level": 3
+   }
+  ],
+  "4": [
+   {
+    "id": "fx-is",
+    "sectionNum": "4",
+    "title": "Initial Startup",
+    "content": "",
+    "level": 1
+   },
+   {
+    "id": "fx-pr",
+    "sectionNum": "4.1",
+    "title": "Procedure",
+    "content": "",
+    "level": 2
+   }
+  ]
+ },
+ "mediaMap": {},
+ "cover": {},
+ "revisionRows": [],
+ "sectionOverrides": {
+  "hidden": [
+   "s2",
+   "s2_1",
+   "s2_2",
+   "s2_3",
+   "s2_4",
+   "s2_5",
+   "s2_6",
+   "s4",
+   "s4_1",
+   "s4_2",
+   "s4_3"
+  ],
+  "numbers": {},
+  "titles": {},
+  "pages": {}
+ }
+}

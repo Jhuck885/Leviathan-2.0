@@ -50,8 +50,8 @@ import { legendCoverageInput, legendPlacement } from '@/lib/om-document-html';
 import { selectOmTemplate } from '@/lib/om-template-select';
 import { WET_DEEP_BLUE } from '@/lib/brand-logos';
 import { brandProjectType } from '@/lib/om-brand-resolve';
-import { displaySectionNum } from '@/lib/om-section-numbering';
-import { displayDensifiedFromState, canvasStepsFromState, majorDeleteKeeps } from '@/lib/om-major-headings';
+import { displaySectionNum, parentOf, parentSlotId } from '@/lib/om-section-numbering';
+import { displayDensifiedFromState, canvasStepsFromState, majorDeleteKeeps, notPrintedCustomIds } from '@/lib/om-major-headings';
 import { absorbOutlineGapMedia } from '@/lib/om-outline-gap-media';
 import {
   type SectionOverrides,
@@ -426,11 +426,20 @@ export function OmBuilderCanvas(props: {
   );
   const fixedNumById = Object.fromEntries(tpl.fixed.map(([id, , num]) => [id, num]));
   const fixedTitleById = Object.fromEntries(tpl.fixed.map(([id, , , title]) => [id, title]));
-  const densified = useMemo(
-    () => displayDensifiedFromState({ tpl, customSections, sectionOverrides }),
-    [tpl, customSections, sectionOverrides]
+  // Custom sections print leaves out take no number; keyed by their ids so typing doesn't renumber.
+  const notPrintedKey = useMemo(
+    () => [...notPrintedCustomIds({ tpl, customSections, sectionOverrides, fields, mediaMap })].sort().join('\n'),
+    [tpl, customSections, sectionOverrides, fields, mediaMap]
   );
+  const notPrinted = useMemo(() => new Set(notPrintedKey ? notPrintedKey.split('\n') : []), [notPrintedKey]);
+  const densified = useMemo(
+    () => displayDensifiedFromState({ tpl, customSections, sectionOverrides, notPrinted }),
+    [tpl, customSections, sectionOverrides, notPrinted]
+  );
+  const unnumberedIds = densified.unnumbered;
   const displayNumbers = densified.numbers;
+  /** The number a template section or parent heading shows (the one display map); '' when it is not shown. */
+  const shownNumOf = useCallback((id: string) => (displayNumbers[id] || '').trim(), [displayNumbers]);
   const densifiedCustoms = densified.customSections;
   // id -> number the nav/TOC show; canvas labels only (stored rows keep their sectionNum).
   const displayNums = useMemo(() => {
@@ -499,8 +508,9 @@ export function OmBuilderCanvas(props: {
   const landscapeFrom = useCallback((num: string) => landscapeParentNum(num, landscapeNums), [landscapeNums]);
   const tocEntries = useMemo(
     () =>
-      buildEffectiveToc(tpl.officialToc, tpl.fixed, displayOverrides, customSections),
-    [tpl, displayOverrides, customSections]
+      // The shown numbers (one map): a custom section print leaves out is not a Pages row.
+      buildEffectiveToc(tpl.officialToc, tpl.fixed, displayOverrides, densifiedCustoms, undefined, unnumberedIds),
+    [tpl, displayOverrides, densifiedCustoms, unnumberedIds]
   );
   const pdfBySec = useMemo(
     () => pdfPageCountsBySection(viewMediaMap, tpl.fixed, customsFlat, sectionOverrides),
@@ -757,6 +767,7 @@ export function OmBuilderCanvas(props: {
             tpl,
             customSections,
             sectionOverrides,
+            notPrinted,
           }).map(({ major, customOnly, shown, also }) => ({
             major,
             shown,
@@ -821,6 +832,7 @@ export function OmBuilderCanvas(props: {
                   afterSection={pagesAt}
                   beforeSection={pagesBefore}
                   displayNums={displayNums}
+                  unnumberedIds={unnumberedIds}
                 />
                 <OmSectionInsert
                   major={shown && shown > 0 ? shown : major}
@@ -873,9 +885,19 @@ export function OmBuilderCanvas(props: {
           const orderedFields: { id: string; num: string }[] = [];
           const seenParent = new Set<string>();
           const renderedParent = new Set<string>();
-          // Shared densify path (same as TOC): leaf field id or reserved parent slot — never raw template num.
-          const parentDisplay = (templateNum: string) =>
-            resolveParentNum(templateNum, tpl.fixed, displayOverrides);
+          // Shown numbers come only from the one display map: the field's own number, the reserved parent slot's,
+          // or the parent of its first shown child's; never the template key or a stored number.
+          const parentDisplay = (templateNum: string) => {
+            const own = shownNumOf(fieldIdFromSectionNum(templateNum)) || shownNumOf(parentSlotId(templateNum));
+            if (own) return own;
+            const child = tpl.fixed.find(
+              ([cid, , tn]) => tn.startsWith(templateNum + '.') && !isHidden(cid, sectionOverrides) && shownNumOf(cid)
+            );
+            if (child) return parentOf(shownNumOf(child[0])) || '';
+            // A heading with nothing shown under it does not print; its stored number only anchors the
+            // sections that follow it in the editor (for example a title-duplicate card marked "does not print").
+            return resolveParentNum(templateNum, tpl.fixed, displayOverrides);
+          };
           const pushParent = (templateNum: string) => {
             const pid = fieldIdFromSectionNum(templateNum);
             if (seenParent.has(pid)) return;
@@ -892,7 +914,7 @@ export function OmBuilderCanvas(props: {
               if (implied) pushParent(implied);
               orderedFields.push({
                 id,
-                num: resolveSectionNum(id, templateNum, displayOverrides),
+                num: shownNumOf(id),
               });
             });
           });
@@ -934,6 +956,7 @@ export function OmBuilderCanvas(props: {
                 afterSection={pagesAt}
                     beforeSection={pagesBefore}
                     displayNums={displayNums}
+                  unnumberedIds={unnumberedIds}
               />
             );
           };
@@ -949,7 +972,7 @@ export function OmBuilderCanvas(props: {
                 {pagesBefore(num)}
                 <OmFieldBlock
                   id={id}
-                  label={`${num} ${title}`}
+                  label={[num, title].filter(Boolean).join(' ')}
                   value={fields[id] || ''}
                   onChange={(v) => setField(id, v)}
                   rows={id === 's6_1' || id === 's5_1' ? 6 : 3}
@@ -1058,11 +1081,16 @@ export function OmBuilderCanvas(props: {
                       />
                       {pagesAt(String(major))}
                       {(() => {
+                        // Decide by shown numbers (the ones the custom-only steps use) so a section is painted
+                        // once; paint and edit the stored row.
                         const levelOne = levelOneReplacementsForTemplate(
-                          customSections[major] || [],
+                          densifiedCustoms[major] || [],
                           major,
                           displayNumbers
-                        );
+                        ).flatMap((s) => {
+                          const stored = storedById.get(s.id);
+                          return stored ? [stored] : [];
+                        });
                         if (!levelOne.length) return null;
                         return (
                           <CustomSectionsBlock
@@ -1090,6 +1118,7 @@ export function OmBuilderCanvas(props: {
                             afterSection={pagesAt}
                     beforeSection={pagesBefore}
                     displayNums={displayNums}
+                  unnumberedIds={unnumberedIds}
                           />
                         );
                       })()}
@@ -1151,7 +1180,7 @@ export function OmBuilderCanvas(props: {
                             );
                           }
                         }
-                        const num = resolveSectionNum(id, templateNum, displayOverrides);
+                        const num = shownNumOf(id);
                         const defTitle = fixedTitleById[id] || titleFromTemplateLabel(label, templateNum);
                         const title = resolveSectionTitle(id, defTitle, sectionOverrides);
                         rows.push(renderField(id, num, title));
@@ -1171,8 +1200,7 @@ export function OmBuilderCanvas(props: {
                                 templateNum: fixedNumById[id] || sub.key,
                               })),
                               displayForTemplateKey: parentDisplay,
-                              displayForField: (id, templateNum) =>
-                                resolveSectionNum(id, templateNum, displayOverrides),
+                              displayForField: (id) => shownNumOf(id),
                               parentHeadings: tpl.parentHeadings,
                             })}
                             <span className="text-gray-600">{openSubs[sub.key] ? '\u25be' : '\u25b8'}</span>

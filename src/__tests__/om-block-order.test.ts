@@ -41,7 +41,8 @@ const MAIN_HASHES: Record<string, string> = {
   // Alert label column is 96px (was 158px); with SAFETY_LABEL_COL_PX at 158 the earlier hashes return.
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
   psStock: '71b08c0ae8c0087fbc0447f105b4bd94a2cfd2daa7fa580ce7629ac8af854efc',
-  psRich: 'fe50b461fd992549782311b8ffecd4910eaaa3262ad68a627272c82b1fb48a26',
+  // Custom Six repeats a stock text and does not print, so it takes no number: Custom Six One prints 3.5.1, not 3.6.1.
+  psRich: 'bec5f30f1bc40057b2c90ccf9a9039de30e74b93aea7384a6998b8aac968acf7',
   trtStock: '398b7ebea8f4e79e608ecc6f460ac52a46210e5729539297cfe3b1f98e316146',
   trtCustom11OverHidden11: '0bb8e1d5c473530a13b4d463355f7ce462afcc6796ec2207432a4a4f1df49f07',
   wsp: '3452d70927356fc118311b995034af8de23627be0951f6460aa3bef4d9816e31', // empty majors print (WSP densify; phantom 7 still skipped when empty),
