@@ -57,6 +57,19 @@ export const LEGACY_STOCK_DEFINITIONS: Record<SafetyLegendType, string> = {
   NOTE: 'An operation, procedure or condition which is essential to observe for proper operation of equipment.',
   DANGER: 'Dangerous or energized machine or equipment.',
 };
+
+/**
+ * ANSI Z535.6 wording #241 stored on alerts added while that wording was the default.
+ * Used only when matching stored *alert messages* (isStockAlertMessage), so those
+ * alerts print the original wording and the NOTE label. Nothing stored is rewritten.
+ */
+export const ANSI_STOCK_DEFINITIONS: Record<SafetyLegendType, string> = {
+  DANGER:
+    'Indicates a hazardous situation that, if not avoided, will result in death or serious injury. (This signal word is to be limited to the most extreme situations.)',
+  WARNING: 'Indicates a hazardous situation that, if not avoided, could result in death or serious injury.',
+  CAUTION: 'Indicates a hazardous situation that, if not avoided, could result in minor or moderate injury.',
+  NOTE: 'Is the preferred signal word to address practices not related to personal injury.',
+};
 const BY_TYPE: Record<SafetyLegendType, SafetyLegendDefault> = Object.fromEntries(
   SAFETY_LEGEND_DEFAULTS.map((d) => [d.type, d])
 ) as Record<SafetyLegendType, SafetyLegendDefault>;

@@ -1,8 +1,7 @@
 /**
- * ANSI Z535.6 signal-word colours for in-cell chips and compact editor chips.
- * The printed legend and section alerts are white three-column boxes and use
- * the original icons (src/lib/icon-danger.ts and its siblings). They do not
- * fill these colours.
+ * ANSI Z535.6 signal-word colours for compact editor chips only.
+ * The printed legend, section alerts, and in-cell callouts are white
+ * three-column boxes and use the original icons. They do not fill these colours.
  */
 
 export const Z535_PANEL = {

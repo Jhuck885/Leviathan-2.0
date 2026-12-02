@@ -6,7 +6,6 @@ import { ICON_DANGER } from './icon-danger';
 import { ICON_CHECK } from './icon-check';
 import { ICON_DONT } from './icon-dont';
 import { ICON_ATTENTION } from './icon-attention';
-import { isZ535Level, z535Panel } from './om-safety-style';
 
 /**
  * Icon for every alert type. DANGER (gear), WARNING (yellow triangle), CAUTION
@@ -31,7 +30,5 @@ export function safetyIconSrc(type: SafetyAlertType): string {
 }
 
 export function safetyIconHasSymbol(type: string): boolean {
-  const p = z535Panel(type);
-  if (p) return p.symbol;
-  return isZ535Level(type) ? false : Boolean(SAFETY_ICON_DATA[type as SafetyAlertType]);
+  return Boolean(SAFETY_ICON_DATA[type as SafetyAlertType]);
 }

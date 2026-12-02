@@ -158,7 +158,7 @@ describe('search / spell corpora strip alert wire', () => {
 });
 
 describe('bare in-cell HTML', () => {
-  it('uses a compact panel chip: no box border, symbol + word on the panel, then the message', () => {
+  it('uses a white three-column box: icon, label, then text, no coloured fill', () => {
     const html = renderSafetyAlertHtml(
       { id: 'c', type: 'WARNING', message: 'Remove all power before opening the fan grill.' },
       '#00468B',
@@ -167,14 +167,19 @@ describe('bare in-cell HTML', () => {
     );
     const box = parse(html).querySelector('.om-safety-alert')!;
     expect(box.classList.contains('om-safety-alert--bare')).toBe(true);
-    expect(box.getAttribute('style')).toMatch(/border:\s*none\s*!important/);
-    expect(box.getAttribute('style')).toMatch(/page-break-inside:\s*auto\s*!important/);
-    expect(box.getAttribute('style')).not.toContain('grid-template-columns:48px');
-    expect(box.querySelector('.om-safety-chip')).toBeTruthy();
+    const style = box.getAttribute('style') || '';
+    expect(style).toMatch(/border:\s*1px solid #111/);
+    expect(style).toMatch(/background:#fff/);
+    expect(style).toMatch(/page-break-inside:\s*auto\s*!important/);
+    expect(style).toContain('grid-template-columns:48px');
+    expect(box.querySelector('.om-safety-chip')).toBeNull();
     expect(box.querySelector('.om-safety-icon img')?.getAttribute('alt')).toBe('WARNING');
-    expect(box.querySelector('.om-safety-label')!.textContent).toContain('WARNING');
+    expect(box.querySelector('.om-safety-label')!.textContent).toBe('WARNING');
     expect(box.querySelector('.om-safety-msg')!.textContent).toContain('Remove all power');
-    expect(html).toContain('#FF8200');
+    expect(html).not.toContain('#FF8200');
+    expect(html).not.toContain('#C8102E');
+    expect(html).not.toContain('#FFD100');
+    expect(html).not.toContain('#0072CE');
   });
 
 
