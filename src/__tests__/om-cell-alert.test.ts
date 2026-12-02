@@ -171,7 +171,7 @@ describe('bare in-cell HTML', () => {
     expect(box.getAttribute('style')).toMatch(/page-break-inside:\s*auto\s*!important/);
     expect(box.getAttribute('style')).not.toContain('grid-template-columns:48px');
     expect(box.querySelector('.om-safety-chip')).toBeTruthy();
-    expect(box.querySelector('.om-safety-icon img')?.getAttribute('alt')).toBe('Safety alert symbol');
+    expect(box.querySelector('.om-safety-icon img')?.getAttribute('alt')).toBe('WARNING');
     expect(box.querySelector('.om-safety-label')!.textContent).toContain('WARNING');
     expect(box.querySelector('.om-safety-msg')!.textContent).toContain('Remove all power');
     expect(html).toContain('#FF8200');
@@ -239,12 +239,10 @@ describe('shared alert-level list (no hardcoding)', () => {
       const labelText = parse(html).querySelector('.om-safety-label')!.textContent || '';
       expect(labelText).toContain(SAFETY_ALERT_DEFS[type].label);
       const img = parse(html).querySelector('.om-safety-icon img');
-      if (type === 'NOTE') expect(img).toBeNull();
-      else if (type === 'CHECK' || type === 'DONT' || type === 'ATTENTION') {
+      expect(img, type).toBeTruthy();
+      expect(img!.getAttribute('alt')).toBe(type);
+      if (type === 'CHECK' || type === 'DONT' || type === 'ATTENTION') {
         expect(labelText).toBe(`${SAFETY_ALERT_DEFS[type].label}:`);
-        expect(img!.getAttribute('alt')).toBe(type);
-      } else {
-        expect(img!.getAttribute('alt')).toBe('Safety alert symbol');
       }
     }
   });

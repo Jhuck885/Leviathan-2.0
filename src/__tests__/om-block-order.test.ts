@@ -37,21 +37,21 @@ const sha = (s: string) => createHash('sha256').update(asMainLinkText(asMainWetC
 
 // Taken from main 6fcab47, before text boxes could be placed in the block order.
 const MAIN_HASHES: Record<string, string> = {
-  // Re-baselined for the Z535.6 safety legend (S4: only legend/alert markup changed).
+  // Re-baselined for the white three-column legend and original icons (wording and order unchanged).
   // Alert label column is 96px (was 158px); with SAFETY_LABEL_COL_PX at 158 the earlier hashes return.
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-  psStock: '71b08c0ae8c0087fbc0447f105b4bd94a2cfd2daa7fa580ce7629ac8af854efc',
+  psStock: '6a2c3ef547e3449a5b2fa85addb7db95941d2d6a69b580a935154e9fb154d48f',
   // Custom Six repeats a stock text and does not print, so it takes no number: Custom Six One prints 3.5.1, not 3.6.1.
-  psRich: 'bec5f30f1bc40057b2c90ccf9a9039de30e74b93aea7384a6998b8aac968acf7',
-  trtStock: '398b7ebea8f4e79e608ecc6f460ac52a46210e5729539297cfe3b1f98e316146',
-  trtCustom11OverHidden11: '0bb8e1d5c473530a13b4d463355f7ce462afcc6796ec2207432a4a4f1df49f07',
+  psRich: '1bfffbf7411d6e780fa4e71092947228697018ae621e673041864536c0964c63',
+  trtStock: 'd9e6f1392c4c77a07899cb125d786c68bb6947bc1e3ccc64fdff5b3fa8556113',
+  trtCustom11OverHidden11: '56063f57c45e3b6232fb08fd11bb4c02f9f0b815fee7eac21e840662e6057ba7',
   wsp: '3452d70927356fc118311b995034af8de23627be0951f6460aa3bef4d9816e31', // empty majors print (WSP densify; phantom 7 still skipped when empty),
   richFormat: '41a31363308015d70c1e6ca949a98f940bfefaf80ec7ee3e728ac364d599aa26',
   richDisplay: '6c41775e671a0a57aff386dfb2be288bf90a8c038cdf30709d5268cf3f243416',
   // Border-off text boxes print with no side padding (text on the body text edges); nothing else differs.
   // After-body figures listed in blockOrder now print in that slot (was: always figure-after, ignore image refs).
-  trtGoByMedia: '2f456b45aafec93ab24cca16020aff501259014f5f29774dc880f623c7a80205',
-  trtBlankMedia: '1fb707e18eefad2d31e0e9367a7ef02cb83645ddbc793f56802298467030052c',
+  trtGoByMedia: 'f17b83dfbb644734a94883d7d7b69feabc675c4d1107aa285cbebbd8270b7c79',
+  trtBlankMedia: '3f901492792855d2cd1465de87f789032fb76fb72ccaaff1f02bd6d6d6bf4a25',
 };
 
 type Opts = Parameters<typeof buildOmDocumentHtml>[0];

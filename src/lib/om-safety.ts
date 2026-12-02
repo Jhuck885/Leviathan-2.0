@@ -12,12 +12,7 @@ import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from './om-safety-icons';
 import { escHtml, formatInlineMarks, formatRichText } from './om-rich-text';
 import { legendOverrideFor, resolveSafetyLegend } from './om-safety-legend';
 import { isSafetyLegendType, isStockLegendDefinition, LEGACY_STOCK_DEFINITIONS } from './om-safety-legend-defaults';
-import {
-  SAFETY_ALERT_SYMBOL_PX,
-  isZ535Level,
-  z535Panel,
-  z535PanelCellCss,
-} from './om-safety-style';
+import { z535Panel, z535PanelCellCss } from './om-safety-style';
 
 const LINE = '#111';
 
@@ -47,13 +42,10 @@ export function safeAlertType(raw: unknown): SafetyAlertType {
 function iconHtml(type: SafetyAlertType): string {
   const src = SAFETY_ICON_DATA[type];
   if (!src) return '';
-  const z535 = isZ535Level(type);
-  const w = z535 ? SAFETY_ALERT_SYMBOL_PX.width : SAFETY_ICON_SIZE_PX;
-  const h = z535 ? SAFETY_ALERT_SYMBOL_PX.height : SAFETY_ICON_SIZE_PX;
-  const alt = z535 ? 'Safety alert symbol' : type;
+  const s = SAFETY_ICON_SIZE_PX;
   return (
-    `<img src="${escHtml(src)}" alt="${escHtml(alt)}" width="${w}" height="${h}" ` +
-    `style="width:${w}px;height:${h}px;max-width:${w}px;max-height:${h}px;display:block;margin:0 auto;" />`
+    `<img src="${escHtml(src)}" alt="${escHtml(type)}" width="${s}" height="${s}" ` +
+    `style="width:${s}px;height:${s}px;max-width:${s}px;max-height:${s}px;display:block;margin:0 auto;" />`
   );
 }
 
@@ -68,7 +60,7 @@ export const SAFETY_LABEL_COL_PX = 96;
 /**
  * Bare (in-cell) alert icon height as a multiple of the alert's font-size.
  * ~one text line: sits beside line 1 only, not spanning a 2-line body.
- * Section alerts keep SAFETY_ICON_SIZE_PX / SAFETY_ALERT_SYMBOL_PX.
+ * Section alerts keep SAFETY_ICON_SIZE_PX.
  */
 export const BARE_ALERT_ICON_EM = 1.2;
 
@@ -155,7 +147,8 @@ function alertBoxHtml(icon: string, label: string, bodyHtml: string, opts?: Aler
   }
 
   if (panel && type) {
-    const cell = z535PanelCellCss(type, '');
+    // Legend and section alerts: white icon | word | definition. No panel fill.
+    // data-om-type stays so a renamed label still belongs to its level.
     return (
       `<div class="om-safety-alert" data-om-type="${type}" style="` +
       `display:grid;grid-template-columns:48px ${SAFETY_LABEL_COL_PX}px 1fr;` +
@@ -164,12 +157,14 @@ function alertBoxHtml(icon: string, label: string, bodyHtml: string, opts?: Aler
       `font-family:${OM_FONT_STACK};font-size:${bodyFontSizeCss()};background:#fff;` +
       `page-break-inside:avoid;break-inside:avoid;` +
       `">` +
-      `<div class="om-safety-icon"${panelAttrs(type)} style="` +
-      `${cell}padding:6px 4px;display:flex;align-items:center;justify-content:center;border:none;` +
+      `<div class="om-safety-icon" style="` +
+      `border-right:1px solid ${LINE};padding:6px 4px;` +
+      `display:flex;align-items:center;justify-content:center;` +
       `">${icon}</div>` +
-      `<div class="om-safety-label"${panelAttrs(type)} style="` +
-      `${cell}padding:8px 10px 8px 2px;border-right:1px solid ${LINE};` +
-      `overflow-wrap:anywhere;display:flex;align-items:center;` +
+      `<div class="om-safety-label" style="` +
+      `border-right:1px solid ${LINE};padding:8px 10px;` +
+      `font-weight:700;letter-spacing:0.03em;overflow-wrap:anywhere;` +
+      `display:flex;align-items:center;` +
       `">${label}</div>` +
       `<div class="om-safety-msg" style="` +
       `padding:8px 10px;display:block;` +

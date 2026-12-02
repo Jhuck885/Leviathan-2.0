@@ -53,8 +53,8 @@ export function SafetyLegendEditor({
       {open && (
         <div className="px-3 pb-3 space-y-2">
           <p className="text-[11px] text-gray-500">
-            Printed under 1.3 Safety Information, and in any section where + Safety Legend is added. Colours and
-            symbols follow ANSI Z535 and can&apos;t be changed.
+            Printed under 1.3 Safety Information, and in any section where + Safety Legend is added. The symbol
+            stays with each level and can&apos;t be changed.
           </p>
           {rows.map((row) => {
             const type: SafetyLegendType = row.type;
@@ -76,11 +76,11 @@ export function SafetyLegendEditor({
                     className="w-full text-xs font-bold border border-gray-300 rounded px-2 py-1"
                   />
                   <p className="text-[10px] text-gray-500">
-                    Colour and symbol follow the ANSI level and don&apos;t change when you rename it.
+                    The symbol stays with this level and doesn&apos;t change when you rename it.
                   </p>
                   {clash ? (
                     <p className="text-[10px] text-amber-800" role="status">
-                      This prints with {SAFETY_LEGEND_DEFAULTS.find((d) => d.type === type)?.label}&apos;s panel. Use
+                      This still prints with {SAFETY_LEGEND_DEFAULTS.find((d) => d.type === type)?.label}&apos;s symbol. Use
                       the {clash} row instead?
                     </p>
                   ) : null}

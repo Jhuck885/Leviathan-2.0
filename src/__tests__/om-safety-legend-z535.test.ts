@@ -23,8 +23,11 @@ import {
   renderSafetyAlertHtml,
   renderSafetyLegendHtml,
 } from '@/lib/om-safety';
-import { SAFETY_ICON_DATA } from '@/lib/om-safety-icons';
-import { SAFETY_ALERT_SYMBOL_PNG, Z535_PANEL } from '@/lib/om-safety-style';
+import { ICON_CAUTION } from '@/lib/icon-caution';
+import { ICON_DANGER } from '@/lib/icon-danger';
+import { ICON_NOTE } from '@/lib/icon-note';
+import { ICON_WARNING } from '@/lib/icon-warning';
+import { Z535_PANEL } from '@/lib/om-safety-style';
 import { writeOmPdfBytes } from '@/lib/om-pdf-write';
 import { applyDraftToState, type LoadedDraft, type OmBuilderContext } from '@/lib/om-builder-model';
 import { persistableDraftFingerprint } from '@/lib/om-persist-baseline';
@@ -224,34 +227,40 @@ describe('legacy stock match (M4) applies to alert messages only', () => {
 });
 
 describe('panels and symbols (M5, M7, M8)', () => {
-  it('uses the Z535 panel colours, one symbol for D/W/C, and none for NOTICE', () => {
+  it('prints white three-column rows with the original icons; panel colours stay off the legend', () => {
     expect(Z535_PANEL.DANGER).toMatchObject({ bg: '#C8102E', fg: '#FFFFFF', symbol: true, italic: false });
     expect(Z535_PANEL.WARNING).toMatchObject({ bg: '#FF8200', fg: '#000000', symbol: true, italic: false });
     expect(Z535_PANEL.CAUTION).toMatchObject({ bg: '#FFD100', fg: '#000000', symbol: true, italic: false });
     expect(Z535_PANEL.NOTE).toMatchObject({ bg: '#0072CE', fg: '#FFFFFF', symbol: false, italic: true });
     const html = renderSafetyLegendHtml();
-    expect(html).toContain(SAFETY_ALERT_SYMBOL_PNG.DANGER);
-    expect(html).toContain(SAFETY_ALERT_SYMBOL_PNG.WARNING);
-    expect(html).toContain(SAFETY_ALERT_SYMBOL_PNG.CAUTION);
-    expect(html).toContain('alt="Safety alert symbol"');
-    expect(SAFETY_ICON_DATA.NOTE).toBe('');
+    expect(html).toContain(ICON_DANGER);
+    expect(html).toContain(ICON_WARNING);
+    expect(html).toContain(ICON_CAUTION);
+    expect(html).toContain(ICON_NOTE);
+    expect(html).toContain('alt="DANGER"');
+    expect(html).toContain('alt="NOTE"');
+    expect(html).not.toContain('#C8102E');
+    expect(html).not.toContain('#FF8200');
+    expect(html).not.toContain('#FFD100');
+    expect(html).not.toContain('#0072CE');
+    expect(html).not.toContain('alt="Safety alert symbol"');
     const notice = resolveSafetyLegend().find((r) => r.type === 'NOTE')!;
     const noticeHtml = renderSafetyAlertHtml({ id: 'n', type: notice.type, message: notice.definition });
-    expect(noticeHtml).not.toContain('<img');
-    expect(noticeHtml).toContain('#0072CE');
-    expect(noticeHtml).toContain('font-style:italic');
-    expect(html).not.toContain('⚙');
+    expect(noticeHtml).toContain(ICON_NOTE);
+    expect(noticeHtml).not.toContain('#0072CE');
+    expect(noticeHtml).not.toContain('font-style:italic');
   });
 
-  it('keeps colour and symbol with the type when the label is renamed (M7)', () => {
+  it('keeps the original icon with the type when the label is renamed (M7)', () => {
     const legend = setLegendText(undefined, 'DANGER', 'label', 'HAZARD');
     const html = renderSafetyLegendHtml(legend);
     expect(html).toContain('HAZARD');
-    expect(html).toContain('#C8102E');
-    expect(html).toContain(SAFETY_ALERT_SYMBOL_PNG.DANGER);
+    expect(html).not.toContain('#C8102E');
+    expect(html).toContain(ICON_DANGER);
     const body = renderSafetyAlertHtml({ id: 'b', type: 'DANGER', message: 'Stay back.' }, '#00468B', legend);
     expect(body).toContain('HAZARD');
-    expect(body).toContain('#C8102E');
+    expect(body).not.toContain('#C8102E');
+    expect(body).toContain(ICON_DANGER);
     expect(body).toContain('Stay back.');
   });
 
@@ -282,16 +291,18 @@ describe('print paths (M1, M9, S1)', () => {
     expect(pngMarks).toBeGreaterThanOrEqual(3);
   });
 
-  it('renders the same panel for a body alert as the legend row (M6)', () => {
+  it('renders the same white three-column box for a body alert as the legend row (M6)', () => {
     const legend = renderSafetyLegendHtml();
     const body = renderSafetyAlertHtml({
       id: 'b',
       type: 'DANGER',
       message: safetyLegendDefault('DANGER').definition,
     });
-    expect(body).toContain('#C8102E');
-    expect(body).toContain(SAFETY_ALERT_SYMBOL_PNG.DANGER);
-    expect(legend).toContain('#C8102E');
+    expect(body).toContain(ICON_DANGER);
+    expect(body).toContain('background:#fff');
+    expect(body).toContain('grid-template-columns:48px 96px 1fr');
+    expect(body).not.toContain('#C8102E');
+    expect(legend).not.toContain('#C8102E');
     expect(legend).toContain('data-om-type="DANGER"');
     expect(body).toContain('data-om-type="DANGER"');
     expect(body).toContain('DANGER');

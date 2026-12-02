@@ -33,9 +33,9 @@ describe('alert types', () => {
       expect(safeAlertType(t)).toBe('NOTE');
       const html = renderSafetyAlertHtml(alert(t));
       expect(html).toBe(renderSafetyAlertHtml(alert('NOTE')));
-      expect(alts(html)).toEqual([]);
+      expect(alts(html)).toEqual(['NOTE']);
       expect(html).toContain('NOTICE');
-      expect(html).not.toContain('<img');
+      expect(html).toContain(SAFETY_ICON_DATA.NOTE);
       expect(html).not.toMatch(/\[object|undefined|function|onerror/);
       const eff = effectiveAlertText(alert(t, SAFETY_ALERT_DEFS.NOTE.definition), { items: { NOTE: { label: 'INFO' } } });
       expect(eff.label).toBe('INFO');
@@ -46,7 +46,7 @@ describe('alert types', () => {
     const legend = { items: { DANGER: { label: 'HAZARD', definition: 'Changed.' } } };
     const html = renderSafetyAlertHtml(alert('__proto__', SAFETY_ALERT_DEFS.DANGER.definition), '#00468B', legend);
     expect(html).not.toContain('HAZARD');
-    expect(alts(html)).toEqual([]);
+    expect(alts(html)).toEqual(['NOTE']);
   });
 
   it('every alt attribute in alert and HMI output is escaped', () => {
@@ -55,7 +55,13 @@ describe('alert types', () => {
       renderHmiPlatesHtml([{ id: 'p', title: 'A "quoted" <b>title</b> & co', description: '', dataUrl: 'data:image/png;base64,AAAA', alerts: [alert('constructor')] } as never]);
     expect(html).not.toContain('<script>');
     for (const a of alts(html)) expect(a).not.toMatch(/[<>"]|&(?!amp;|lt;|gt;|quot;)/);
-    expect(alts(html)).toEqual(['Safety alert symbol', 'A &quot;quoted&quot; &lt;b&gt;title&lt;/b&gt; &amp; co']);
+    expect(alts(html)).toEqual([
+      'NOTE',
+      'NOTE',
+      'DANGER',
+      'A &quot;quoted&quot; &lt;b&gt;title&lt;/b&gt; &amp; co',
+      'NOTE',
+    ]);
   });
 });
 

@@ -134,9 +134,10 @@ describe('safety legend overrides', () => {
     expect(legendBlock(html)).toContain('Energized equipment. Lock out before work.');
     expect(legendBlock(html)).not.toContain(SAFETY_ALERT_DEFS.DANGER.definition);
     expect(iconsIn(html)).toEqual([
-      ['Safety alert symbol', SAFETY_ICON_DATA.DANGER],
-      ['Safety alert symbol', SAFETY_ICON_DATA.WARNING],
-      ['Safety alert symbol', SAFETY_ICON_DATA.CAUTION],
+      ['DANGER', SAFETY_ICON_DATA.DANGER],
+      ['WARNING', SAFETY_ICON_DATA.WARNING],
+      ['CAUTION', SAFETY_ICON_DATA.CAUTION],
+      ['NOTE', SAFETY_ICON_DATA.NOTE],
     ]);
   });
 
@@ -340,7 +341,7 @@ describe('inline safety alerts follow the legend', () => {
     expect(html).not.toContain(SAFETY_ALERT_DEFS.DANGER.definition);
     expect(boxes.find((b) => b.type === 'WARNING')?.label).toBe('WARNING');
     expect(boxes.find((b) => b.type === 'CHECK')?.label).toBe(SAFETY_ALERT_DEFS.CHECK.label);
-    const dangerIcons = [...html.matchAll(/data-om-type="DANGER"[\s\S]*?<img src="([^"]+)" alt="Safety alert symbol"/g)].map((m) => m[1]);
+    const dangerIcons = [...html.matchAll(/data-om-type="DANGER"[\s\S]*?<img src="([^"]+)" alt="DANGER"/g)].map((m) => m[1]);
     expect(dangerIcons.length).toBeGreaterThanOrEqual(3);
     expect(dangerIcons.every((src) => src === SAFETY_ICON_DATA.DANGER)).toBe(true);
   });

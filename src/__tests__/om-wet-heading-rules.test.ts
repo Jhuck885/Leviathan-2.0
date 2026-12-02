@@ -111,8 +111,8 @@ const MAIN: Record<'ftx' | 'mci' | 'floboy', Record<'css' | 'header' | 'html' | 
     css: 'd289432e4791c4ad79e7b9fedfde979971049729aa735fbaabdf9060bb834fda',
     header: '27203aeeee6d0eb475af372b5160850ba1044373c84ac26ffb9c95d5b5e30062',
     // Rebaselined for OM_BODY_TYPO body 13px (+2 from 11).
-    html: '9084de7b2701cc1f02e153eb130e07a9de2f10102a2a4cafcf9d1145065d919a',
-    pdf: '40adf690c0192240ce66363e99eecb87b509ad20ebdd33bd1226cd73a9b245e3',
+    html: 'b65f1205e41e35d1636cf10de1a30ddec66f6c4e6c7fc8c4a21ccf9b8ca3923c',
+    pdf: 'ec5a9dd21700571bb108fd9acbc856a84f92486591e24da73bed2abc9ac08947',
   },
   mci: {
     css: 'f3a73565d321cc5e7c1fb6845913c85a8ce23542ff15c26a68be3b9f14e30d71',
@@ -124,8 +124,8 @@ const MAIN: Record<'ftx' | 'mci' | 'floboy', Record<'css' | 'header' | 'html' | 
     // Rebaselined for OM_BODY_TYPO body 13px (+2 from 11). FloBoy accents/logo unchanged.
     css: 'd289432e4791c4ad79e7b9fedfde979971049729aa735fbaabdf9060bb834fda',
     header: 'de7383e51d701bf3e02e4fc39c2308b726d40b8733aabc7559cc43c778c580f0',
-    html: 'dbb22096261f4ad0c31789e5c80b4ee9032a6e942aef8e9fa76305705b342a48',
-    pdf: '356e3a3198bf2be4c32158d5318b503b36427010a7aec154d10a16cd8264e03c',
+    html: '75cf38ace1f24c738cbe853f05996cee0efc1546023c7e48ecd815ec1873c1d3',
+    pdf: 'faf8206bbf0ab5fcafc6ec80d675609b2c244a8f1e941bcafb0a3d9702afe393',
   },
 };
 
