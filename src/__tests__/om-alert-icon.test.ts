@@ -34,7 +34,7 @@ describe('alert types', () => {
       const html = renderSafetyAlertHtml(alert(t));
       expect(html).toBe(renderSafetyAlertHtml(alert('NOTE')));
       expect(alts(html)).toEqual(['NOTE']);
-      expect(html).toContain('NOTICE');
+      expect(html).toContain('>NOTE<');
       expect(html).toContain(SAFETY_ICON_DATA.NOTE);
       expect(html).not.toMatch(/\[object|undefined|function|onerror/);
       const eff = effectiveAlertText(alert(t, SAFETY_ALERT_DEFS.NOTE.definition), { items: { NOTE: { label: 'INFO' } } });

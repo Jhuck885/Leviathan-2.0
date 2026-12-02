@@ -85,7 +85,7 @@ export function otherSignalWords(type: SafetyAlertType): string[] {
     DANGER: 'DANGER',
     WARNING: 'WARNING',
     CAUTION: 'CAUTION',
-    NOTE: 'NOTICE',
+    NOTE: 'NOTE',
   };
   return Object.entries(words)
     .filter(([key]) => key !== type)

@@ -2,7 +2,7 @@
 /**
  * The printed legend and section alerts are four separate white boxes:
  * icon | signal word | definition, thin black rules, original icons.
- * Order and ANSI Z535.6 wording stay as they are on main.
+ * Order is WARNING, CAUTION, NOTE, DANGER, with the original wording and the label NOTE.
  * Canvas preview, the Chrome print document, and the text PDF all use that HTML.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -85,12 +85,12 @@ function expectLegend(root: ParentNode) {
     expectWhiteThreeColumn(row, def.type, def.label, def.definition);
   });
   expect(rows.map((row) => row.querySelector('.om-safety-label')!.textContent)).toEqual([
-    'DANGER',
     'WARNING',
     'CAUTION',
-    'NOTICE',
+    'NOTE',
+    'DANGER',
   ]);
-  expect([...SAFETY_LEGEND_DEFAULT_ORDER]).toEqual(['DANGER', 'WARNING', 'CAUTION', 'NOTE']);
+  expect([...SAFETY_LEGEND_DEFAULT_ORDER]).toEqual(['WARNING', 'CAUTION', 'NOTE', 'DANGER']);
 }
 
 function legendAndBodyHtml(): string {
@@ -208,7 +208,7 @@ describe('safety legend columns', () => {
     expectWhiteThreeColumn(printed.querySelector('.om-safety-alert')!, 'WARNING', 'WARNING', BODY_MESSAGE);
   });
 
-  it('Chrome print document: legend and body alert keep the white columns, icons, order and ANSI wording', async () => {
+  it('Chrome print document: legend and body alert keep the white columns, icons, order and original wording', async () => {
     const real = globalThis.setTimeout;
     vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, _ms?: number, ...rest: unknown[]) =>
       real(fn, 0, ...rest)) as never);
@@ -229,7 +229,7 @@ describe('safety legend columns', () => {
     frame.remove();
   });
 
-  it('text PDF: same HTML, ANSI order and wording, original PNG icons, no panel fill', async () => {
+  it('text PDF: same HTML, legend order and original wording, original PNG icons, no panel fill', async () => {
     const html = legendAndBodyHtml();
     const doc = parse(html);
     expectLegend(doc);
@@ -238,7 +238,7 @@ describe('safety legend columns', () => {
     expectWhiteThreeColumn(boxes[4], 'WARNING', 'WARNING', BODY_MESSAGE);
 
     const labels = blocksFromHtmlForTests(html).filter((b) => b.kind === 'label');
-    expect(labels.map((b) => ('text' in b ? b.text : ''))).toEqual(['DANGER', 'WARNING', 'CAUTION', 'NOTICE', 'WARNING']);
+    expect(labels.map((b) => ('text' in b ? b.text : ''))).toEqual(['WARNING', 'CAUTION', 'NOTE', 'DANGER', 'WARNING']);
     labels.forEach((b) => {
       expect('panel' in b ? b.panel : undefined).toBeFalsy();
       expect('italic' in b ? b.italic : undefined).toBeFalsy();
@@ -258,8 +258,8 @@ describe('safety legend columns', () => {
     expect(text.indexOf(BODY_MESSAGE, at)).toBeGreaterThan(at);
     const fills = await pdfFills(bytes);
     expect(fills.filter(nearPanel)).toEqual([]);
-    // DANGER is 48px; WARNING and CAUTION are 40px. NOTICE is SVG and is not embedded.
-    // The body alert adds a second WARNING icon.
+    // DANGER is 48px; WARNING and CAUTION are 40px. NOTE is SVG and is not embedded.
+    // The body alert adds a second WARNING icon. Sizes are listed in PDF object order, not print order.
     expect(await imageSizes(bytes)).toEqual([
       [48, 48],
       [40, 40],

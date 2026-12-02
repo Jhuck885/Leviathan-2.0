@@ -10,7 +10,7 @@ import { isZ535Level, z535Panel } from './om-safety-style';
 
 /**
  * Icon for every alert type. DANGER (gear), WARNING (yellow triangle), CAUTION
- * (red triangle) and NOTE (blue circle i, shown as NOTICE) are the original
+ * (red triangle) and NOTE (blue circle i) are the original
  * legend icons. CHECK, DONT and ATTENTION are unchanged.
  */
 export const SAFETY_ICON_DATA: Record<SafetyAlertType, string> = {

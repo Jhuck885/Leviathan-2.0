@@ -111,8 +111,8 @@ const MAIN: Record<'ftx' | 'mci' | 'floboy', Record<'css' | 'header' | 'html' | 
     css: 'd289432e4791c4ad79e7b9fedfde979971049729aa735fbaabdf9060bb834fda',
     header: '27203aeeee6d0eb475af372b5160850ba1044373c84ac26ffb9c95d5b5e30062',
     // Rebaselined for OM_BODY_TYPO body 13px (+2 from 11).
-    html: 'b65f1205e41e35d1636cf10de1a30ddec66f6c4e6c7fc8c4a21ccf9b8ca3923c',
-    pdf: 'ec5a9dd21700571bb108fd9acbc856a84f92486591e24da73bed2abc9ac08947',
+    html: 'c5989c9e99e1b28f48d9e6fbcc8f7307c52f648c6d62d0fe0051c5de567e9f34',
+    pdf: '40e5d3ef3eb0ed95fafd61cf4c001d20f059e1b43971aae001cbfc03510e0a5c',
   },
   mci: {
     css: 'f3a73565d321cc5e7c1fb6845913c85a8ce23542ff15c26a68be3b9f14e30d71',
@@ -124,8 +124,8 @@ const MAIN: Record<'ftx' | 'mci' | 'floboy', Record<'css' | 'header' | 'html' | 
     // Rebaselined for OM_BODY_TYPO body 13px (+2 from 11). FloBoy accents/logo unchanged.
     css: 'd289432e4791c4ad79e7b9fedfde979971049729aa735fbaabdf9060bb834fda',
     header: 'de7383e51d701bf3e02e4fc39c2308b726d40b8733aabc7559cc43c778c580f0',
-    html: '75cf38ace1f24c738cbe853f05996cee0efc1546023c7e48ecd815ec1873c1d3',
-    pdf: 'faf8206bbf0ab5fcafc6ec80d675609b2c244a8f1e941bcafb0a3d9702afe393',
+    html: '97453bcdb27d0681240df5d6b3d857ede5189ffdf897fb6f226298990b2b8d45',
+    pdf: '746b98a61d2cfeeb08bddf3c7fab809016ebc5103983c3a2362d33d75dbd37ee',
   },
 };
 
@@ -217,7 +217,7 @@ describe('WET level 1 heading teal and page rules', () => {
     teal.forEach((x) => expect(x.s.startsWith('Section ') || titles.some((t) => t.includes(x.s)), x.s).toBe(true));
     titles.forEach((t) => expect(teal.some((x) => t.startsWith(x.s)), t).toBe(true));
     expect(d.filter((x) => near(x.rgb, rgbOf(WET_DEEP_BLUE))).map((x) => x.s)).toContain('manual');
-    const PANEL_WORDS = new Set(['DANGER', 'WARNING', 'CAUTION', 'NOTICE']);
+    const PANEL_WORDS = new Set(['DANGER', 'WARNING', 'CAUTION', 'NOTE']);
     const whiteOrBlack = (x: { rgb: number[] }) => near(x.rgb, rgbOf('#FFFFFF')) || near(x.rgb, rgbOf('#000000'));
     const z535PanelFill = (x: { rgb: number[] }) =>
       near(x.rgb, rgbOf('#C8102E')) ||

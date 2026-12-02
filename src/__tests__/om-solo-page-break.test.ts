@@ -187,12 +187,12 @@ describe('print: the section after a page before the sections', () => {
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
 const MAIN_TEXT_PDF: Record<string, string> = {
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-  trt: 'c628d907546d2b5e1750d404a92cc05bae14d04816cb58db19adf97d524f1f8a',
-  ps: '5abef82382fe62055529301d7839de91cf9e210b1a7b22e6b98192a0f9a85e11',
+  trt: '560a4709e12a6e4ba66001a168d69f6b9dbf35c99c9c319f0af2c72587bae6e4',
+  ps: '7f49e5f0a947ee4f98df5ed53c5a44b6e44ce55f99e2d679c13a74b09f3d01dc',
 };
 const MAIN_PRINT_SHELL: Record<string, string> = {
-  trt: 'e219ecdc18aa56a199ea7a5c5abde00b19be4a2520292358263733fe1185c502',
-  ps: '86c1078ec779ffeae47631ad93c47bafc2df9c639d8f5b53d286976f584317e6',
+  trt: '67e5c1977f092cbfb771644b9264420479203301627d7d2a3e24b69ef128ac37',
+  ps: '5445f54296ea27951785db386b0f74d2fc779f9298533ece80ee9ec7575db2f7',
 };
 describe('books without pages of their own print as on main', () => {
   for (const [brand, ctx] of Object.entries(CTX)) {

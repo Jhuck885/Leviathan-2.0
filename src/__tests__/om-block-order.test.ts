@@ -37,21 +37,21 @@ const sha = (s: string) => createHash('sha256').update(asMainLinkText(asMainWetC
 
 // Taken from main 6fcab47, before text boxes could be placed in the block order.
 const MAIN_HASHES: Record<string, string> = {
-  // Re-baselined for the white three-column legend and original icons (wording and order unchanged).
+  // Re-baselined for the white three-column legend and original icons, then for the original legend order (WARNING, CAUTION, NOTE, DANGER), label NOTE and wording.
   // Alert label column is 96px (was 158px); with SAFETY_LABEL_COL_PX at 158 the earlier hashes return.
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-  psStock: '6a2c3ef547e3449a5b2fa85addb7db95941d2d6a69b580a935154e9fb154d48f',
+  psStock: 'bddcbd030a4852abdcd7aa8f9fb9c8bb8b6cfd4e99d150724194fd2f494fb094',
   // Custom Six repeats a stock text and does not print, so it takes no number: Custom Six One prints 3.5.1, not 3.6.1.
-  psRich: '1bfffbf7411d6e780fa4e71092947228697018ae621e673041864536c0964c63',
-  trtStock: 'd9e6f1392c4c77a07899cb125d786c68bb6947bc1e3ccc64fdff5b3fa8556113',
-  trtCustom11OverHidden11: '56063f57c45e3b6232fb08fd11bb4c02f9f0b815fee7eac21e840662e6057ba7',
+  psRich: '3fe8584b809712aa75c60bd4e3448ea920df33e7d0202885392620f4c4eb3741',
+  trtStock: '858692a8eb645327dd31c04918289847133c170360da9e5b369c9994241b9965',
+  trtCustom11OverHidden11: '377b3d32045fe6015ac4e7a0473e035f7a95631d00b454b7c130ad9132668736',
   wsp: '3452d70927356fc118311b995034af8de23627be0951f6460aa3bef4d9816e31', // empty majors print (WSP densify; phantom 7 still skipped when empty),
   richFormat: '41a31363308015d70c1e6ca949a98f940bfefaf80ec7ee3e728ac364d599aa26',
   richDisplay: '6c41775e671a0a57aff386dfb2be288bf90a8c038cdf30709d5268cf3f243416',
   // Border-off text boxes print with no side padding (text on the body text edges); nothing else differs.
   // After-body figures listed in blockOrder now print in that slot (was: always figure-after, ignore image refs).
-  trtGoByMedia: 'f17b83dfbb644734a94883d7d7b69feabc675c4d1107aa285cbebbd8270b7c79',
-  trtBlankMedia: '3f901492792855d2cd1465de87f789032fb76fb72ccaaff1f02bd6d6d6bf4a25',
+  trtGoByMedia: '9890d9e6b2887c767485d601658631e438c3d6d48f5493b96e16b9e2493b295f',
+  trtBlankMedia: '52afb7f917869c5b73cea5245d4a8fef4685612bc8e0c2de9297d996f41406fb',
 };
 
 type Opts = Parameters<typeof buildOmDocumentHtml>[0];

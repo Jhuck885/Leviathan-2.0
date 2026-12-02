@@ -38,7 +38,7 @@ describe('HMI plate alert type dropdown', () => {
   it('shows NOTE for an unknown type, with the original note icon', async () => {
     const { select, img } = await render('BOGUS');
     expect(select.value).toBe('NOTE');
-    expect([...select.options].find((o) => o.value === 'NOTE')?.textContent).toBe('NOTICE');
+    expect([...select.options].find((o) => o.value === 'NOTE')?.textContent).toBe('NOTE');
     expect(img).toBeTruthy();
     expect(img!.getAttribute('alt')).toBe('NOTE');
   });

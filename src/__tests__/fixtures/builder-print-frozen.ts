@@ -1,3 +1,7 @@
+// Re-baselined for the original safety legend (order WARNING, CAUTION, NOTE, DANGER; label NOTE;
+// original wording). Only html / printDom / layoutDom / textPdf changed, on the same 13 cases that
+// print a legend or a section alert. After masking legend and alert markup the HTML is identical to
+// before on every case.
 // Re-baselined for the white three-column safety legend and the original icons
 // (gear, yellow triangle, red triangle, blue circle i). Order and ANSI wording
 // are unchanged. html / printDom / layoutDom / textPdf move on books that print
@@ -64,17 +68,17 @@ export const FROZEN: Record<string, Frozen> = {
       "Section 10.0 Mechanical and Electrical Drawings",
       "Section 11.0 APPENDIX"
     ],
-    "html": "b016e3a6f964bf92962873c2b792522301e3370f315163dd30f440978f1d4750",
+    "html": "914f868473eca0de0833be1cb39f66ad8c6b8323a0576d5f15077d227899c46b",
     "header": "27203aeeee6d0eb475af372b5160850ba1044373c84ac26ffb9c95d5b5e30062",
     "css": "d289432e4791c4ad79e7b9fedfde979971049729aa735fbaabdf9060bb834fda",
-    "printDom": "369074f2988dee852ad0bd0ade30b0a9d11f6be988a94466759e4d26073bbb9d",
+    "printDom": "1f079659303b6d48f395a402889fbae7a2acef28dfca4fc258a40a5b116f7906",
     "printAlerts": [],
     "packErrors": [],
-    "layoutDom": "f026eaa559422ff66af0e8817a26458053b01720d077db47d3b510852b84ceb4",
+    "layoutDom": "a9499ce99c54742e140dcf6f291735a8d06092cc8d4a040895ae2774c55af660",
     "layoutCss": "cb4f4b14d71db60cdefc1b0bc44967adbd055e420636e5104276ac329bbc9557",
     "footRule": "",
     "layoutPages": 0,
-    "textPdf": "70cda473695612a7c7c332177b3af41cc54c30d8286e731b4ef93e476087db45"
+    "textPdf": "8d07e29bc89663a73bdc5f80755f3668bcb9009734d4b6a4e43f41fcd5a496c3"
   },
   "ps-housing-unit": {
     "printType": "PS",
@@ -92,17 +96,17 @@ export const FROZEN: Record<string, Frozen> = {
       "Section 10.0 Mechanical and Electrical Drawings",
       "Section 11.0 APPENDIX"
     ],
-    "html": "01512476ecb92f1cd0a2c4434ee00f0fd2294d3e38172a8b5113671e1aaeeb36",
+    "html": "c8b6136add473a65d72e3e225fc0684e2bc9e4239b7aa3e3b1f13403e5e0f583",
     "header": "27203aeeee6d0eb475af372b5160850ba1044373c84ac26ffb9c95d5b5e30062",
     "css": "d289432e4791c4ad79e7b9fedfde979971049729aa735fbaabdf9060bb834fda",
-    "printDom": "dc20f013b84cda2ec23bc3d5be7fde1101dfb446dde904ef8488ef94782b9569",
+    "printDom": "9bb2fff705850128ff83900bed595f0e624897fd981663b64ccbc2b2c157767c",
     "printAlerts": [],
     "packErrors": [],
-    "layoutDom": "bfe696d9901c1e1a259a52be1cdc3e4c20e32773f18e06be1af23c7ed7f16258",
+    "layoutDom": "2d4a9a211f5cbefeb77ab415d845a9d1def8f883348775264585694593863905",
     "layoutCss": "cb4f4b14d71db60cdefc1b0bc44967adbd055e420636e5104276ac329bbc9557",
     "footRule": "",
     "layoutPages": 0,
-    "textPdf": "9f954485f2bd2ef32851e94318575f10136529173a953285802344d53bc8323d"
+    "textPdf": "8dbd2ec06d79545d5e735a653727b31556b9cb8f57d17fc22816158ab405d6c2"
   },
   "ps-wtp": {
     "printType": "PS",
@@ -120,17 +124,17 @@ export const FROZEN: Record<string, Frozen> = {
       "Section 10.0 Mechanical and Electrical Drawings",
       "Section 11.0 APPENDIX"
     ],
-    "html": "865dc7d157a450d86d3fd3aa8230d2dd276f908c7a0f86cc3384c9e78d81adc8",
+    "html": "2e1fb3dc29df804b34511498589fe693df8847bea24f5ce8938f71f191b9ac8c",
     "header": "27203aeeee6d0eb475af372b5160850ba1044373c84ac26ffb9c95d5b5e30062",
     "css": "d289432e4791c4ad79e7b9fedfde979971049729aa735fbaabdf9060bb834fda",
-    "printDom": "aa6c123cbd119d6475b44313b81b4a1bdd632816f249d3bb5d3c1166852d5b22",
+    "printDom": "dee586de3be9c1f7027672363929b37e516bbef8b86df4e9dcfd5eb67f886ea9",
     "printAlerts": [],
     "packErrors": [],
-    "layoutDom": "271c38a65b891fd783074b6943b2bbe73a5798b08d519496d23b36b54489977b",
+    "layoutDom": "edd5cac1a69733e0bd0453b0c2687dcfeedf726636dc8202b9240cdd876d42f4",
     "layoutCss": "cb4f4b14d71db60cdefc1b0bc44967adbd055e420636e5104276ac329bbc9557",
     "footRule": "",
     "layoutPages": 0,
-    "textPdf": "aca6e745ba1cf5ebc2ccc901643050ecb5f033477d11024240422997b5cb572a"
+    "textPdf": "c2538669c24d10a3a9307eadd31993914088f74a05de8acf4347374ed9525695"
   },
   "ps-blank": {
     "printType": "PS",
@@ -166,17 +170,17 @@ export const FROZEN: Record<string, Frozen> = {
       "Section 10.0 Mechanical and Electrical Drawings",
       "Section 11.0 APPENDIX"
     ],
-    "html": "b016e3a6f964bf92962873c2b792522301e3370f315163dd30f440978f1d4750",
+    "html": "914f868473eca0de0833be1cb39f66ad8c6b8323a0576d5f15077d227899c46b",
     "header": "27203aeeee6d0eb475af372b5160850ba1044373c84ac26ffb9c95d5b5e30062",
     "css": "d289432e4791c4ad79e7b9fedfde979971049729aa735fbaabdf9060bb834fda",
-    "printDom": "369074f2988dee852ad0bd0ade30b0a9d11f6be988a94466759e4d26073bbb9d",
+    "printDom": "1f079659303b6d48f395a402889fbae7a2acef28dfca4fc258a40a5b116f7906",
     "printAlerts": [],
     "packErrors": [],
-    "layoutDom": "f026eaa559422ff66af0e8817a26458053b01720d077db47d3b510852b84ceb4",
+    "layoutDom": "a9499ce99c54742e140dcf6f291735a8d06092cc8d4a040895ae2774c55af660",
     "layoutCss": "cb4f4b14d71db60cdefc1b0bc44967adbd055e420636e5104276ac329bbc9557",
     "footRule": "",
     "layoutPages": 0,
-    "textPdf": "70cda473695612a7c7c332177b3af41cc54c30d8286e731b4ef93e476087db45"
+    "textPdf": "8d07e29bc89663a73bdc5f80755f3668bcb9009734d4b6a4e43f41fcd5a496c3"
   },
   "ps-legacy-custom-mpc": {
     "printType": "PS",
@@ -194,17 +198,17 @@ export const FROZEN: Record<string, Frozen> = {
       "Section 10.0 Mechanical and Electrical Drawings",
       "Section 11.0 APPENDIX"
     ],
-    "html": "b016e3a6f964bf92962873c2b792522301e3370f315163dd30f440978f1d4750",
+    "html": "914f868473eca0de0833be1cb39f66ad8c6b8323a0576d5f15077d227899c46b",
     "header": "27203aeeee6d0eb475af372b5160850ba1044373c84ac26ffb9c95d5b5e30062",
     "css": "d289432e4791c4ad79e7b9fedfde979971049729aa735fbaabdf9060bb834fda",
-    "printDom": "369074f2988dee852ad0bd0ade30b0a9d11f6be988a94466759e4d26073bbb9d",
+    "printDom": "1f079659303b6d48f395a402889fbae7a2acef28dfca4fc258a40a5b116f7906",
     "printAlerts": [],
     "packErrors": [],
-    "layoutDom": "f026eaa559422ff66af0e8817a26458053b01720d077db47d3b510852b84ceb4",
+    "layoutDom": "a9499ce99c54742e140dcf6f291735a8d06092cc8d4a040895ae2774c55af660",
     "layoutCss": "cb4f4b14d71db60cdefc1b0bc44967adbd055e420636e5104276ac329bbc9557",
     "footRule": "",
     "layoutPages": 0,
-    "textPdf": "70cda473695612a7c7c332177b3af41cc54c30d8286e731b4ef93e476087db45"
+    "textPdf": "8d07e29bc89663a73bdc5f80755f3668bcb9009734d4b6a4e43f41fcd5a496c3"
   },
   "ps-mnt": {
     "printType": "PS",
@@ -245,17 +249,17 @@ export const FROZEN: Record<string, Frozen> = {
       "Section 11.0 Mechanical and Electrical Drawings",
       "Section 12.0 HMI Screenshots and Navigation"
     ],
-    "html": "e900bf88d385d42f9b48cc5613f0e3b916ee48d7079956a97c130207eddeb3ee",
+    "html": "e4732435db402b3fdcc3c72ef74bac6eb4f491551afda8cf96dcf5eb2ce1fabd",
     "header": "1ed496c47b2dd2d3bde653b155f1a5d1f06ae1d5d7d8da605ac7fe26816dc4f7",
     "css": "0cc3c27bb2be80fe216df237acd6fd9c25b2f4c5b5dee8192c3e8b8d5cd596c2",
-    "printDom": "8aecae0a567355adc89f1bac60415901ef41fdb01715dd54812dde894b2029cf",
+    "printDom": "998e7ca83cf7410e5de7d870368b6616c5a26a5bf0b331a778d02bfc18a31e07",
     "printAlerts": [],
     "packErrors": [],
-    "layoutDom": "d6d8ed1351d3b7adf132d45b8d19006c5dc59dd9e5ca592a15de6694d448c863",
+    "layoutDom": "13b28bdce5784d87f599e9843794655e8af7726cc7a1b585847bd421bb1c3aff",
     "layoutCss": "c4f8a1b5eddd5afbbae694193d53adf132529639c0fd7bd97603224f741240e3",
     "footRule": "1px solid #B1B3B3",
     "layoutPages": 0,
-    "textPdf": "61fde7b7989b92f1c62d603d7e34b77865594a418a7d70be4b16d358bf5329dc"
+    "textPdf": "4a1508ba62583e50639fdde9fbebad5363f4f7f315f73a6e3bc8be757714b86c"
   },
   "trt-ro-stock": {
     "printType": "TRT",
@@ -273,17 +277,17 @@ export const FROZEN: Record<string, Frozen> = {
       "Section 10.0 Mechanical and Electrical Drawings",
       "Section 11.0 APPENDIX"
     ],
-    "html": "5ade8af462aabac1080cb5d7a3a9608182c607b2ef026044a360a0e56319431e",
+    "html": "7be2a3eba37add8b83ac22af7ab0d15cb45ea81941b05061995885a2a68516cb",
     "header": "1ed496c47b2dd2d3bde653b155f1a5d1f06ae1d5d7d8da605ac7fe26816dc4f7",
     "css": "0cc3c27bb2be80fe216df237acd6fd9c25b2f4c5b5dee8192c3e8b8d5cd596c2",
-    "printDom": "df77a9a5515e68320573097f636f4b9c250dfc31764f087a89b3a9009cbe768e",
+    "printDom": "c195f10a14fb69144dad15e2b5bcecab860c372baefb6d3652656534478ca96d",
     "printAlerts": [],
     "packErrors": [],
-    "layoutDom": "fcf400bb7f465415db9989e81f4452a221d17b6b9ca6569613686a0d2cca9e92",
+    "layoutDom": "c5b8c7053793afba2e76f453af3461487469094d9f77dce6175aa7a0c888ee3e",
     "layoutCss": "c4f8a1b5eddd5afbbae694193d53adf132529639c0fd7bd97603224f741240e3",
     "footRule": "1px solid #B1B3B3",
     "layoutPages": 0,
-    "textPdf": "08059726476c238f4af000a291f922baf5c7d08041ebbddf4a7bafdd7c8b21fd"
+    "textPdf": "cee36d3219e66257ff4464a84bb299ab8064469008049c6f24581e75f6bfb142"
   },
   "trt-ro-preset": {
     "printType": "TRT",
@@ -303,17 +307,17 @@ export const FROZEN: Record<string, Frozen> = {
       "Section 12.0 HMI SCREENSHOTS & NAVIGATION",
       "Section 13.0 APPENDICES"
     ],
-    "html": "50600e41e65a391a2aded678f286d8657c2a176ba9274ee6fdd554c21d042f0d",
+    "html": "8fb7f8627e6fc1cbd76681c6eb6b11bdeae7318946864d26ec7e29ea8781c72d",
     "header": "1ed496c47b2dd2d3bde653b155f1a5d1f06ae1d5d7d8da605ac7fe26816dc4f7",
     "css": "0cc3c27bb2be80fe216df237acd6fd9c25b2f4c5b5dee8192c3e8b8d5cd596c2",
-    "printDom": "d1522e0c43caf30f20181881d736a3aad5859f227f712fc751a0b1b90179ec8d",
+    "printDom": "9397e040fe7a980d4854576c6741439c76db490ee37aba00c2c37f68b5b67e8e",
     "printAlerts": [],
     "packErrors": [],
-    "layoutDom": "f5279fe8a29f6b8caa231737319c7088f0aad18c3c19b8554b5f58dd50fbc181",
+    "layoutDom": "7fa9c20ce09daa97b3c2eec50bd6cb68a6229b1770f36a9afd099152198886a0",
     "layoutCss": "41aec17b3465ee00fb2bbd0122d6f2ac92d5f54a47b3b13ca2d72962c54844bf",
     "footRule": "1px solid #B1B3B3",
     "layoutPages": 0,
-    "textPdf": "c5c66b6c611af76c3c941a44a7a6011f58d268f392274ab29a0cfc19ceb39870"
+    "textPdf": "5ed164ff380adddd901e09e9d902ac2b57ec5c98d5625c2248fb964295d3fe48"
   },
   "trt-mmf-filter-maint": {
     "printType": "TRT",
@@ -461,17 +465,17 @@ export const FROZEN: Record<string, Frozen> = {
       "Section 10.0 Mechanical and Electrical Drawings",
       "Section 11.0 APPENDIX"
     ],
-    "html": "49d4f1b3553e9d53ef1ccc62988e1eb4e896de1624709663b9bae0622ee88d26",
+    "html": "4a115cde846706ac30c1f5c62838847141aca617a5c0a7514f05bf38091c95d4",
     "header": "de7383e51d701bf3e02e4fc39c2308b726d40b8733aabc7559cc43c778c580f0",
     "css": "d289432e4791c4ad79e7b9fedfde979971049729aa735fbaabdf9060bb834fda",
-    "printDom": "862088df289523ee56e53f82b8d0a7701af09ae68be6531c46c5c826a82bfdd8",
+    "printDom": "a885b577238c242a351bd89f5021699491fe6e7fa006f7bdc0d146b69f30931d",
     "printAlerts": [],
     "packErrors": [],
-    "layoutDom": "ef5f9c1538c4fc5f132054fdfaa258860329858c92d4dbe586b1974785f90e7a",
+    "layoutDom": "143636f565fa0dfc4d9caf54738827d6b8157bc9cf699dbf6008a3b9e3557714",
     "layoutCss": "cb4f4b14d71db60cdefc1b0bc44967adbd055e420636e5104276ac329bbc9557",
     "footRule": "",
     "layoutPages": 0,
-    "textPdf": "969647cdae5e6d9328e2cb33055e51856ffab35da05c0d7cf2ac67c688baeaa5"
+    "textPdf": "cebc3d321469757d89023f8e90ae28e85276c15de44673837906d79dc9c84a90"
   },
   "fb-blank": {
     "printType": "FB",
@@ -677,17 +681,17 @@ export const FROZEN: Record<string, Frozen> = {
       "Section 10.0 Mechanical and Electrical Drawings",
       "Section 11.0 APPENDIX"
     ],
-    "html": "7898d37bb7faae30c02d14b02abbac196dd3b874d454ca759e7686390760be5b",
+    "html": "8472bbdd9233f5748db38f3ad7e2fa4bbf3b0d65434b579472360c048133acc7",
     "header": "dd652df6ed0007c3a95f3bb90dcf707dea6a24e30d51734fb1cbcb47cb8d38fe",
     "css": "d289432e4791c4ad79e7b9fedfde979971049729aa735fbaabdf9060bb834fda",
-    "printDom": "fadd9883f75cda61aa1d84bd777361114d331f9f2569b1e21f6380d29609cfa5",
+    "printDom": "b7febbebd6ddac508cd78549bf69a06c5c0a2def36c497af21a1b5660b5c9338",
     "printAlerts": [],
     "packErrors": [],
-    "layoutDom": "0fb682fc5ee79dd7ab24b4c6a2e54b82f67475bf029de650d504fc72e0908d05",
+    "layoutDom": "1536233dcfc4b7cea4a98fc3e3e5be43800a47446f486b3ea0fafef550d2d54b",
     "layoutCss": "cb4f4b14d71db60cdefc1b0bc44967adbd055e420636e5104276ac329bbc9557",
     "footRule": "",
     "layoutPages": 0,
-    "textPdf": "ab5f255f0552f10065fe7ad4f6266a3cd56a38983e661b712914779da12f0d02"
+    "textPdf": "9add48b6fffe4e08ad0df105b8cb9e8b174927372492147bf09584a0c133b0db"
   },
   "pcn-template": {
     "printType": "ENG",
@@ -733,17 +737,17 @@ export const FROZEN: Record<string, Frozen> = {
       "Section 10.0 Mechanical and Electrical Drawings",
       "Section 11.0 APPENDIX"
     ],
-    "html": "b7afe84f82f18d3ca8ad3ff1c443a3ca942456ccd7e1a909af4e2764f72d61b9",
+    "html": "019f2c23217ee7810895cdbc37c3b1871762763a37be088cf140444ba8b79a9b",
     "header": "933c5b5061163348d04eb0a8229e3cd7b1927f70283cd5e5be210a809ec13ffc",
     "css": "0cc3c27bb2be80fe216df237acd6fd9c25b2f4c5b5dee8192c3e8b8d5cd596c2",
-    "printDom": "7b7eedd01789495d968dfc2a1bcfe157b2e166492d3c39141996de16f27d0219",
+    "printDom": "7f41af68f6f8b263a173deb582e16ae768411ce3ab21f54d7c30d94c0ecce30e",
     "printAlerts": [],
     "packErrors": [],
-    "layoutDom": "2f938689459f62bf34fb2383b4d6a7a3850783006e10b8c612b59b1161412a7b",
+    "layoutDom": "fda2666cfac6a4bc0f54c164864223bbc64e03a4f0ca135003010cf9daf6dda4",
     "layoutCss": "c4f8a1b5eddd5afbbae694193d53adf132529639c0fd7bd97603224f741240e3",
     "footRule": "1px solid #B1B3B3",
     "layoutPages": 0,
-    "textPdf": "05d3038c7608e276e385f05c2afc524f791ebb408b6735ac734bb14641e07672"
+    "textPdf": "690364b88a927370c655f37df80eefc3680bbf9e7e3cf242b4c21e0cb4473b62"
   },
   "wet-master-ro-preset": {
     "printType": "PS",
@@ -763,17 +767,17 @@ export const FROZEN: Record<string, Frozen> = {
       "Section 12.0 HMI SCREENSHOTS & NAVIGATION",
       "Section 13.0 APPENDICES"
     ],
-    "html": "f60df95348c31c73a37622f426a00f8b06c0b205e0d087b56a7742a78a3b7dcb",
+    "html": "b8a49ae359207eea5397159484549ca055c15cd70a7765e07932e0115f80ebc0",
     "header": "933c5b5061163348d04eb0a8229e3cd7b1927f70283cd5e5be210a809ec13ffc",
     "css": "0cc3c27bb2be80fe216df237acd6fd9c25b2f4c5b5dee8192c3e8b8d5cd596c2",
-    "printDom": "7736c254c8014b87d689c2d5dc660143913253840e643d54803986195a89b050",
+    "printDom": "458d4085c35bf7a85a8d45cdedde7ac30cec21a25125f6722a7d4c2a9883eafe",
     "printAlerts": [],
     "packErrors": [],
-    "layoutDom": "ad01faa36217dbc5553e3d812441a51aece68cdd9264ae756a5a94f122f55196",
+    "layoutDom": "5a12182988bcc44c31db73f3a56789bbe68119d92ce48dd77b20b89a7a40b863",
     "layoutCss": "41aec17b3465ee00fb2bbd0122d6f2ac92d5f54a47b3b13ca2d72962c54844bf",
     "footRule": "1px solid #B1B3B3",
     "layoutPages": 0,
-    "textPdf": "ff35f0dbcc3c2945fc227e4abb693bf08ae1b78b982bdaeaaa44cf9b0073f6f8"
+    "textPdf": "2fab1a16fb69521262541e80a05a9afd7a02565b335d38330cf6c65c5fcae7a0"
   },
   "unnumbered-wet-outline": {
     "printType": "PS",
@@ -792,16 +796,16 @@ export const FROZEN: Record<string, Frozen> = {
       "Section 11.0 Mechanical and Electrical Drawings",
       "Section 12.0 HMI Screenshots and Navigation"
     ],
-    "html": "2967068f1f081267cd0725038e248b802cb205c3a7a7dc4b71ae27d9e4098ac9",
+    "html": "d2942b9ef96c609af1391102b5599d4a0628e4641e7fb09ef17048d3aa0b3663",
     "header": "51353dd4d6e673ac7a04ff2f029e01bd2bd981f4f6fec0ece8878a32fad84ec1",
     "css": "0cc3c27bb2be80fe216df237acd6fd9c25b2f4c5b5dee8192c3e8b8d5cd596c2",
-    "printDom": "0f365702d830cebe971045e7616562ffabd4c6917ee1b4da3291ab37a44d495d",
+    "printDom": "0aa1d9637dd13ae9f35b1dd0eb8eceea69e2cc605dd30a6509c78a2e55db170e",
     "printAlerts": [],
     "packErrors": [],
-    "layoutDom": "d5743a8eacf9879e1abc23c9a634ff8a1f86694bdfdf4ea7e08d0cd3731531c3",
+    "layoutDom": "0476bfc36bd4b663fe7d9e8869c8597af363ac026be759387aa9827dfeec91f3",
     "layoutCss": "c4f8a1b5eddd5afbbae694193d53adf132529639c0fd7bd97603224f741240e3",
     "footRule": "1px solid #B1B3B3",
     "layoutPages": 0,
-    "textPdf": "7c3c8d81972476f5cbefc707fb63391caba8634c5deeaf3c2a8aaa2a669eb087"
+    "textPdf": "eb81785cdc4fc2fe81c7c1354e5ecb907798f1b4da006c01356935ad8d5fd93a"
   }
 };
