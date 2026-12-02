@@ -306,6 +306,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   // Keep my version put this browser's copy on screen: AutoSave leaves exactly that state alone. The
   // person's own Save (or any further edit of theirs) sends it. null: nothing is held back.
   const keptHoldRef = useRef<string | null>(null);
+  // The book whose held copy Keep my version put on screen and no save has written yet.
+  const keptHeldDocRef = useRef<string | null>(null);
   /** The server book's stored payload at open (or the last landed save). */
   const storedBookRef = useRef<SavedBookPayload | null>(null);
   /** Persistable slice (including ctx) at the last pure open or landed save, for reconciling a later save. */
@@ -660,6 +662,11 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           markServerKnown(ctx.documentNumber);
           paid();
           setSupersededMsg('');
+          // The copy Keep my version put back is saved now: it no longer needs offering on the next open.
+          if (keptHeldDocRef.current === ctx.documentNumber) {
+            keptHeldDocRef.current = null;
+            clearHeldCopyNotice(localStorage, ctx.documentNumber, 'restored');
+          }
           try {
             if (allPicturesSent) markCopyConfirmed(localStorage, ctx.documentNumber, sentCopy);
             if (!silent) {
@@ -807,6 +814,36 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     return () => window.clearTimeout(t);
   }, [ctx, checked, persistLocalNow]);
 
+  // The persistable fingerprint of what is on screen now (set during render, so a listener or timer reads current state).
+  const currentFingerprintRef = useRef<() => string>(() => '');
+  currentFingerprintRef.current = () =>
+    ctx
+      ? persistableDraftFingerprint({
+          fields,
+          customSections,
+          sectionOverrides,
+          cover,
+          revisionRows,
+          mediaMap: mediaMapRef.current || mediaMap,
+          ctxPersist: {
+            documentNumber: ctx.documentNumber,
+            projectType: ctx.projectType,
+            docType: ctx.docType,
+            wetTemplateId: ctx.wetTemplateId,
+            psTemplateId: ctx.psTemplateId,
+            wspTemplateId: ctx.wspTemplateId,
+            blankDocument: ctx.blankDocument,
+            ...(persistableBodyFontSize(ctx.bodyFontSize)
+              ? { bodyFontSize: persistableBodyFontSize(ctx.bodyFontSize) }
+              : {}),
+          },
+        })
+      : '';
+  // True while the screen is still exactly the version Keep my version put back: nothing automatic
+  // (AutoSave timer, AutoSave toggle, an owed save) sends it. The person's own Save, or a further edit, does.
+  const keptHeldBackRef = useRef<() => boolean>(() => false);
+  keptHeldBackRef.current = () => keptHoldRef.current !== null && currentFingerprintRef.current() === keptHoldRef.current;
+
   // The server save this book still owes (held, or left at sign-in): run it once per open book when
   // there is no hold. Its key stays until a server save of this book lands (see postDraft).
   const owedRunForRef = useRef('');
@@ -835,6 +872,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     if (owedRunForRef.current === doc) return;
     // A Blank document not saved yet is not sent for an older owed save; Save Draft sends it.
     if (blankPendingRef.current) return;
+    // The version Keep my version put back is the person's to save: it is not sent for an owed save.
+    if (keptHeldBackRef.current()) return;
     owedRunForRef.current = doc;
     // Through the save command, so the page hears the result (unsaved flag) and a new hold holds it again.
     void runSaveCommandRef.current();
@@ -1008,26 +1047,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       // Open-time setters that leave stored bytes intact never POST; user edits do.
       const baseline = loadedBaselineRef.current;
       if (baseline != null) {
-        const now = persistableDraftFingerprint({
-          fields,
-          customSections,
-          sectionOverrides,
-          cover,
-          revisionRows,
-          mediaMap: mediaMapRef.current || mediaMap,
-          ctxPersist: {
-            documentNumber: ctx.documentNumber,
-            projectType: ctx.projectType,
-            docType: ctx.docType,
-            wetTemplateId: ctx.wetTemplateId,
-            psTemplateId: ctx.psTemplateId,
-            wspTemplateId: ctx.wspTemplateId,
-            blankDocument: ctx.blankDocument,
-            ...(persistableBodyFontSize(ctx.bodyFontSize)
-              ? { bodyFontSize: persistableBodyFontSize(ctx.bodyFontSize) }
-              : {}),
-          },
-        });
+        const now = currentFingerprintRef.current();
         if (now === baseline) return;
         // Keep my version's state is the person's to save: AutoSave waits for a further edit of theirs.
         if (keptHoldRef.current !== null) {
@@ -1100,7 +1120,9 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     };
     document.addEventListener('visibilitychange', onVis);
     const onToggle = () => {
-      if (isOmAutosaveOn() && !serverHoldRef.current && !newerElsewhereRef.current && !blankPendingRef.current) void postDraft(true);
+      if (!isOmAutosaveOn() || serverHoldRef.current || newerElsewhereRef.current || blankPendingRef.current) return;
+      if (keptHeldBackRef.current()) return;
+      void postDraft(true);
     };
     window.addEventListener(OM_AUTOSAVE_EVENT, onToggle);
     return () => {
@@ -1448,11 +1470,9 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       },
     });
     markBuilderEdited();
-    try {
-      clearHeldCopyNotice(localStorage, heldCopy.documentNumber, 'restored');
-    } catch {
-      // The copy is still kept in this browser; the notice may show again on the next open.
-    }
+    // The held record and its mark stay until a save of this book lands: a reload before then
+    // opens the saved book and offers the copy again.
+    keptHeldDocRef.current = heldCopy.documentNumber;
     setHeldCopy(null);
   }, [heldCopy, ctx]);
 

@@ -1526,11 +1526,12 @@ describe('Keep my version: newer unsaved work on the same book (real OmBuilder)'
     await flush(100);
     expect(held()).toBeNull();
     expect(posts).toHaveLength(0);
-    expect(heldCopyNotice(localStorage, X)).toBeNull();
-    // Still kept in this browser until a save lands: Keep never deletes the held record.
+    // Still kept in this browser until a save lands: Keep never deletes the held record or its mark.
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
     expect(heldEdit()).toBe('my unsaved edit');
     expect(await save()).toMatchObject({ kind: 'saved' });
     expect(posts).toHaveLength(1);
+    expect(heldCopyNotice(localStorage, X)).toBeNull();
     const body = posts[0] as { fields: Record<string, string>; ctx: Record<string, unknown> };
     expect(body.fields).toEqual({ ...storedFields, r0aField: 'my unsaved edit' });
     expect(body.ctx.projectType).toBe('TRT');
@@ -1557,6 +1558,41 @@ describe('Keep my version: newer unsaved work on the same book (real OmBuilder)'
     expect(fieldOf(posts[0])).toBe('my unsaved edit');
   });
 
+  it('after Keep my version and a reload without Save: the held record is still here, the saved book opens, and the copy is offered again', async () => {
+    serverBook();
+    plantLocal();
+    await open(X);
+    await flush(300);
+    await act(async () => heldButton('Keep my version')!.click());
+    await flush(1500);
+    expect(held()).toBeNull();
+    // Until a save lands, the held record stays in this browser.
+    expect(heldEdit()).toBe('my unsaved edit');
+    await closeBuilder();
+    expect(posts).toHaveLength(0);
+    await open(X);
+    await flush(300);
+    expect(held()).not.toBeNull();
+    expect(heldButton('Keep my version')).toBeTruthy();
+    expect(heldEdit()).toBe('my unsaved edit');
+    expect(posts).toHaveLength(0);
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
+  }, 30000);
+
+  it('after Keep my version and Save: the saved row has the edit and the held copy is no longer owed (its mark is cleared)', async () => {
+    serverBook();
+    plantLocal();
+    await open(X);
+    await flush(300);
+    await act(async () => heldButton('Keep my version')!.click());
+    await flush(100);
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
+    expect(await save()).toMatchObject({ kind: 'saved' });
+    expect(posts).toHaveLength(1);
+    expect(fieldOf(posts[0])).toBe('my unsaved edit');
+    expect(heldCopyNotice(localStorage, X)).toBeNull();
+  }, 30000);
+
   it('with AutoSave on, the kept version is not sent by the timer: only the person\'s own Save writes it', async () => {
     serverBook();
     plantLocal();
@@ -1566,6 +1602,40 @@ describe('Keep my version: newer unsaved work on the same book (real OmBuilder)'
     await act(async () => heldButton('Keep my version')!.click());
     await flush(10_800);
     expect(posts).toHaveLength(0);
+    expect(await save()).toMatchObject({ kind: 'saved' });
+    expect(posts).toHaveLength(1);
+    expect(fieldOf(posts[0])).toBe('my unsaved edit');
+  }, 30000);
+
+  it('turning AutoSave on after Keep my version does not send the kept version: only the person\'s own Save writes it', async () => {
+    serverBook();
+    plantLocal();
+    await open(X);
+    await flush(300);
+    await act(async () => heldButton('Keep my version')!.click());
+    await flush(300);
+    localStorage.setItem('mci_carta_autosave', '1');
+    await act(async () => {
+      window.dispatchEvent(new Event(OM_AUTOSAVE_EVENT));
+    });
+    await flush(10_800);
+    expect(posts).toHaveLength(0);
+    expect(await save()).toMatchObject({ kind: 'saved' });
+    expect(posts).toHaveLength(1);
+    expect(fieldOf(posts[0])).toBe('my unsaved edit');
+  }, 30000);
+
+  it('a save owed from before does not send the kept version when Keep my version puts it on screen', async () => {
+    serverBook();
+    plantLocal();
+    await open(X);
+    await flush(300);
+    // A save of this book became owed while the notice was up (for example a failed Save).
+    markOwedServerSave(X, localStorage, 1);
+    await act(async () => heldButton('Keep my version')!.click());
+    await flush(1500);
+    expect(posts).toHaveLength(0);
+    expect(held()).toBeNull();
     expect(await save()).toMatchObject({ kind: 'saved' });
     expect(posts).toHaveLength(1);
     expect(fieldOf(posts[0])).toBe('my unsaved edit');
