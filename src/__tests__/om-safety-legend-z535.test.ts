@@ -23,8 +23,11 @@ import {
   renderSafetyAlertHtml,
   renderSafetyLegendHtml,
 } from '@/lib/om-safety';
-import { SAFETY_ICON_DATA } from '@/lib/om-safety-icons';
-import { SAFETY_ALERT_SYMBOL_PNG, Z535_PANEL } from '@/lib/om-safety-style';
+import { ICON_CAUTION } from '@/lib/icon-caution';
+import { ICON_DANGER } from '@/lib/icon-danger';
+import { ICON_NOTE } from '@/lib/icon-note';
+import { ICON_WARNING } from '@/lib/icon-warning';
+import { Z535_PANEL } from '@/lib/om-safety-style';
 import { writeOmPdfBytes } from '@/lib/om-pdf-write';
 import { applyDraftToState, type LoadedDraft, type OmBuilderContext } from '@/lib/om-builder-model';
 import { persistableDraftFingerprint } from '@/lib/om-persist-baseline';
@@ -57,26 +60,31 @@ async function printedPdfText(bytes: Uint8Array): Promise<string> {
   return parts.join(' ').replace(/\s+/g, ' ');
 }
 
-describe('Z535.6 safety legend defaults (M1, M2)', () => {
-  it('locks order to DANGER, WARNING, CAUTION, NOTICE and copies definitions from the source file', () => {
-    expect([...SAFETY_LEGEND_DEFAULT_ORDER]).toEqual(['DANGER', 'WARNING', 'CAUTION', 'NOTE']);
+/** The ANSI Z535.6 wording the legend printed briefly (Dec 1 2026). It is no longer a default, so it counts as custom text. */
+const ANSI_TEXT = {
+  DANGER:
+    'Indicates a hazardous situation that, if not avoided, will result in death or serious injury. (This signal word is to be limited to the most extreme situations.)',
+  WARNING: 'Indicates a hazardous situation that, if not avoided, could result in death or serious injury.',
+  CAUTION: 'Indicates a hazardous situation that, if not avoided, could result in minor or moderate injury.',
+  NOTE: 'Is the preferred signal word to address practices not related to personal injury.',
+} as const;
+
+describe('original safety legend defaults (M1, M2)', () => {
+  it('prints WARNING, CAUTION, NOTE, DANGER with the original wording', () => {
+    expect([...SAFETY_LEGEND_DEFAULT_ORDER]).toEqual(['WARNING', 'CAUTION', 'NOTE', 'DANGER']);
     expect(SAFETY_LEGEND_DEFAULTS.map((d) => [d.type, d.label, d.definition])).toEqual([
       [
-        'DANGER',
-        'DANGER',
-        'Indicates a hazardous situation that, if not avoided, will result in death or serious injury. (This signal word is to be limited to the most extreme situations.)',
-      ],
-      [
         'WARNING',
         'WARNING',
-        'Indicates a hazardous situation that, if not avoided, could result in death or serious injury.',
+        'An operation, procedure, practice, or condition which if not strictly observed could result in injury, death, or long-term health hazards to personnel.',
       ],
       [
         'CAUTION',
         'CAUTION',
-        'Indicates a hazardous situation that, if not avoided, could result in minor or moderate injury.',
+        'An operation, procedure, practice, or condition which if not strictly observed could result in minor or moderate injury or damage to equipment.',
       ],
-      ['NOTE', 'NOTICE', 'Is the preferred signal word to address practices not related to personal injury.'],
+      ['NOTE', 'NOTE', 'An operation, procedure or condition which is essential to observe for proper operation of equipment.'],
+      ['DANGER', 'DANGER', 'Dangerous or energized machine or equipment.'],
     ]);
     for (const d of SAFETY_LEGEND_DEFAULTS) {
       expect(SAFETY_ALERT_DEFS[d.type].label).toBe(d.label);
@@ -84,44 +92,45 @@ describe('Z535.6 safety legend defaults (M1, M2)', () => {
       expect(defaultLegendText(d.type)).toEqual({ label: d.label, definition: d.definition });
     }
     const html = renderSafetyLegendHtml();
-    expect(labelsIn(html)).toEqual(['DANGER', 'WARNING', 'CAUTION', 'NOTICE']);
+    expect(labelsIn(html)).toEqual(['WARNING', 'CAUTION', 'NOTE', 'DANGER']);
+    expect(html).not.toContain('NOTICE');
     for (const d of SAFETY_LEGEND_DEFAULTS) expect(html).toContain(d.definition);
   });
 
   it('does not rename the stored NOTE type key (M3)', () => {
     expect(SAFETY_ALERT_TYPES).toEqual(['DANGER', 'WARNING', 'CAUTION', 'NOTE', 'CHECK', 'DONT', 'ATTENTION']);
-    expect(effectiveAlertLabel('NOTE')).toBe('NOTICE');
-    expect(renderSafetyAlertHtml({ id: 'x', type: 'NOTE', message: '' })).toContain('NOTICE');
-    expect(renderSafetyAlertHtml({ id: 'x', type: 'NOTE', message: '' })).not.toMatch(/>NOTE</);
+    expect(effectiveAlertLabel('NOTE')).toBe('NOTE');
+    expect(renderSafetyAlertHtml({ id: 'x', type: 'NOTE', message: '' })).toContain('>NOTE<');
+    expect(renderSafetyAlertHtml({ id: 'x', type: 'NOTE', message: '' })).not.toContain('NOTICE');
   });
 });
 
-describe('legacy stock match (M4) applies to alert messages only', () => {
-  it('treats an old default *alert message* as stock, so the new defaults print', () => {
+describe('stock match (M4) applies to alert messages only', () => {
+  it('treats the original default *alert message* as stock, so it follows the legend', () => {
     for (const type of SAFETY_LEGEND_DEFAULT_ORDER) {
       const legacy = LEGACY_STOCK_DEFINITIONS[type];
-      expect(isStockLegendDefinition(type, legacy)).toBe(false);
-      expect(isStockLegendDefinition(type, safetyLegendDefault(type).definition)).toBe(true);
+      expect(isStockLegendDefinition(type, legacy)).toBe(true);
+      expect(isStockLegendDefinition(type, ANSI_TEXT[type])).toBe(false);
       const eff = effectiveAlertText({ type, message: legacy });
       expect(eff.message).toBe(safetyLegendDefault(type).definition);
       expect(eff.definitionFromLegend).toBe(true);
       expect(eff.label).toBe(safetyLegendDefault(type).label);
     }
-    expect(isStockLegendLabel('NOTE', 'NOTE')).toBe(false);
-    expect(isStockLegendLabel('NOTE', 'NOTICE')).toBe(true);
+    expect(isStockLegendLabel('NOTE', 'NOTE')).toBe(true);
+    expect(isStockLegendLabel('NOTE', 'NOTICE')).toBe(false);
   });
 
-  it('a typed-back old default on the legend is kept as a custom edit', () => {
+  it('a typed-in ANSI wording or NOTICE label on the legend is kept as a custom edit', () => {
     const raw = {
       items: {
-        CAUTION: { definition: LEGACY_STOCK_DEFINITIONS.CAUTION },
-        NOTE: { label: 'NOTE', definition: LEGACY_STOCK_DEFINITIONS.NOTE },
+        CAUTION: { definition: ANSI_TEXT.CAUTION },
+        NOTE: { label: 'NOTICE', definition: ANSI_TEXT.NOTE },
       },
     };
     expect(normalizeSafetyLegend(raw)).toEqual(raw);
     const rows = resolveSafetyLegend(raw);
-    expect(rows.map((r) => r.label)).toEqual(['DANGER', 'WARNING', 'CAUTION', 'NOTE']);
-    expect(rows.find((r) => r.type === 'CAUTION')?.definition).toBe(LEGACY_STOCK_DEFINITIONS.CAUTION);
+    expect(rows.map((r) => r.label)).toEqual(['WARNING', 'CAUTION', 'NOTICE', 'DANGER']);
+    expect(rows.find((r) => r.type === 'CAUTION')?.definition).toBe(ANSI_TEXT.CAUTION);
   });
 
   it('a legend definition override wins; typed body text is kept', () => {
@@ -135,13 +144,13 @@ describe('legacy stock match (M4) applies to alert messages only', () => {
 
   it('opening a book does not rewrite stored JSON', () => {
     const stored = JSON.stringify({
-      items: { WARNING: { definition: LEGACY_STOCK_DEFINITIONS.WARNING } },
+      items: { WARNING: { definition: ANSI_TEXT.WARNING } },
     });
     const snapshot = stored;
     const normalized = normalizeSafetyLegend(JSON.parse(stored));
-    expect(normalized).toEqual({ items: { WARNING: { definition: LEGACY_STOCK_DEFINITIONS.WARNING } } });
+    expect(normalized).toEqual({ items: { WARNING: { definition: ANSI_TEXT.WARNING } } });
     expect(stored).toBe(snapshot);
-    expect(JSON.parse(stored).items.WARNING.definition).toBe(LEGACY_STOCK_DEFINITIONS.WARNING);
+    expect(JSON.parse(stored).items.WARNING.definition).toBe(ANSI_TEXT.WARNING);
   });
 
   it('opening does not trip AutoSave: in-memory legend normalize leaves the persistable fingerprint unchanged', () => {
@@ -157,7 +166,7 @@ describe('legacy stock match (M4) applies to alert messages only', () => {
       undefined,
       { items: { NOTE: { label: 'NOTICE' } } },
       { items: { NOTE: { label: 'NOTE' } } },
-      { items: { DANGER: { definition: LEGACY_STOCK_DEFINITIONS.DANGER } } },
+      { items: { DANGER: { definition: ANSI_TEXT.DANGER } } },
       { order: ['NOTE', 'DANGER', 'WARNING', 'CAUTION'] },
     ];
     const open = (legend: unknown) => {
@@ -214,7 +223,7 @@ describe('legacy stock match (M4) applies to alert messages only', () => {
     }
     // A typed edit does change the fingerprint (the gate can still save a real change).
     const { opened, baseline } = open(undefined);
-    const edited = setLegendText(opened.sectionOverrides.safetyLegend, 'NOTE', 'label', 'NOTE');
+    const edited = setLegendText(opened.sectionOverrides.safetyLegend, 'NOTE', 'label', 'NOTICE');
     const dirty = persistableDraftFingerprint({
       ...opened,
       sectionOverrides: { ...opened.sectionOverrides, safetyLegend: edited },
@@ -224,34 +233,40 @@ describe('legacy stock match (M4) applies to alert messages only', () => {
 });
 
 describe('panels and symbols (M5, M7, M8)', () => {
-  it('uses the Z535 panel colours, one symbol for D/W/C, and none for NOTICE', () => {
+  it('prints white three-column rows with the original icons; panel colours stay off the legend', () => {
     expect(Z535_PANEL.DANGER).toMatchObject({ bg: '#C8102E', fg: '#FFFFFF', symbol: true, italic: false });
     expect(Z535_PANEL.WARNING).toMatchObject({ bg: '#FF8200', fg: '#000000', symbol: true, italic: false });
     expect(Z535_PANEL.CAUTION).toMatchObject({ bg: '#FFD100', fg: '#000000', symbol: true, italic: false });
     expect(Z535_PANEL.NOTE).toMatchObject({ bg: '#0072CE', fg: '#FFFFFF', symbol: false, italic: true });
     const html = renderSafetyLegendHtml();
-    expect(html).toContain(SAFETY_ALERT_SYMBOL_PNG.DANGER);
-    expect(html).toContain(SAFETY_ALERT_SYMBOL_PNG.WARNING);
-    expect(html).toContain(SAFETY_ALERT_SYMBOL_PNG.CAUTION);
-    expect(html).toContain('alt="Safety alert symbol"');
-    expect(SAFETY_ICON_DATA.NOTE).toBe('');
+    expect(html).toContain(ICON_DANGER);
+    expect(html).toContain(ICON_WARNING);
+    expect(html).toContain(ICON_CAUTION);
+    expect(html).toContain(ICON_NOTE);
+    expect(html).toContain('alt="DANGER"');
+    expect(html).toContain('alt="NOTE"');
+    expect(html).not.toContain('#C8102E');
+    expect(html).not.toContain('#FF8200');
+    expect(html).not.toContain('#FFD100');
+    expect(html).not.toContain('#0072CE');
+    expect(html).not.toContain('alt="Safety alert symbol"');
     const notice = resolveSafetyLegend().find((r) => r.type === 'NOTE')!;
     const noticeHtml = renderSafetyAlertHtml({ id: 'n', type: notice.type, message: notice.definition });
-    expect(noticeHtml).not.toContain('<img');
-    expect(noticeHtml).toContain('#0072CE');
-    expect(noticeHtml).toContain('font-style:italic');
-    expect(html).not.toContain('⚙');
+    expect(noticeHtml).toContain(ICON_NOTE);
+    expect(noticeHtml).not.toContain('#0072CE');
+    expect(noticeHtml).not.toContain('font-style:italic');
   });
 
-  it('keeps colour and symbol with the type when the label is renamed (M7)', () => {
+  it('keeps the original icon with the type when the label is renamed (M7)', () => {
     const legend = setLegendText(undefined, 'DANGER', 'label', 'HAZARD');
     const html = renderSafetyLegendHtml(legend);
     expect(html).toContain('HAZARD');
-    expect(html).toContain('#C8102E');
-    expect(html).toContain(SAFETY_ALERT_SYMBOL_PNG.DANGER);
+    expect(html).not.toContain('#C8102E');
+    expect(html).toContain(ICON_DANGER);
     const body = renderSafetyAlertHtml({ id: 'b', type: 'DANGER', message: 'Stay back.' }, '#00468B', legend);
     expect(body).toContain('HAZARD');
-    expect(body).toContain('#C8102E');
+    expect(body).not.toContain('#C8102E');
+    expect(body).toContain(ICON_DANGER);
     expect(body).toContain('Stay back.');
   });
 
@@ -259,21 +274,22 @@ describe('panels and symbols (M5, M7, M8)', () => {
     const stored = { order: ['NOTE', 'DANGER', 'CAUTION', 'WARNING'] as const };
     const kept = normalizeSafetyLegend(stored);
     expect(kept?.order).toEqual(['NOTE', 'DANGER', 'CAUTION', 'WARNING']);
-    expect(resolveSafetyLegend(stored).map((r) => r.type)).toEqual(['DANGER', 'WARNING', 'CAUTION', 'NOTE']);
+    expect(resolveSafetyLegend(stored).map((r) => r.type)).toEqual(['WARNING', 'CAUTION', 'NOTE', 'DANGER']);
   });
 });
 
 describe('print paths (M1, M9, S1)', () => {
-  it('Chrome-print HTML and the text PDF show the locked labels and new definitions', async () => {
+  it('Chrome-print HTML and the text PDF show the locked labels and original definitions', async () => {
     const html = renderSafetyLegendHtml();
-    expect(labelsIn(html)).toEqual(['DANGER', 'WARNING', 'CAUTION', 'NOTICE']);
+    expect(labelsIn(html)).toEqual(['WARNING', 'CAUTION', 'NOTE', 'DANGER']);
     const bytes = await writeOmPdfBytes(`<div id="om-root">${html}</div>`, 'legend');
     expect(Buffer.from(bytes.subarray(0, 5)).toString()).toBe('%PDF-');
     const text = await printedPdfText(bytes);
     expect(text).toContain('DANGER');
     expect(text).toContain('WARNING');
     expect(text).toContain('CAUTION');
-    expect(text).toContain('NOTICE');
+    expect(text).toContain('NOTE');
+    expect(text).not.toContain('NOTICE');
     for (const d of SAFETY_LEGEND_DEFAULTS) {
       expect(text).toContain(d.definition.replace(/\s+/g, ' ').trim());
     }
@@ -282,16 +298,18 @@ describe('print paths (M1, M9, S1)', () => {
     expect(pngMarks).toBeGreaterThanOrEqual(3);
   });
 
-  it('renders the same panel for a body alert as the legend row (M6)', () => {
+  it('renders the same white three-column box for a body alert as the legend row (M6)', () => {
     const legend = renderSafetyLegendHtml();
     const body = renderSafetyAlertHtml({
       id: 'b',
       type: 'DANGER',
       message: safetyLegendDefault('DANGER').definition,
     });
-    expect(body).toContain('#C8102E');
-    expect(body).toContain(SAFETY_ALERT_SYMBOL_PNG.DANGER);
-    expect(legend).toContain('#C8102E');
+    expect(body).toContain(ICON_DANGER);
+    expect(body).toContain('background:#fff');
+    expect(body).toContain('grid-template-columns:48px 96px 1fr');
+    expect(body).not.toContain('#C8102E');
+    expect(legend).not.toContain('#C8102E');
     expect(legend).toContain('data-om-type="DANGER"');
     expect(body).toContain('data-om-type="DANGER"');
     expect(body).toContain('DANGER');

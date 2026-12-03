@@ -121,8 +121,8 @@ describe('backup PDF writer: table of contents, alert labels and text boxes', ()
     expect(lines.some((l) => /^\d+(\.\d+)+[A-Za-z]/.test(l))).toBe(false);
   });
 
-  it('leaves a stable gap above a NOTICE label (no symbol) and a CAUTION label (PNG symbol + panel)', async () => {
-    const labelOf = (type: string) => (type === 'NOTE' ? 'NOTICE' : type);
+  it('leaves a stable gap above a NOTE label (no symbol) and a CAUTION label (PNG symbol + panel)', async () => {
+    const labelOf = (type: string) => type;
     const gap = async (type: string) => {
       const html = '<p>Before</p>' + renderSafetyAlertHtml({ id: 'a1', type, message: 'Message' } as never);
       const d = await drawn(await write(html));
@@ -132,7 +132,7 @@ describe('backup PDF writer: table of contents, alert labels and text boxes', ()
       expect(label, labelOf(type)).toBeTruthy();
       return before!.y - label!.y;
     };
-    // NOTICE has no symbol. CAUTION's symbol is parked beside the label (not stacked), so the
+    // NOTE has no symbol. CAUTION's symbol is parked beside the label (not stacked), so the
     // vertical gap shrinks vs the old 70pt stacked-PNG path.
     expect(await gap('NOTE')).toBe(24);
     expect(await gap('CAUTION')).toBe(20);
@@ -141,7 +141,7 @@ describe('backup PDF writer: table of contents, alert labels and text boxes', ()
   it('keeps an alert label on the page of its message', async () => {
     for (const type of ['NOTE', 'WARNING']) {
       const alert = renderSafetyAlertHtml({ id: 'a1', type, message: 'Message line' } as never);
-      const labelText = type === 'NOTE' ? 'NOTICE' : type;
+      const labelText = type;
       for (let n = 40; n <= 60; n += 1) {
         const filler = Array.from({ length: n }, (_, i) => `<div class="om-indent">Filler ${i}</div>`).join('');
         const d = await drawn(await write(filler + alert));

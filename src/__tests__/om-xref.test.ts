@@ -38,14 +38,14 @@ const sha = (s: string) => createHash('sha256').update(asMainLinkText(asMainWetC
 
 // Taken by running fixtures/xref-baseline-cases.ts on main (3afe9ad and 2ea4dda give the same values).
 const MAIN_HASHES: Record<string, string> = {
-  // Re-baselined for the Z535.6 safety legend (S4: only legend/alert markup changed).
+  // Re-baselined for the white three-column legend and original icons, then for the original legend order (WARNING, CAUTION, NOTE, DANGER), label NOTE and wording.
   // Alert label column is 96px (was 158px); with SAFETY_LABEL_COL_PX at 158 the earlier hashes return.
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-  psStock: '71b08c0ae8c0087fbc0447f105b4bd94a2cfd2daa7fa580ce7629ac8af854efc',
+  psStock: 'bddcbd030a4852abdcd7aa8f9fb9c8bb8b6cfd4e99d150724194fd2f494fb094',
   // Custom Six repeats a stock text and does not print, so it takes no number: Custom Six One prints 3.5.1, not 3.6.1.
-  psRich: 'bec5f30f1bc40057b2c90ccf9a9039de30e74b93aea7384a6998b8aac968acf7',
-  trtStock: '398b7ebea8f4e79e608ecc6f460ac52a46210e5729539297cfe3b1f98e316146',
-  trtCustom11OverHidden11: '0bb8e1d5c473530a13b4d463355f7ce462afcc6796ec2207432a4a4f1df49f07',
+  psRich: '3fe8584b809712aa75c60bd4e3448ea920df33e7d0202885392620f4c4eb3741',
+  trtStock: '858692a8eb645327dd31c04918289847133c170360da9e5b369c9994241b9965',
+  trtCustom11OverHidden11: '377b3d32045fe6015ac4e7a0473e035f7a95631d00b454b7c130ad9132668736',
   wsp: '3452d70927356fc118311b995034af8de23627be0951f6460aa3bef4d9816e31', // empty majors print (WSP densify; phantom 7 still skipped when empty),
   richFormat: '41a31363308015d70c1e6ca949a98f940bfefaf80ec7ee3e728ac364d599aa26',
   richDisplay: '6c41775e671a0a57aff386dfb2be288bf90a8c038cdf30709d5268cf3f243416',

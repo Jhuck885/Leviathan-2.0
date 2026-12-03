@@ -1,11 +1,8 @@
 /**
- * Bare in-cell alert: icon ~one line tall beside line 1, not a
- * ~2-line-tall block that looks centered on a multi-line body. Shared bare path only.
- *
+ * Bare in-cell WARNING callout: white three-column box (icon, label, text).
  * Chrome CDP measures:
- *   - icon bottom <= first text line bottom + 2px
- *   - message wraps to >=2 lines beside the WARNING chip
- * The hanging "WARNING:" indent was replaced by a compact Z535 panel chip.
+ *   - the box is white with a black border and no panel fill
+ *   - the message wraps to >=2 lines in the text column, to the right of the label
  */
 /** @vitest-environment node */
 import { spawn } from 'node:child_process';
@@ -26,7 +23,7 @@ const TWO_LINE_MSG =
   'Risk of injury from rotating fan blades. Remove all power to the fans before opening the fan grill and wait until all motion stops.';
 
 describe('bare alert icon beside line 1 (Chrome)', () => {
-  it('chip symbol stays on line 1 and the message wraps beside the WARNING chip', async () => {
+  it('white three-column callout: message wraps in the text column, to the right of the label', async () => {
     if (!CHROME) {
       if (process.env.CI) throw new Error('No Chrome found (set CHROME_BIN)');
       return;
@@ -38,8 +35,11 @@ describe('bare alert icon beside line 1 (Chrome)', () => {
       undefined,
       { bare: true },
     );
-    expect(alert).toMatch(/height:\s*1\.2em/);
-    expect(alert).toMatch(/align-items:\s*flex-start\s*!important/);
+    expect(alert).toMatch(/background:#fff/);
+    expect(alert).toMatch(/border:\s*1px solid #111/);
+    expect(alert).toContain('grid-template-columns:48px');
+    expect(alert).not.toContain('om-safety-chip');
+    expect(alert).not.toContain('#FF8200');
 
     const css = buildPrintCss('#17B0E6', 'FB');
     const html =
