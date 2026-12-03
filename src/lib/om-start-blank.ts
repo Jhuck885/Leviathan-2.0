@@ -1,6 +1,21 @@
 import { setBlankOmSession } from './om-blank-flag';
 import { launchContext } from './om-open-context';
 import { markBlankUnsaved } from './om-local-book-cache';
+import { bookIdentity, identitySignature, withIdentityOf } from './om-book-identity';
+
+/** The server copy's saved context for `documentNumber`: null when the server has no such book. */
+export async function fetchServerCtx(documentNumber: string): Promise<Record<string, unknown> | null | 'error'> {
+  try {
+    const res = await fetch('/api/drafts/' + encodeURIComponent(documentNumber));
+    if (res.status === 404) return null;
+    if (!res.ok) return 'error';
+    const data = await res.json().catch(() => null);
+    const ctx = data?.draft?.ctx;
+    return ctx && typeof ctx === 'object' ? (ctx as Record<string, unknown>) : {};
+  } catch {
+    return 'error';
+  }
+}
 
 export function blankBookPayload(documentNumber: string, ctx: Record<string, unknown>) {
   return {
@@ -43,6 +58,16 @@ export async function startBlankOmSession(): Promise<boolean> {
     return false;
   }
 
+  // The book's identity is the server copy's, not whatever the shared context last held; the blank's
+  // save names it as the identity it changes (the server refuses any other change).
+  const serverCtx = await fetchServerCtx(documentNumber);
+  if (serverCtx === 'error') {
+    alert('Could not reach the server to check this book. Try Blank Doc again.');
+    return false;
+  }
+  if (serverCtx) ctx = withIdentityOf(ctx, serverCtx);
+  const fromIdentity = serverCtx ? identitySignature(bookIdentity(serverCtx, documentNumber)) : '';
+
   const projectType = String(ctx.projectType || '').toUpperCase();
   ctx.blankDocument = true;
   ctx.documentNumber = documentNumber;
@@ -59,7 +84,7 @@ export async function startBlankOmSession(): Promise<boolean> {
     for (const prefix of ['mci_om_fields_', 'mci_om_customs_', 'mci_om_media_', 'mci_om_coverimg_']) {
       localStorage.removeItem(prefix + documentNumber);
     }
-    markBlankUnsaved(localStorage, documentNumber);
+    markBlankUnsaved(localStorage, documentNumber, fromIdentity);
   } catch (err) {
     console.error(err);
     alert('Could not start a blank document in this browser.');

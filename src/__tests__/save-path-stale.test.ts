@@ -189,7 +189,8 @@ describe('a draft save names the version it was based on', () => {
   it('a Master save still uses its own stamp check (MASTER_STALE), untouched', async () => {
     who.email = OWNER_EMAIL;
     const at = new Date('2026-11-18T11:00:00.000Z');
-    db.rows.set(U, { id: 'm', documentNumber: U, ctx: { documentNumber: U, manualStatus: 'Master' }, fields: { marker: 'm1' }, createdAt: at, updatedAt: at });
+    // Stored with the division its saves send (a save may not change a book's template).
+    db.rows.set(U, { id: 'm', documentNumber: U, ctx: { documentNumber: U, projectType: 'TRT', manualStatus: 'Master' }, fields: { marker: 'm1' }, createdAt: at, updatedAt: at });
     const stale = await save(U, 'm2', { baseUpdatedAt: '2020-01-01T00:00:00.000Z' }, { manualStatus: 'Master' });
     expect(stale.res.status).toBe(409);
     expect(stale.body.code).toBe(MASTER_STALE_CODE);

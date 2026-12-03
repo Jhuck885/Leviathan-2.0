@@ -100,7 +100,7 @@ function App({ payload }) {
   return h(OmBuilderCanvas, {
     ctx: c, fields, setField: (id, v) => setFields((p) => ({ ...p, [id]: v })), customSections, setCustomSections: noop,
     mediaMap: {}, onMediaChange: noop, cover, setCover: noop, revisionRows: rows, createdAt: null, setRevisionRows: noop,
-    sectionOverrides: so, setSectionOverrides: noop, setCtx: noop, handleDocumentNumberChange: noop, handleAddSection: noop,
+    sectionOverrides: so, setSectionOverrides: noop, setCtx: noop, handleAddSection: noop,
     handleDeleteCustom: noop, handleMoveCustom: noop, handleChangeLevel: noop, canMove: () => false,
     extraMajors: builderExtraMajors(customSections, t, so.hidden), openMajors: {}, openSubs: {}, setOpenMajors: noop, setOpenSubs: noop,
     toggleMajor: noop, toggleSub: noop, hideIds: noop, renameSection: noop, deleteSection: noop, showPreview: false,

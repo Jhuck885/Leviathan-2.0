@@ -48,7 +48,6 @@ interface Props {
   /** The Master a Working copy was made from: the brand follows it (read only). */
   workingOf?: string;
   projectNumber?: string;
-  onDocumentNumberChange?: (next: string) => void;
   /** When Master, Document number hint explains Masters stay unnumbered. */
   manualStatus?: unknown;
   /** Redacted Master GET carries role after the label was stripped. */

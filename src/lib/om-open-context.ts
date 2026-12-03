@@ -4,9 +4,11 @@
  *
  * `mci_om_context` is shared by every tab and holds whatever manual was opened or saved last. The
  * Generator, Dashboard, Copy and Rename write it for the number they open, so when its number matches
- * the manual being opened it is used as is. When it was written for a different manual (another tab,
- * an older session, a bookmark or reload), it is not used at all: the opened manual's own saved
- * details are, first from its local draft and then from the server copy once that loads.
+ * the manual being opened it is used for the job details. When it was written for a different manual
+ * (another tab, an older session, a bookmark or reload), it is not used at all: the opened manual's
+ * own saved details are, first from its local draft and then from the server copy once that loads.
+ * The saved details of a book the server has always come from the server copy (contextAfterLoad):
+ * the shared context is never used to change that book, even when its document number matches.
  */
 import { owedServerSaveKey } from './om-save-command';
 import { looksPlaceholder } from './om-book-role';
@@ -67,16 +69,56 @@ export function isOpenedFromManual(ctx: Ctx | null | undefined): boolean {
 }
 
 /**
- * After the book loads: a context built from the manual takes the loaded book's saved details
- * (server or local, whichever is newer). Launcher contexts are returned unchanged.
+ * After the book loads. `loadedCtx` is the saved context of the copy shown; `serverCtx` is the
+ * server copy's, or undefined when the server does not have the book (a new book) or the open is
+ * an explicit identity change (Blank Doc not saved yet).
+ *
+ * A book the server has opens from that saved copy: the shared last-opened context is not used,
+ * even when its document number matches. A new book (or an explicit identity change) still takes
+ * the loaded copy's details when the context was built from the manual.
  */
-export function contextAfterLoad(current: Ctx, loadedCtx: unknown): Ctx {
-  if (!isOpenedFromManual(current)) return current;
-  if (!loadedCtx || typeof loadedCtx !== 'object') return current;
-  const doc = docOf(current);
-  const saved = { ...(loadedCtx as Ctx) };
-  delete saved[OPENED_FROM_MANUAL];
-  return { ...saved, documentNumber: doc, num: doc, [OPENED_FROM_MANUAL]: true };
+export function contextAfterLoad(current: Ctx, loadedCtx: unknown, serverCtx: unknown = loadedCtx): Ctx {
+  const server = serverCtx && typeof serverCtx === 'object' ? (serverCtx as Ctx) : null;
+  const doc = docOf(current) || (server ? docOf(server) : '');
+  if (server) {
+    const saved: Ctx = { ...server };
+    delete saved[OPENED_FROM_MANUAL];
+    delete saved[LAUNCHED_HERE];
+    const next: Ctx = { ...saved, documentNumber: doc, num: doc };
+    if (sameSavedDetails(current, next)) return current;
+    return next;
+  }
+  const fromManual = isOpenedFromManual(current);
+  const loaded = loadedCtx && typeof loadedCtx === 'object' ? (loadedCtx as Ctx) : null;
+  if (fromManual && loaded) {
+    const saved = { ...loaded };
+    delete saved[OPENED_FROM_MANUAL];
+    delete saved[LAUNCHED_HERE];
+    return { ...saved, documentNumber: doc, num: doc, [OPENED_FROM_MANUAL]: true };
+  }
+  return current;
+}
+
+/** True when `current` already is this book's saved details (no extra persistable keys). */
+function sameSavedDetails(current: Ctx, next: Ctx): boolean {
+  const skip = new Set([OPENED_FROM_MANUAL, LAUNCHED_HERE]);
+  const keys = new Set([...Object.keys(current), ...Object.keys(next)]);
+  for (const k of keys) {
+    if (skip.has(k)) continue;
+    if (stableEq(current[k], next[k])) continue;
+    return false;
+  }
+  return true;
+}
+
+function stableEq(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a == null && b == null) return true;
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
+  }
 }
 
 /** Set once the server has this number (loaded or saved), so a later 404 means it was moved or deleted. */

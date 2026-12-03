@@ -55,6 +55,7 @@ import {
 import { localCopyWins, resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
 import {
   BASE_VERSION_PREFIX,
+  blankFromIdentity,
   clearBlankUnsaved,
   dropLocalBookCopy,
   isBlankUnsaved,
@@ -62,7 +63,14 @@ import {
   markCopyConfirmed,
   pictureCount,
   pruneLocalBookCopiesWithServer,
+  setAsideLocalCopy,
+  heldCopyNotice,
+  clearHeldCopyNotice,
+  readHeldCopyRaw,
 } from '@/lib/om-local-book-cache';
+import { IDENTITY_CHANGE_KEY } from '@/lib/om-book-identity';
+import { applyHeldCopyToEditor, draftFromHeldCopy, heldCopyOffersKeep } from '@/lib/om-held-keep';
+import { OmHeldCopyNotice } from './OmHeldCopyNotice';
 import { bootDocumentNumberFromWindow } from '@/lib/om-draft-boot';
 import {
   contextAfterLoad,
@@ -115,6 +123,13 @@ import { useSignedInEmail } from '@/lib/om-signed-in';
 import { forgetRemovedCustoms, recordRemoved, recordRemovedUnder, removedItems, restoreRemoved, restoredEdit, restoreUndoAfterSave, restoreUndoStillValid, withRemovedAfter, withRemovedUnder, type RestoreUndoMark } from '@/lib/om-restore-removed';
 import { markBuilderEdited } from '@/lib/om-builder-edited';
 import { persistableDraftFingerprint } from '@/lib/om-persist-baseline';
+import {
+  decideLocalCopy,
+  reconcileSavePayload,
+  storedPayloadFromDraft,
+  type OpenedSaveSlice,
+  type SavedBookPayload,
+} from '@/lib/om-save-payload';
 import { OmMissingManual, type WorkingUnavailable } from './OmMissingManual';
 import { MasterReadOnlyBar } from './MasterReadOnlyBar';
 import { publishedOnYmd } from '@/lib/master-public-view';
@@ -193,6 +208,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   const [serverHold, setServerHold] = useState<{ status: number | null; flagged: boolean } | null>(null);
   // The hold lifted, but the server copy was saved elsewhere after this tab's held save: stay, and say so.
   const [newerElsewhere, setNewerElsewhere] = useState(false);
+  // This browser's copy had another template identity than the server copy: it was put aside on open.
+  const [heldCopy, setHeldCopy] = useState<null | { kind: 'kept' | 'failed'; bytes: string | null; documentNumber: string; canKeep: boolean }>(null);
   const newerElsewhereRef = useRef(false);
   newerElsewhereRef.current = newerElsewhere;
   // Why the newer-elsewhere notice shows: the server refused a save as stale (another tab or computer
@@ -286,6 +303,15 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   const missingDocRef = useRef('');
   /** Persistable fingerprint after last pure open (or successful save). AutoSave skips when equal. */
   const loadedBaselineRef = useRef<string | null>(null);
+  // Keep my version put this browser's copy on screen: AutoSave leaves exactly that state alone. The
+  // person's own Save (or any further edit of theirs) sends it. null: nothing is held back.
+  const keptHoldRef = useRef<string | null>(null);
+  // The book whose held copy Keep my version put on screen and no save has written yet.
+  const keptHeldDocRef = useRef<string | null>(null);
+  /** The server book's stored payload at open (or the last landed save). */
+  const storedBookRef = useRef<SavedBookPayload | null>(null);
+  /** Persistable slice (including ctx) at the last pure open or landed save, for reconciling a later save. */
+  const openedSliceRef = useRef<OpenedSaveSlice | null>(null);
   const markMissing = useCallback((documentNumber: string) => {
     missingDocRef.current = documentNumber;
     setMissingDoc(documentNumber);
@@ -408,15 +434,56 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       }
       if (coverOut.systemImageDataUrl !== cover.systemImageDataUrl) setCover(coverOut);
       const savedAt = new Date().toISOString();
+      const currentSlice: OpenedSaveSlice = {
+        fields,
+        customSections,
+        sectionOverrides,
+        cover,
+        revisionRows,
+        mediaMap: liveMedia,
+        ctxPersist: {
+          documentNumber: ctx.documentNumber,
+          projectType: ctx.projectType,
+          docType: ctx.docType,
+          wetTemplateId: ctx.wetTemplateId,
+          psTemplateId: ctx.psTemplateId,
+          wspTemplateId: ctx.wspTemplateId,
+          blankDocument: ctx.blankDocument,
+          ...(persistableBodyFontSize(ctx.bodyFontSize)
+            ? { bodyFontSize: persistableBodyFontSize(ctx.bodyFontSize) }
+            : {}),
+        },
+        ctx: { ...ctx, sectionOverrides },
+      };
+      const stored = storedBookRef.current;
+      const opened = openedSliceRef.current;
+      let bodyFields = fields;
+      let bodyCustoms = rebucketCustomSections(customSections);
+      let bodyOverrides = sectionOverrides;
+      let bodyCtx: Record<string, unknown> = { ...ctx, sectionOverrides };
+      let bodyMedia = liveMedia;
+      let bodyCover = coverOut;
+      let bodyRevisions = revisionRows;
+      if (stored && opened && !blankPendingRef.current) {
+        const reconciled = reconcileSavePayload({ stored, opened, current: currentSlice });
+        bodyFields = reconciled.fields;
+        bodyCustoms = rebucketCustomSections(reconciled.customSections as typeof customSections);
+        bodyOverrides = reconciled.sectionOverrides as typeof sectionOverrides;
+        bodyCtx = { ...reconciled.ctx, sectionOverrides: bodyOverrides };
+        bodyMedia = (reconciled.mediaMap as typeof liveMedia) || liveMedia;
+        bodyCover = (reconciled.cover as typeof coverOut) ?? coverOut;
+        bodyRevisions = (reconciled.revisionRows as typeof revisionRows) ?? revisionRows;
+        storedBookRef.current = reconciled;
+      }
       persistOmDraftLocal({
         documentNumber: ctx.documentNumber,
-        ctx: { ...ctx, sectionOverrides },
-        fields,
-        customSections: rebucketCustomSections(customSections),
-        mediaMap: liveMedia,
-        cover: coverOut,
-        revisionRows,
-        sectionOverrides,
+        ctx: bodyCtx,
+        fields: bodyFields,
+        customSections: bodyCustoms,
+        mediaMap: bodyMedia,
+        cover: bodyCover,
+        revisionRows: bodyRevisions,
+        sectionOverrides: bodyOverrides,
         status: 'draft',
         savedAt,
       });
@@ -428,19 +495,28 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       } catch {
         sentCopy = null;
       }
-      let serverMedia = await shrinkMediaMapForSave(liveMedia);
+      let serverMedia = await shrinkMediaMapForSave(bodyMedia);
       const serverPayload: Record<string, unknown> = {
         documentNumber: ctx.documentNumber,
-        ctx: { ...ctx, sectionOverrides },
-        fields,
-        customSections: rebucketCustomSections(customSections),
+        ctx: bodyCtx,
+        fields: bodyFields,
+        customSections: bodyCustoms,
         mediaMap: serverMedia,
-        cover: coverOut,
-        revisionRows,
-        sectionOverrides,
+        cover: bodyCover,
+        revisionRows: bodyRevisions,
+        sectionOverrides: bodyOverrides,
         status: 'draft' as const,
         savedAt,
       };
+      // Save Draft of a Blank document names the identity it changes, so the server accepts the switch.
+      if (!silent && blankPendingRef.current) {
+        try {
+          const from = blankFromIdentity((k) => localStorage.getItem(k), ctx.documentNumber);
+          if (from) serverPayload[IDENTITY_CHANGE_KEY] = from;
+        } catch {
+          // No localStorage: no change is named, and the server keeps the book's identity.
+        }
+      }
       // Master saves carry the stamp they were loaded at so a stale tab cannot overwrite a republish.
       if (bookRole(ctx.documentNumber, ctx) === 'master') {
         if (serverSavedAtRef.current) serverPayload.baseUpdatedAt = serverSavedAtRef.current;
@@ -457,11 +533,11 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       serverMedia = dropOversizedDraftImages(serverMedia, Math.max(80_000, 3_200_000 - withoutMedia));
       serverPayload.mediaMap = serverMedia;
       if (JSON.stringify(serverPayload).length > 3_400_000) {
-        serverPayload.cover = { ...coverOut, systemImageDataUrl: '' };
+        serverPayload.cover = { ...bodyCover, systemImageDataUrl: '' };
       }
       const allPicturesSent =
         pictureCount(serverPayload.mediaMap as MediaMap) === pictureCount(liveMedia) &&
-        String((serverPayload.cover as OmCoverData).systemImageDataUrl || '') === String(coverOut.systemImageDataUrl || '');
+        String((serverPayload.cover as OmCoverData).systemImageDataUrl || '') === String(bodyCover.systemImageDataUrl || '');
       // Once a server save is attempted, uploaded PDFs may be referenced by a draft: stop auto-deleting them.
       markPdfBlobsSaved();
       const send = async (payload: typeof serverPayload) => {
@@ -586,6 +662,11 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           markServerKnown(ctx.documentNumber);
           paid();
           setSupersededMsg('');
+          // The copy Keep my version put back is saved now: it no longer needs offering on the next open.
+          if (keptHeldDocRef.current === ctx.documentNumber) {
+            keptHeldDocRef.current = null;
+            clearHeldCopyNotice(localStorage, ctx.documentNumber, 'restored');
+          }
           try {
             if (allPicturesSent) markCopyConfirmed(localStorage, ctx.documentNumber, sentCopy);
             if (!silent) {
@@ -659,8 +740,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         return { kind: 'browser-only', reason: 'The server could not be reached.' };
       } finally {
         serverBusyRef.current = false;
-        // `customSections` / `sectionOverrides` here are the ones this save sent (this call's render).
-        loadedBaselineRef.current = persistableDraftFingerprint({
+        // `bodyCustoms` / `bodyOverrides` here are the ones this save sent (reconciled when a stored book is open).
+        const openedAfter: OpenedSaveSlice = {
           fields,
           customSections,
           sectionOverrides,
@@ -679,8 +760,12 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
               ? { bodyFontSize: persistableBodyFontSize(ctx.bodyFontSize) }
               : {}),
           },
-        });
-        setRestoreAllUndo((undo) => restoreUndoAfterSave(undo, { silent, kept, sent: { customs: customSections, overrides: sectionOverrides } }));
+          ctx: { ...ctx, sectionOverrides },
+        };
+        loadedBaselineRef.current = persistableDraftFingerprint(openedAfter);
+        keptHoldRef.current = null;
+        openedSliceRef.current = openedAfter;
+        setRestoreAllUndo((undo) => restoreUndoAfterSave(undo, { silent, kept, sent: { customs: bodyCustoms, overrides: bodyOverrides } }));
       }
     },
     [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides, persistLocalNow, keepCarried, setDraftStatus, clearDraftStatusLater, markMissing, keepServerVersion]
@@ -729,6 +814,36 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     return () => window.clearTimeout(t);
   }, [ctx, checked, persistLocalNow]);
 
+  // The persistable fingerprint of what is on screen now (set during render, so a listener or timer reads current state).
+  const currentFingerprintRef = useRef<() => string>(() => '');
+  currentFingerprintRef.current = () =>
+    ctx
+      ? persistableDraftFingerprint({
+          fields,
+          customSections,
+          sectionOverrides,
+          cover,
+          revisionRows,
+          mediaMap: mediaMapRef.current || mediaMap,
+          ctxPersist: {
+            documentNumber: ctx.documentNumber,
+            projectType: ctx.projectType,
+            docType: ctx.docType,
+            wetTemplateId: ctx.wetTemplateId,
+            psTemplateId: ctx.psTemplateId,
+            wspTemplateId: ctx.wspTemplateId,
+            blankDocument: ctx.blankDocument,
+            ...(persistableBodyFontSize(ctx.bodyFontSize)
+              ? { bodyFontSize: persistableBodyFontSize(ctx.bodyFontSize) }
+              : {}),
+          },
+        })
+      : '';
+  // True while the screen is still exactly the version Keep my version put back: nothing automatic
+  // (AutoSave timer, AutoSave toggle, an owed save) sends it. The person's own Save, or a further edit, does.
+  const keptHeldBackRef = useRef<() => boolean>(() => false);
+  keptHeldBackRef.current = () => keptHoldRef.current !== null && currentFingerprintRef.current() === keptHoldRef.current;
+
   // The server save this book still owes (held, or left at sign-in): run it once per open book when
   // there is no hold. Its key stays until a server save of this book lands (see postDraft).
   const owedRunForRef = useRef('');
@@ -757,6 +872,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     if (owedRunForRef.current === doc) return;
     // A Blank document not saved yet is not sent for an older owed save; Save Draft sends it.
     if (blankPendingRef.current) return;
+    // The version Keep my version put back is the person's to save: it is not sent for an owed save.
+    if (keptHeldBackRef.current()) return;
     owedRunForRef.current = doc;
     // Through the save command, so the page hears the result (unsaved flag) and a new hold holds it again.
     void runSaveCommandRef.current();
@@ -930,27 +1047,13 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       // Open-time setters that leave stored bytes intact never POST; user edits do.
       const baseline = loadedBaselineRef.current;
       if (baseline != null) {
-        const now = persistableDraftFingerprint({
-          fields,
-          customSections,
-          sectionOverrides,
-          cover,
-          revisionRows,
-          mediaMap: mediaMapRef.current || mediaMap,
-          ctxPersist: {
-            documentNumber: ctx.documentNumber,
-            projectType: ctx.projectType,
-            docType: ctx.docType,
-            wetTemplateId: ctx.wetTemplateId,
-            psTemplateId: ctx.psTemplateId,
-            wspTemplateId: ctx.wspTemplateId,
-            blankDocument: ctx.blankDocument,
-            ...(persistableBodyFontSize(ctx.bodyFontSize)
-              ? { bodyFontSize: persistableBodyFontSize(ctx.bodyFontSize) }
-              : {}),
-          },
-        });
+        const now = currentFingerprintRef.current();
         if (now === baseline) return;
+        // Keep my version's state is the person's to save: AutoSave waits for a further edit of theirs.
+        if (keptHoldRef.current !== null) {
+          if (now === keptHoldRef.current) return;
+          keptHoldRef.current = null;
+        }
       }
       void postDraft(true);
     }, 10000);
@@ -1017,7 +1120,9 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     };
     document.addEventListener('visibilitychange', onVis);
     const onToggle = () => {
-      if (isOmAutosaveOn() && !serverHoldRef.current && !newerElsewhereRef.current && !blankPendingRef.current) void postDraft(true);
+      if (!isOmAutosaveOn() || serverHoldRef.current || newerElsewhereRef.current || blankPendingRef.current) return;
+      if (keptHeldBackRef.current()) return;
+      void postDraft(true);
     };
     window.addEventListener(OM_AUTOSAVE_EVENT, onToggle);
     return () => {
@@ -1077,6 +1182,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
             setSectionOverrides,
           });
           loadedBaselineRef.current = persistableDraftFingerprint(opened);
+          openedSliceRef.current = { ...opened, ctx: { ...(parsed as unknown as Record<string, unknown>) } };
           setCreatedAt(draft?.createdAt);
           const dctx = (draft?.ctx || {}) as {
             projectType?: string;
@@ -1183,10 +1289,55 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         // This browser's copy was saved by this browser's clock; a clock minutes off would otherwise
         // pick the wrong copy (and drop held work), so it is compared in server time.
         const shift = loadClockShift(openClock);
+        // The book's template identity is the server copy's. Only a Blank document not saved yet
+        // (an explicit change on this number) opens with another one.
+        const identityChange = blankPendingRef.current;
+        const serverIdentityCtx = serverDraft?.ctx && !identityChange ? serverDraft.ctx : undefined;
+        let sessionAside: ReturnType<typeof setAsideLocalCopy> = false;
+        if (serverDraft) {
+          storedBookRef.current = storedPayloadFromDraft(serverDraft);
+        }
+        if (serverDraft && localDraft && !identityChange) {
+          // A copy made here that is not the saved book is never shown, merged or sent. Another
+          // template identity, or newer unsaved work on this book, is put aside (not applied) and
+          // the page says so; the second can be put back with Keep my version. A copy that is not
+          // newer than the saved book is set aside too, download only.
+          const decision = decideLocalCopy(serverDraft, localDraft, parsed.documentNumber, shift);
+          if (decision !== 'open-saved') {
+            try {
+              sessionAside = setAsideLocalCopy(localStorage, parsed.documentNumber);
+            } catch {
+              // No localStorage: the copy is not used either way.
+            }
+          }
+          if (decision !== 'open-saved') {
+            localDraft = null;
+            localSavedAt = undefined;
+          }
+        }
+        try {
+          // Put aside here or by the Drafts list just before this open. The mark stays until
+          // they have the file (Download copy) or put it back (Keep my version); Dismiss only
+          // hides the banner for this visit.
+          const kind = heldCopyNotice(localStorage, parsed.documentNumber) ?? (sessionAside ? sessionAside.stored : null);
+          if (kind && !cancelled) {
+            const bytes =
+              (sessionAside ? sessionAside.held : null) ??
+              (kind === 'kept' ? readHeldCopyRaw((k) => localStorage.getItem(k), parsed.documentNumber) : null);
+            setHeldCopy({
+              kind,
+              bytes,
+              documentNumber: parsed.documentNumber,
+              canKeep: !identityChange && heldCopyOffersKeep(serverDraft, bytes, parsed.documentNumber, shift),
+            });
+          }
+        } catch {
+          // No localStorage: nothing was put aside.
+        }
         // A Blank document not saved yet is shown as it is: nothing of the old server copy is filled back in.
-        const blankWins = blankPendingRef.current && localCopyWins(serverDraft, localDraft, shift);
+        const blankWins = blankPendingRef.current && localCopyWins(serverDraft, localDraft, shift, { identityChange });
         const draft = (blankWins ? localDraft : resolveDraftForLoad(serverDraft, localDraft, shift)) as LoadedDraft | null;
-        if (blankPendingRef.current && serverDraft && !localCopyWins(serverDraft, localDraft, shift)) {
+        if (blankPendingRef.current && serverDraft && !localCopyWins(serverDraft, localDraft, shift, { identityChange })) {
           // The server copy is newer than the blank: it is the one shown, so nothing is left unsaved.
           blankPendingRef.current = false;
           clearBlankUnsaved(localStorage, parsed.documentNumber);
@@ -1200,22 +1351,24 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           }
         }
         let adopted = false;
-        if (draft && isOpenedFromManual(openedCtx) && draft.ctx) {
-          const next = normalizeContext(contextAfterLoad(openedCtx, draft.ctx));
+        if (draft && (isOpenedFromManual(openedCtx) || serverIdentityCtx)) {
+          const next = normalizeContext(contextAfterLoad(openedCtx, draft.ctx, serverIdentityCtx));
           if (next) {
+            adopted = isOpenedFromManual(openedCtx) || JSON.stringify(next) !== JSON.stringify(parsed);
             parsed = next;
-            adopted = true;
+          }
+        }
+        // The shared context now names this book as the server has it, so nothing that reads it later
+        // (Blank Doc, Rename, another tab) carries another book's division onto it.
+        if (!cancelled && ((waitForServer && fromManual) || serverIdentityCtx)) {
+          try {
+            localStorage.setItem('mci_om_context', JSON.stringify(parsed));
+          } catch {
+            
           }
         }
         if (waitForServer) {
           if (!cancelled) {
-            if (fromManual) {
-              try {
-                localStorage.setItem('mci_om_context', JSON.stringify(parsed));
-              } catch {
-                
-              }
-            }
             paint((draft || localDraft) as LoadedDraft | null);
             setChecked(true);
           }
@@ -1258,21 +1411,73 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     };
   }, [keepServerVersion]);
 
+  // Keep my version: the browser's own newer work on this book goes back into the editor as
+  // unsaved edits. It is not saved here; Save Draft (or AutoSave, as for any edit) sends it.
+  const keepHeldVersion = useCallback(() => {
+    if (!heldCopy || !heldCopy.bytes || !ctx || heldCopy.documentNumber !== ctx.documentNumber) return;
+    const draft = draftFromHeldCopy(heldCopy.bytes, heldCopy.documentNumber);
+    if (!draft) return;
+    const applied: Record<string, unknown> = {};
+    applyHeldCopyToEditor(ctx, draft, openedSliceRef.current?.mediaMap, {
+      setFields: (v) => {
+        applied.fields = v;
+        setFields(v);
+      },
+      setMediaMap: (v) => {
+        applied.mediaMap = v;
+        setMediaMap(v);
+      },
+      setCustomSections: (v) => {
+        applied.customSections = v;
+        setCustomSections(v);
+      },
+      setCover: (v) => {
+        applied.cover = v;
+        setCover(v);
+      },
+      setRevisionRows: (v) => {
+        applied.revisionRows = v;
+        setRevisionRows(v);
+      },
+      setCtx: (v) => {
+        applied.ctx = v;
+        setCtx(v);
+      },
+      setSectionOverrides: (v) => {
+        applied.sectionOverrides = v;
+        setSectionOverrides(v);
+      },
+    });
+    const appliedCtx = (applied.ctx || ctx) as OmBuilderContext;
+    keptHoldRef.current = persistableDraftFingerprint({
+      fields: applied.fields as typeof fields,
+      customSections: applied.customSections as typeof customSections,
+      sectionOverrides: applied.sectionOverrides as typeof sectionOverrides,
+      cover: applied.cover as typeof cover,
+      revisionRows: applied.revisionRows as typeof revisionRows,
+      mediaMap: applied.mediaMap as typeof mediaMap,
+      ctxPersist: {
+        documentNumber: appliedCtx.documentNumber,
+        projectType: appliedCtx.projectType,
+        docType: appliedCtx.docType,
+        wetTemplateId: appliedCtx.wetTemplateId,
+        psTemplateId: appliedCtx.psTemplateId,
+        wspTemplateId: appliedCtx.wspTemplateId,
+        blankDocument: appliedCtx.blankDocument,
+        ...(persistableBodyFontSize(appliedCtx.bodyFontSize)
+          ? { bodyFontSize: persistableBodyFontSize(appliedCtx.bodyFontSize) }
+          : {}),
+      },
+    });
+    markBuilderEdited();
+    // The held record and its mark stay until a save of this book lands: a reload before then
+    // opens the saved book and offers the copy again.
+    keptHeldDocRef.current = heldCopy.documentNumber;
+    setHeldCopy(null);
+  }, [heldCopy, ctx]);
+
   const setField = useCallback((id: string, value: string) => {
     setFields((prev) => ({ ...prev, [id]: value }));
-  }, []);
-
-  const handleDocumentNumberChange = useCallback((n: string) => {
-    setCtx((prev) => {
-      if (!prev) return prev;
-      const next = { ...prev, documentNumber: n };
-      try {
-        localStorage.setItem('mci_om_context', JSON.stringify(next));
-      } catch {
-        
-      }
-      return next;
-    });
   }, []);
 
   const renameSection = useCallback((id: string, title: string) => {
@@ -1755,6 +1960,17 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     <OmBuilderCanvas
       checkPanel={
         <>
+        {heldCopy ? (
+          <OmHeldCopyNotice
+            kind={heldCopy.kind}
+            documentNumber={heldCopy.documentNumber}
+            heldBytes={heldCopy.bytes}
+            onDismiss={() => setHeldCopy(null)}
+            onDownloaded={() => setHeldCopy(null)}
+            canKeep={heldCopy.canKeep}
+            onKeep={keepHeldVersion}
+          />
+        ) : null}
         {newerCopyNotice}
         <OmCheckPanel
           key={ctx.documentNumber}
@@ -1790,7 +2006,6 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       sectionOverrides={sectionOverrides}
       setSectionOverrides={setSectionOverrides}
       setCtx={setCtx}
-      handleDocumentNumberChange={handleDocumentNumberChange}
       handleAddSection={handleAddSection}
       handleDeleteCustom={handleDeleteCustom}
       handleMoveCustom={handleMoveCustom}

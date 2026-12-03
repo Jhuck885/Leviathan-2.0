@@ -63,9 +63,11 @@ function writeKey(key: string, value: string, openDoc?: string): boolean {
   return writeWithRoom(localStorage, () => localStorage.setItem(key, value), { openDoc });
 }
 
-function readJson(key: string): unknown {
+type ReadKey = (key: string) => string | null;
+
+function readJson(key: string, read?: ReadKey): unknown {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = read ? read(key) : localStorage.getItem(key);
     if (!raw) return null;
     return JSON.parse(raw);
   } catch {
@@ -108,13 +110,14 @@ function coverImage(cover: unknown): string {
 
 export function applyLocalDraftSidecars<T extends { fields?: Record<string, string>; customSections?: unknown; cover?: unknown; revisionRows?: unknown; sectionOverrides?: unknown; ctx?: unknown; savedAt?: string }>(
   documentNumber: string,
-  draft: T | null
+  draft: T | null,
+  read?: ReadKey
 ): T | null {
   if (typeof window === 'undefined') return draft;
   const doc = String(documentNumber || '').trim();
   if (!doc) return draft;
-  const customs = readJson('mci_om_customs_' + doc);
-  const pack = readJson('mci_om_fields_' + doc) as {
+  const customs = readJson('mci_om_customs_' + doc, read);
+  const pack = readJson('mci_om_fields_' + doc, read) as {
     fields?: Record<string, string>;
     cover?: unknown;
     revisionRows?: unknown;
@@ -145,7 +148,7 @@ export function applyLocalDraftSidecars<T extends { fields?: Record<string, stri
     if (pack.ctx && !base.ctx) next.ctx = pack.ctx as T['ctx'];
   }
   try {
-    const img = localStorage.getItem(coverImageKey(doc)) || '';
+    const img = (read ? read(coverImageKey(doc)) : localStorage.getItem(coverImageKey(doc))) || '';
     if (img.length > 32) {
       const cover =
         next.cover && typeof next.cover === 'object' ? { ...(next.cover as Record<string, unknown>) } : {};

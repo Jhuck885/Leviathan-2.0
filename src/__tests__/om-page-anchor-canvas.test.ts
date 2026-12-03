@@ -46,8 +46,7 @@ async function mountCanvas(customSections: Record<number, CustomSection[]>, sect
   const props = {
     ctx, fields: tpl.emptyFieldMap(), setField: noop, customSections, setCustomSections: noop,
     mediaMap: {}, onMediaChange: noop, cover: emptyCover(), setCover: noop, revisionRows: [], setRevisionRows: noop,
-    sectionOverrides, setSectionOverrides: noop, setCtx: noop,
-    handleDocumentNumberChange: noop, handleAddSection: (_m: number, data: AddSectionPayload) => added.push(data), handleDeleteCustom: noop, handleMoveCustom: noop, canMove: () => false,
+    sectionOverrides, setSectionOverrides: noop, setCtx: noop, handleAddSection: (_m: number, data: AddSectionPayload) => added.push(data), handleDeleteCustom: noop, handleMoveCustom: noop, canMove: () => false,
     extraMajors, openMajors, openSubs, setOpenMajors: noop, setOpenSubs: noop,
     toggleMajor: noop, toggleSub: noop, hideIds: noop, renameSection: noop, deleteSection: noop,
     showPreview: false, previewRef: { current: null }, buildPreviewHTML: () => '', generatePreview: noop, generatePdf: noop, saveDraft: noop,

@@ -202,15 +202,17 @@ describe('server clock (PR #79 r6 S1)', () => {
     const f = loadClockShift({ serverDate: new Date(now - 120_000).toUTCString(), sentAt: now - 50, receivedAt: now });
     expect(Math.abs(f + 120_000)).toBeLessThan(1_100);
   });
-  it('resolveDraftForLoad compares in server time with the shift, and as before without it', async () => {
+  it('resolveDraftForLoad keeps the saved book; a local copy never wins when the server has it', async () => {
     const { resolveDraftForLoad, localCopyWins } = await import('@/lib/om-draft-merge');
     const local = { fields: { a: 'local' }, savedAt: '2026-10-21T18:00:00.000Z' };
     const server = { fields: { a: 'server' }, updatedAt: '2026-10-21T18:04:50.000Z' };
     expect(resolveDraftForLoad(server, local)?.fields).toEqual({ a: 'server' });
-    expect(resolveDraftForLoad(server, local, 300_000)?.fields).toEqual({ a: 'local' });
+    expect(resolveDraftForLoad(server, local, 300_000)?.fields).toEqual({ a: 'server' });
     expect(localCopyWins(server, local)).toBe(false);
-    expect(localCopyWins(server, local, 300_000)).toBe(true);
+    expect(localCopyWins(server, local, 300_000)).toBe(false);
     expect(localCopyWins(null, local)).toBe(true);
     expect(localCopyWins(server, null)).toBe(false);
+    expect(localCopyWins(server, local, 0, { identityChange: true })).toBe(false);
+    expect(localCopyWins(server, { ...local, savedAt: '2026-10-21T18:10:00.000Z' }, 0, { identityChange: true })).toBe(true);
   });
 });

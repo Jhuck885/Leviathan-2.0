@@ -23,6 +23,8 @@ import { NEWER_COPY_TITLE, NEWER_ELSEWHERE_MESSAGE, newerNoticeTakesFocus } from
 import { BOOK_STALE_CODE, BOOK_STALE_MESSAGE } from '@/lib/book-access';
 import { OM_AUTOSAVE_EVENT } from '@/lib/om-builder-autosave';
 import { RenameDocumentDialog } from '@/components/RenameDocumentDialog';
+import { heldCopyNotice, readHeldCopy } from '@/lib/om-local-book-cache';
+import { SAVE_TONE_OK_MS } from '@/lib/om-save-status-tone';
 
 const media = vi.hoisted(() => ({ throwOnce: false }));
 vi.mock('@/lib/om-media', async (importOriginal) => {
@@ -635,7 +637,7 @@ describe('PR #79 r6 M1: a landed save that carried someone else\'s held work cle
     return mark;
   };
 
-  it("B opens X (A's edit loads from this browser), nothing posts by itself; B's Change # in the open builder saves A's edit, clears A's mark and goes through", async () => {
+  it("B opens X (the saved book, not A's held edit), nothing posts by itself; B's Change # saves the saved book and the rename goes through", async () => {
     await aHoldsX();
     getDraft = { fields: { r0aField: 'older server copy' }, ctx: { documentNumber: X, projectType: 'TRT' }, updatedAt: '2026-01-01T00:00:00.000Z' };
     await open(X, { email: B_MAIL });
@@ -660,8 +662,10 @@ describe('PR #79 r6 M1: a landed save that carried someone else\'s held work cle
     await until(() => renames.length > 0 || !!dialogHost.querySelector('p.text-red-700'), 'the dialog outcome');
     const err = dialogHost.querySelector('p.text-red-700')?.textContent || '';
     expect(err).toBe('');
-    expect(posts.map(fieldOf)).toEqual(['A held edit']);
+    expect(posts.map(fieldOf)).toEqual(['older server copy']);
     expect(localStorage.getItem(owedServerSaveKey(X))).toBeNull();
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
+    expect(fieldOf(JSON.parse(readHeldCopy((k) => localStorage.getItem(k), X)!.keys['mci_om_draft_']))).toBe('A held edit');
     expect(renames).toEqual([{ from: X, to: Z, ctx: expect.any(Object) }]);
     act(() => dialogRoot.unmount());
   });
@@ -815,15 +819,16 @@ describe('PR #79 r7 T19C: a save that writes over A\'s held copy here takes A\'s
     }
   });
 
-  it("nothing written over, nothing dropped: B opens X (newer server copy) and closes without saving (AutoSave off): A's mark and held copy stay", async () => {
-    const mark = await aHoldsX();
+  it("B opens X (the saved book) and closes without saving (AutoSave off): A's work is set aside, not applied, and can still be recovered", async () => {
+    await aHoldsX();
     newerServer();
     await open(X, { email: B_MAIL });
     await flush(300);
     await closeBuilder();
     expect(posts).toHaveLength(0);
-    expect(localStorage.getItem(owedServerSaveKey(X))).toBe(mark);
-    expect(fieldOf(JSON.parse(localDraft(X) || '{}'))).toBe('A held edit');
+    expect(localStorage.getItem(owedServerSaveKey(X))).toBeNull();
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
+    expect(fieldOf(JSON.parse(readHeldCopy((k) => localStorage.getItem(k), X)!.keys['mci_om_draft_']))).toBe('A held edit');
   });
 
   it("B's screen carries A's held work (loaded from A's copy): keeping B's copy here keeps A's mark until a save lands", async () => {
@@ -838,18 +843,22 @@ describe('PR #79 r7 T19C: a save that writes over A\'s held copy here takes A\'s
     expect(localStorage.getItem(owedServerSaveKey(X))).toBe(mark);
   });
 
-  it("my own mark is never dropped when my copy is written over (only another person's): a failed save keeps it owed", async () => {
+  it("a newer server copy on open sets this browser's unsaved copy aside; a failed save of the saved book does not destroy the held copy", async () => {
     await open(X, { status: 503, email: B_MAIL });
     expect(await save()).toEqual({ kind: 'held' });
+    editLocalCopy(X, 'my unsaved edit');
     await closeBuilder();
-    const mark = localStorage.getItem(owedServerSaveKey(X));
-    expect(mark).not.toBeNull();
+    expect(localStorage.getItem(owedServerSaveKey(X))).not.toBeNull();
     newerServer();
     postReplies = [{ status: 500, body: { error: 'down' } }, { status: 500, body: { error: 'down' } }];
     await open(X, { email: B_MAIL });
-    await until(() => posts.length >= 1, 'my owed save');
     await flush(300);
-    expect(localStorage.getItem(owedServerSaveKey(X))).toBe(mark);
+    expect(posts).toHaveLength(0);
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
+    expect(fieldOf(JSON.parse(readHeldCopy((k) => localStorage.getItem(k), X)!.keys['mci_om_draft_']))).toBe('my unsaved edit');
+    expect((await save()).kind).not.toBe('saved');
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
+    expect(fieldOf(JSON.parse(readHeldCopy((k) => localStorage.getItem(k), X)!.keys['mci_om_draft_']))).toBe('my unsaved edit');
   });
 
   const renameInBuilder = async (Z: string) => {
@@ -881,16 +890,18 @@ describe('PR #79 r7 T19C: a save that writes over A\'s held copy here takes A\'s
     expect(localStorage.getItem(owedServerSaveKey(Z))).toBeNull();
   });
 
-  it("nothing is dropped while who is signed in is not known: a failed save with no session keeps A's mark", async () => {
-    const mark = await aHoldsX();
+  it("a failed save with no session does not apply or destroy A's set-aside copy", async () => {
+    await aHoldsX();
     newerServer();
     postReplies = [{ status: 500, body: { error: 'down' } }, { status: 500, body: { error: 'down' } }];
     await open(X);
     await flush(300);
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
     if (posts.length === 0) expect((await save()).kind).toBe('browser-only');
     await flush(200);
     expect(posts.length).toBeGreaterThanOrEqual(1);
-    expect(localStorage.getItem(owedServerSaveKey(X))).toBe(mark);
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
+    expect(fieldOf(JSON.parse(readHeldCopy((k) => localStorage.getItem(k), X)!.keys['mci_om_draft_']))).toBe('A held edit');
   });
 
   it("a mark left at sign-in records the copy that holds its work: B opens it from this browser and a failed save keeps it", async () => {
@@ -976,7 +987,7 @@ describe('PR #79 r6 S1: hold lift and load compare in server time (Date header)'
     nav.restore();
   });
 
-  it('T18N: this tab 300 s slow, own save just before the hold, nothing saved elsewhere: no notice, reloads; the reload keeps the held edit and sends it', async () => {
+  it('T18N: this tab 300 s slow, own save just before the hold, nothing saved elsewhere: no notice, reloads; the reload opens the saved book and sets the held edit aside', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     vi.setSystemTime(B0);
     serverSkewMs = 300_000;
@@ -993,7 +1004,7 @@ describe('PR #79 r6 S1: hold lift and load compare in server time (Date header)'
     expect(notice()).toBeNull();
     expect(nav.count()).toBe(1);
     nav.restore();
-    // The reload: this browser's copy (own held edit) is newer in server time and is kept and sent.
+    // The reload: the saved book opens; the held edit is set aside and is not sent by itself.
     await closeBuilder();
     getStatus = 200;
     window.history.replaceState({}, '', '/om-builder?doc=' + X);
@@ -1003,8 +1014,10 @@ describe('PR #79 r6 S1: hold lift and load compare in server time (Date header)'
       root = createRoot(host);
       root.render(createElement(OmBuilder));
     });
-    await untilRounds(() => results.length >= 2, 'the owed save after the reload');
-    expect(posts.map(fieldOf)).toEqual(['own held edit']);
+    await untilRounds(() => heldCopyNotice(localStorage, X) === 'kept' || posts.length > 0, 'the open after reload');
+    expect(posts).toHaveLength(0);
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
+    expect(fieldOf(JSON.parse(readHeldCopy((k) => localStorage.getItem(k), X)!.keys['mci_om_draft_']))).toBe('own held edit');
     expect(localStorage.getItem(owedServerSaveKey(X))).toBeNull();
   });
 
@@ -1179,19 +1192,35 @@ describe('real OmBuilder: save status colour and the save overlay (spec rev1 + a
 
   it('through the whole 2 s green window the status text is there AND green; a new save never leaves green on an empty line', async () => {
     const SAVED = 'Draft saved. Open this number again any time.';
-    const textAndGreenFor2s = async () => {
-      const t0 = Date.now();
-      for (const at of [20, 700, 1400]) {
-        await flush(Math.max(0, at - (Date.now() - t0)));
-        expect(Date.now() - t0).toBeLessThan(1950); // still inside the 2 s window
+    // The 2 s timer starts inside the save, before save() returns. Time from before that
+    // save. A clock started after save() under-counts by the render (1926 ms seen on CI),
+    // so a sample at 700 ms lands after green has gone back while the saved text is still
+    // there. Green cannot end sooner than 2 s after tStart. A sample that would land at
+    // or past that is not taken. The text and text-success checks stay for every sample
+    // that is still inside the window.
+    const textAndGreenWhileWindow = async (tStart: number) => {
+      let saw = false;
+      for (const at of [0, 700, 1400]) {
+        const elapsed = Date.now() - tStart;
+        const wait = at - elapsed;
+        if (wait > 0) {
+          if (elapsed + wait >= SAVE_TONE_OK_MS) break;
+          await flush(wait);
+        }
+        if (Date.now() - tStart >= SAVE_TONE_OK_MS) break;
+        expect(Date.now() - tStart).toBeLessThan(SAVE_TONE_OK_MS);
         expect(statusLine()!.textContent).toBe(SAVED);
         expect(statusLine()!.className).toContain('text-success');
+        saw = true;
       }
+      expect(saw).toBe(true);
     };
     await open(X);
+    const first = Date.now();
     expect(await save()).toEqual({ kind: 'saved', drive: false });
-    await textAndGreenFor2s();
+    await textAndGreenWhileWindow(first);
     // A second save starts while the line is still green: the line empties while it runs, so it is not green then.
+    expect(Date.now() - first).toBeLessThan(SAVE_TONE_OK_MS);
     expect(statusLine()!.className).toContain('text-success');
     const d = deferred();
     postReplies = [d.promise];
@@ -1202,11 +1231,12 @@ describe('real OmBuilder: save status colour and the save overlay (spec rev1 + a
     await flush(20);
     expect(statusLine()!.textContent).toBe('');
     expect(statusLine()!.className).not.toContain('text-success');
+    const second = Date.now();
     d.resolve({ status: 200, body: { ok: true, source: 'db' } });
     await act(async () => {
       await r;
     });
-    await textAndGreenFor2s();
+    await textAndGreenWhileWindow(second);
   }, 15000);
 
   it('a long failure reason wraps to two lines instead of being cut off', async () => {
@@ -1385,7 +1415,7 @@ describe('the newer-copy notice takes focus only after a save the person or the 
     ed.remove();
   });
 
-  it('a book that opens already stale (its unsent copy refused by the sync on open) focuses the notice', async () => {
+  it('a book that opens with an unsent local copy opens the saved book and does not sync that copy', async () => {
     const serverAt = '2026-11-18T10:00:00.000Z';
     getDraft = { fields: { r0aField: 'server copy' }, ctx: { documentNumber: X, projectType: 'TRT' }, updatedAt: serverAt, serverVersion: serverAt };
     localStorage.setItem('mci_om_draft_' + X, JSON.stringify({ documentNumber: X, ctx: { documentNumber: X, projectType: 'TRT' }, fields: { r0aField: 'kept here, never sent' }, status: 'draft', savedAt: new Date().toISOString() }));
@@ -1393,10 +1423,11 @@ describe('the newer-copy notice takes focus only after a save the person or the 
     localStorage.setItem('mci_carta_autosave', '1');
     postReplies = [STALE];
     await open(X);
-    await until(() => !!box(), 'the notice');
-    await flush(50);
-    expect((posts[0] as { baseVersion?: string }).baseVersion).toBe('2026-11-18T09:00:00.000Z');
-    expect(document.activeElement).toBe(box());
+    await flush(400);
+    expect(posts).toHaveLength(0);
+    expect(box()).toBeNull();
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
+    expect(fieldOf(JSON.parse(readHeldCopy((k) => localStorage.getItem(k), X)!.keys['mci_om_draft_']))).toBe('kept here, never sent');
   });
 });
 
@@ -1452,5 +1483,232 @@ describe('a same-number field change rewrites the row: the page saves on the ver
     });
     expect(posts.length).toBe(1);
     expect(lastBase()).toBe(V2);
+  });
+});
+
+describe('Keep my version: newer unsaved work on the same book (real OmBuilder)', () => {
+  const T0 = () => new Date(Date.now() - 60_000).toISOString();
+  const storedFields = { r0aField: 'saved text', other: 'same' };
+  const serverBook = (ctx: Record<string, unknown> = { documentNumber: X, projectType: 'TRT' }, updatedAt = T0()) => {
+    getDraft = { fields: { ...storedFields }, ctx, updatedAt };
+  };
+  const plantLocal = (o: { ctx?: Record<string, unknown>; savedAt?: string } = {}) => {
+    localStorage.setItem(
+      'mci_om_draft_' + X,
+      JSON.stringify({
+        documentNumber: X,
+        ctx: o.ctx ?? { documentNumber: X, projectType: 'TRT' },
+        fields: { r0aField: 'my unsaved edit', other: 'same' },
+        savedAt: o.savedAt ?? new Date().toISOString(),
+      })
+    );
+  };
+  const held = () => document.querySelector('[data-testid="om-held-copy"]') as HTMLElement | null;
+  const heldButton = (text: string) => [...(held()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === text) as HTMLButtonElement | undefined;
+  const heldEdit = () => fieldOf(JSON.parse(readHeldCopy((k) => localStorage.getItem(k), X)!.keys['mci_om_draft_']));
+
+  it('a newer copy of the same book, same template: the saved book opens, the copy is offered and not lost, nothing posts', async () => {
+    serverBook();
+    const row = JSON.stringify(getDraft);
+    plantLocal();
+    await open(X);
+    await flush(300);
+    expect(held()).not.toBeNull();
+    expect(held()!.textContent).toContain('Unsaved changes found in this browser');
+    expect([...held()!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Dismiss', 'Download copy', 'Keep my version']);
+    expect(posts).toHaveLength(0);
+    expect(JSON.stringify(getDraft)).toBe(row);
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
+    expect(heldEdit()).toBe('my unsaved edit');
+  });
+
+  it('open without clicking Keep leaves the saved row byte-identical: a save then writes the stored payload, not the copy', async () => {
+    serverBook();
+    const row = JSON.stringify(getDraft);
+    plantLocal();
+    await open(X);
+    await flush(300);
+    expect(await save()).toMatchObject({ kind: 'saved' });
+    expect(posts).toHaveLength(1);
+    expect((posts[0] as { fields: Record<string, string> }).fields).toEqual(storedFields);
+    expect(JSON.stringify(getDraft)).toBe(row);
+    expect(heldEdit()).toBe('my unsaved edit');
+  });
+
+  it('Keep my version loads the copy as unsaved edits (nothing posts), and the person\'s own Save writes exactly their edits', async () => {
+    serverBook();
+    plantLocal();
+    await open(X);
+    await flush(300);
+    await act(async () => heldButton('Keep my version')!.click());
+    await flush(100);
+    expect(held()).toBeNull();
+    expect(posts).toHaveLength(0);
+    // Still kept in this browser until a save lands: Keep never deletes the held record or its mark.
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
+    expect(heldEdit()).toBe('my unsaved edit');
+    expect(await save()).toMatchObject({ kind: 'saved' });
+    expect(posts).toHaveLength(1);
+    expect(heldCopyNotice(localStorage, X)).toBeNull();
+    const body = posts[0] as { fields: Record<string, string>; ctx: Record<string, unknown> };
+    expect(body.fields).toEqual({ ...storedFields, r0aField: 'my unsaved edit' });
+    expect(body.ctx.projectType).toBe('TRT');
+    expect(body.ctx.documentNumber).toBe(X);
+  });
+
+  it('Dismiss hides it without losing it: the notice returns on the next open until the person acts', async () => {
+    serverBook();
+    plantLocal();
+    await open(X);
+    await flush(300);
+    await act(async () => heldButton('Dismiss')!.click());
+    expect(held()).toBeNull();
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
+    await closeBuilder();
+    expect(posts).toHaveLength(0);
+    await open(X);
+    await flush(300);
+    expect(held()).not.toBeNull();
+    expect(heldButton('Keep my version')).toBeTruthy();
+    await act(async () => heldButton('Keep my version')!.click());
+    await flush(100);
+    expect(await save()).toMatchObject({ kind: 'saved' });
+    expect(fieldOf(posts[0])).toBe('my unsaved edit');
+  });
+
+  it('after Keep my version and a reload without Save: the held record is still here, the saved book opens, and the copy is offered again', async () => {
+    serverBook();
+    plantLocal();
+    await open(X);
+    await flush(300);
+    await act(async () => heldButton('Keep my version')!.click());
+    await flush(1500);
+    expect(held()).toBeNull();
+    // Until a save lands, the held record stays in this browser.
+    expect(heldEdit()).toBe('my unsaved edit');
+    await closeBuilder();
+    expect(posts).toHaveLength(0);
+    await open(X);
+    await flush(300);
+    expect(held()).not.toBeNull();
+    expect(heldButton('Keep my version')).toBeTruthy();
+    expect(heldEdit()).toBe('my unsaved edit');
+    expect(posts).toHaveLength(0);
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
+  }, 30000);
+
+  it('after Keep my version and Save: the saved row has the edit and the held copy is no longer owed (its mark is cleared)', async () => {
+    serverBook();
+    plantLocal();
+    await open(X);
+    await flush(300);
+    await act(async () => heldButton('Keep my version')!.click());
+    await flush(100);
+    expect(heldCopyNotice(localStorage, X)).toBe('kept');
+    expect(await save()).toMatchObject({ kind: 'saved' });
+    expect(posts).toHaveLength(1);
+    expect(fieldOf(posts[0])).toBe('my unsaved edit');
+    expect(heldCopyNotice(localStorage, X)).toBeNull();
+  }, 30000);
+
+  it('with AutoSave on, the kept version is not sent by the timer: only the person\'s own Save writes it', async () => {
+    serverBook();
+    plantLocal();
+    await open(X);
+    await flush(300);
+    localStorage.setItem('mci_carta_autosave', '1');
+    await act(async () => heldButton('Keep my version')!.click());
+    await flush(10_800);
+    expect(posts).toHaveLength(0);
+    expect(await save()).toMatchObject({ kind: 'saved' });
+    expect(posts).toHaveLength(1);
+    expect(fieldOf(posts[0])).toBe('my unsaved edit');
+  }, 30000);
+
+  it('turning AutoSave on after Keep my version does not send the kept version: only the person\'s own Save writes it', async () => {
+    serverBook();
+    plantLocal();
+    await open(X);
+    await flush(300);
+    await act(async () => heldButton('Keep my version')!.click());
+    await flush(300);
+    localStorage.setItem('mci_carta_autosave', '1');
+    await act(async () => {
+      window.dispatchEvent(new Event(OM_AUTOSAVE_EVENT));
+    });
+    await flush(10_800);
+    expect(posts).toHaveLength(0);
+    expect(await save()).toMatchObject({ kind: 'saved' });
+    expect(posts).toHaveLength(1);
+    expect(fieldOf(posts[0])).toBe('my unsaved edit');
+  }, 30000);
+
+  it('a save owed from before does not send the kept version when Keep my version puts it on screen', async () => {
+    serverBook();
+    plantLocal();
+    await open(X);
+    await flush(300);
+    // A save of this book became owed while the notice was up (for example a failed Save).
+    markOwedServerSave(X, localStorage, 1);
+    await act(async () => heldButton('Keep my version')!.click());
+    await flush(1500);
+    expect(posts).toHaveLength(0);
+    expect(held()).toBeNull();
+    expect(await save()).toMatchObject({ kind: 'saved' });
+    expect(posts).toHaveLength(1);
+    expect(fieldOf(posts[0])).toBe('my unsaved edit');
+  }, 30000);
+
+  it('quota failure: the notice does not say it was kept, the live copy stays, and Keep my version still puts it back', async () => {
+    serverBook();
+    plantLocal();
+    const realSet = Storage.prototype.setItem;
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) {
+      if (String(k).startsWith('mci_om_held_copy_')) {
+        const err = new Error('QuotaExceededError');
+        err.name = 'QuotaExceededError';
+        throw err;
+      }
+      return realSet.call(this, k, v);
+    });
+    try {
+      await open(X);
+      await flush(300);
+      expect(held()!.getAttribute('data-kind')).toBe('failed');
+      expect(held()!.textContent).not.toContain('still kept');
+      expect(localDraft(X)).not.toBeNull();
+      expect(posts).toHaveLength(0);
+      await act(async () => heldButton('Keep my version')!.click());
+      await flush(100);
+      expect(await save()).toMatchObject({ kind: 'saved' });
+      expect(fieldOf(posts[0])).toBe('my unsaved edit');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('a copy no newer than the saved book: the saved book opens, set aside, download only (no Keep my version)', async () => {
+    serverBook({ documentNumber: X, projectType: 'TRT' }, new Date(Date.now() + 60_000).toISOString());
+    plantLocal();
+    await open(X);
+    await flush(300);
+    expect(held()).not.toBeNull();
+    expect([...held()!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Dismiss', 'Download copy']);
+    expect(posts).toHaveLength(0);
+    expect(await save()).toMatchObject({ kind: 'saved' });
+    expect((posts[0] as { fields: Record<string, string> }).fields).toEqual(storedFields);
+  });
+
+  it('a copy of another template (the Cortex case): set aside, download only, never applied', async () => {
+    serverBook({ documentNumber: X, projectType: 'TRT', wetTemplateId: 'plh-goby' });
+    plantLocal({ ctx: { documentNumber: X, projectType: 'TRT', wetTemplateId: 'ro-template' } });
+    await open(X);
+    await flush(300);
+    expect(held()).not.toBeNull();
+    expect(held()!.textContent).not.toContain('Keep my version');
+    expect(held()!.textContent).toContain('Browser copy set aside');
+    expect(await save()).toMatchObject({ kind: 'saved' });
+    expect((posts[0] as { fields: Record<string, string> }).fields).toEqual(storedFields);
+    expect(heldEdit()).toBe('my unsaved edit');
   });
 });

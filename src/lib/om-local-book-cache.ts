@@ -292,8 +292,15 @@ export function writeWithRoom(store: Store, write: () => void, opts: PruneOption
 }
 
 /** File > Blank document cleared this book in this browser only; the server keeps its copy until Save Draft. */
-export function markBlankUnsaved(store: Pick<Storage, 'setItem'>, doc: string): void {
+/**
+ * The identity the book had when Blank Doc cleared it (om-book-identity identitySignature): the save
+ * of that blank sends it as the explicit identity change, so the server accepts the switch to blank.
+ */
+export const BLANK_FROM_PREFIX = 'mci_om_blank_from_';
+
+export function markBlankUnsaved(store: Pick<Storage, 'setItem'>, doc: string, fromIdentity?: string): void {
   store.setItem(BLANK_UNSAVED_PREFIX + doc.trim(), String(Date.now()));
+  if (fromIdentity) store.setItem(BLANK_FROM_PREFIX + doc.trim(), fromIdentity);
 }
 
 export function isBlankUnsaved(read: (key: string) => string | null, doc: string): boolean {
@@ -304,9 +311,20 @@ export function isBlankUnsaved(read: (key: string) => string | null, doc: string
   }
 }
 
+/** The identity Blank Doc changed `doc` from, while that blank is not saved yet ('' when none). */
+export function blankFromIdentity(read: (key: string) => string | null, doc: string): string {
+  try {
+    if (!isBlankUnsaved(read, doc)) return '';
+    return read(BLANK_FROM_PREFIX + doc.trim()) || '';
+  } catch {
+    return '';
+  }
+}
+
 export function clearBlankUnsaved(store: Pick<Storage, 'removeItem'>, doc: string): void {
   try {
     store.removeItem(BLANK_UNSAVED_PREFIX + doc.trim());
+    store.removeItem(BLANK_FROM_PREFIX + doc.trim());
   } catch {
     // nothing to clear
   }
@@ -349,11 +367,136 @@ export function pictureCount(map: unknown): number {
  * server copy. Owed-save marks are the caller's (clearOwedServerSave).
  */
 export function dropLocalBookCopy(store: Pick<Storage, 'removeItem'>, doc: string): void {
-  for (const prefix of [...COPY_PREFIXES, SYNCED_PREFIX, BLANK_UNSAVED_PREFIX]) {
+  for (const prefix of [...COPY_PREFIXES, SYNCED_PREFIX, BLANK_UNSAVED_PREFIX, BLANK_FROM_PREFIX]) {
     try {
       store.removeItem(prefix + doc);
     } catch {
       // removing never fails in practice
     }
   }
+}
+
+/** A local copy put aside because its template identity differs from the server copy's (see om-book-identity). */
+export const HELD_COPY_PREFIX = 'mci_om_held_copy_';
+const HELD_KEYS = ['mci_om_draft_', 'mci_om_fields_', 'mci_om_customs_', 'mci_om_media_', 'mci_om_coverimg_'];
+
+/**
+ * Puts this browser's copy of `doc` aside under HELD_COPY_PREFIX + doc: it is never applied, merged
+ * or sent, and a save owed for it is no longer owed. The copy's keys are kept as they were.
+ * The held record is written and read back before the live keys are dropped. On a quota (or verify)
+ * failure the live keys stay, and the result is failed so the notice does not say the copy was kept.
+ */
+export type HeldCopyKind = 'kept' | 'failed';
+export type SetAsideResult = { stored: HeldCopyKind; held: string } | false;
+
+export function setAsideLocalCopy(store: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>, doc: string, heldAt = Date.now()): SetAsideResult {
+  const d = doc.trim();
+  if (!d) return false;
+  const keys: Record<string, string> = {};
+  for (const prefix of HELD_KEYS) {
+    try {
+      const raw = store.getItem(prefix + d);
+      if (raw !== null) keys[prefix] = raw;
+    } catch {
+      // unreadable: nothing to keep for this key
+    }
+  }
+  if (!Object.keys(keys).length) return false;
+  const held = JSON.stringify({ documentNumber: d, heldAt: new Date(heldAt).toISOString(), keys });
+  try {
+    store.setItem(HELD_COPY_PREFIX + d, held);
+  } catch {
+    // The live keys stay. The honest notice can still offer these bytes for this visit.
+    try {
+      store.setItem(HELD_NOTICE_PREFIX + d, 'failed');
+    } catch {
+      // no room for the mark
+    }
+    return { stored: 'failed', held };
+  }
+  // Only drop the live keys after the held record is actually there and matches what we wrote.
+  let kept = false;
+  try {
+    kept = store.getItem(HELD_COPY_PREFIX + d) === held;
+  } catch {
+    kept = false;
+  }
+  if (!kept) {
+    try {
+      store.removeItem(HELD_COPY_PREFIX + d);
+    } catch {
+      // could not clear a bad write
+    }
+    try {
+      store.setItem(HELD_NOTICE_PREFIX + d, 'failed');
+    } catch {
+      // no room for the mark
+    }
+    return { stored: 'failed', held };
+  }
+  dropLocalBookCopy(store, d);
+  try {
+    store.removeItem(OWED_PREFIX + d);
+    store.setItem(HELD_NOTICE_PREFIX + d, 'kept');
+  } catch {
+    // nothing owed, or no room for the notice mark
+  }
+  return { stored: 'kept', held };
+}
+
+/** 'kept' or 'failed' until the person has the file (or has dismissed a failed notice with nothing to download). 'downloaded' after a successful download, 'restored' after Keep my version. */
+const HELD_NOTICE_PREFIX = 'mci_om_held_notice_';
+
+/** Whether the set-aside notice should show for `doc`. The mark is not used up by reading it. */
+export function heldCopyNotice(read: ((key: string) => string | null) | Pick<Storage, 'getItem'>, doc: string): HeldCopyKind | null {
+  try {
+    const get = typeof read === 'function' ? read : (k: string) => read.getItem(k);
+    const key = doc.trim();
+    const mark = get(HELD_NOTICE_PREFIX + key);
+    if (mark === 'downloaded' || mark === 'restored') return null;
+    if (mark === 'failed') return 'failed';
+    if (mark === 'kept' || get(HELD_COPY_PREFIX + key)) return 'kept';
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * After a successful download (they have the file), after Keep my version put the copy into the
+ * editor ('restored'), or after dismissing a failed notice with nothing left to download.
+ */
+export function clearHeldCopyNotice(store: Pick<Storage, 'setItem'>, doc: string, mark: 'downloaded' | 'restored' = 'downloaded'): void {
+  try {
+    store.setItem(HELD_NOTICE_PREFIX + doc.trim(), mark);
+  } catch {
+    // no room for the mark: the next open may show the notice again
+  }
+}
+
+/** The exact bytes of the copy put aside, if this browser still has them. */
+export function readHeldCopyRaw(read: (key: string) => string | null, doc: string): string | null {
+  try {
+    return read(HELD_COPY_PREFIX + doc.trim());
+  } catch {
+    return null;
+  }
+}
+
+/** The copy of `doc` put aside, if any (raw keys as they were). */
+export function readHeldCopy(read: (key: string) => string | null, doc: string): { heldAt: string; keys: Record<string, string> } | null {
+  try {
+    const raw = readHeldCopyRaw(read, doc);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && parsed.keys ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The file "Download copy" offers: the exact held bytes, never applied onto the book. */
+export function heldCopyFile(heldBytes: string, documentNumber: string): { name: string; body: string; type: 'application/json' } {
+  const safe = documentNumber.trim().replace(/[^\w.\-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 120);
+  return { name: (safe || 'book') + '-browser-copy.json', body: heldBytes, type: 'application/json' };
 }

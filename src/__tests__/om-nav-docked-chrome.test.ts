@@ -67,7 +67,7 @@ function App({ d }) {
     ctx, fields, setField: (id, v) => setFields((p) => ({ ...p, [id]: v })), customSections, setCustomSections,
     mediaMap, onMediaChange: (id, m) => setMediaMap((p) => ({ ...p, [id]: m })), cover: emptyCover(), setCover: noop,
     revisionRows: defaultRevisionRows(c), createdAt: null, setRevisionRows: noop,
-    sectionOverrides: so, setSectionOverrides: setSo, setCtx, handleDocumentNumberChange: noop, handleAddSection: noop,
+    sectionOverrides: so, setSectionOverrides: setSo, setCtx, handleAddSection: noop,
     handleDeleteCustom: noop, handleMoveCustom: noop, handleChangeLevel: noop, canMove: () => false,
     extraMajors: builderExtraMajors(customSections, t, so.hidden), openMajors, openSubs, setOpenMajors, setOpenSubs,
     toggleMajor: (m) => setOpenMajors((p) => ({ ...p, [m]: !p[m] })), toggleSub: (k) => setOpenSubs((p) => ({ ...p, [k]: !p[k] })),

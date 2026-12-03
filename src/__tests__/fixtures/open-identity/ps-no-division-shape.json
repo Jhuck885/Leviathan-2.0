@@ -1,0 +1,2051 @@
+{
+ "documentNumber": "FIXTURE-SHAPE-OMM-REV0.2",
+ "ctx": {
+  "docType": "OMM",
+  "docTypeName": "O&M Manual",
+  "projectType": "PS",
+  "psTemplateId": "ps-go-by",
+  "blankDocument": false,
+  "sectionOverrides": {
+   "pages": {
+    "s6": "29",
+    "s7": "91",
+    "s8": "108",
+    "s9": "355",
+    "c1793650906848459": "488"
+   },
+   "hidden": [
+    "s2_5",
+    "s3_5",
+    "s4_6",
+    "s4_7",
+    "s1_5",
+    "s1_6",
+    "s11",
+    "s10",
+    "s3_1",
+    "s3_4",
+    "s4_1",
+    "s4_2",
+    "s4_3",
+    "s4_4",
+    "s1_7_2",
+    "s1_7_1",
+    "s1_7"
+   ],
+   "titles": {
+    "s1": "Introduction",
+    "s2": "Receiving and Installation",
+    "s11": "Appendix",
+    "s1_4": "Standard System Components",
+    "s1_5": "Receiving the Pump Station",
+    "s3_1": "Operations Alarms",
+    "s1_3_2": "Pump and Coupling Precautions"
+   },
+   "numbers": {
+    "s1": "1",
+    "s2": "3",
+    "s3": "5",
+    "s4": "6",
+    "s5": "7",
+    "s6": "8",
+    "s7": "9",
+    "s8": "10",
+    "s9": "11",
+    "s1_1": "1.1",
+    "s1_2": "1.2",
+    "s1_4": "1.5",
+    "s2_1": "3.2",
+    "s2_2": "3.3",
+    "s2_3": "3.4",
+    "s2_4": "3.5",
+    "s2_6": "3.6",
+    "s3_2": "5.1",
+    "s3_3": "5.2",
+    "s4_5": "6.1",
+    "s5_1": "7.1",
+    "s1_3_1": "1.4.1",
+    "s1_3_2": "1.4.2",
+    "s1_3_3": "1.4.3",
+    "s1_3_4": "1.4.4",
+    "s1_3_5": "1.4.5",
+    "s1_3_6": "1.4.6",
+    "parent:1.3": "1.4"
+   },
+   "omitToc": false,
+   "removedAfter": {
+    "s10": "s9",
+    "s11": "s10",
+    "s1_5": "c1793289343234643",
+    "s1_6": "s1_4",
+    "s2_5": "s2_4",
+    "s3_1": "s3",
+    "s3_4": "s3_3",
+    "s3_5": "s3_4",
+    "s4_1": "s4",
+    "s4_2": "s4",
+    "s4_3": "s4",
+    "s4_4": "s4",
+    "s4_6": "s4_5",
+    "s4_7": "s4_5",
+    "s1_7_1": "parent:1.7",
+    "s1_7_2": "s1_7_1",
+    "parent:1.7": "s1_4"
+   }
+  },
+  "documentNumber": "FIXTURE-SHAPE-OMM-REV0.2",
+  "client": "Test Client",
+  "description": "Shape fixture",
+  "projectNumber": "9999997",
+  "revision": "0.2",
+  "revisionLabel": ""
+ },
+ "fields": {
+  "s1": "Body s1",
+  "s4": "Body s4",
+  "s1_1": "Body s1-1",
+  "s1_2": "Body s1-2",
+  "s1_7": "Body s1-7",
+  "s2_1": "Body s2-1",
+  "s2_2": "Body s2-2",
+  "s2_3": "Body s2-3",
+  "s2_4": "Body s2-4",
+  "s2_5": "Body s2-5",
+  "s2_6": "Body s2-6",
+  "s3_2": "Body s3-2",
+  "s3_4": "Body s3-4",
+  "s4_1": "Body s4-1",
+  "s4_2": "Body s4-2",
+  "s4_3": "Body s4-3",
+  "s4_4": "Body s4-4",
+  "s4_5": "Body s4-5",
+  "s4_6": "Body s4-6",
+  "s4_7": "Body s4-7",
+  "s5_1": "Body s5-1",
+  "s1_3_1": "Body s1-3-1",
+  "s1_3_2": "Body s1-3-2",
+  "s1_3_3": "Body s1-3-3",
+  "s1_3_4": "Body s1-3-4",
+  "s1_3_5": "Body s1-3-5",
+  "s1_3_6": "Body s1-3-6",
+  "s1_7_1": "Body s1-7-1",
+  "s1_7_2": "Body s1-7-2"
+ },
+ "customSections": {
+  "1": [
+   {
+    "id": "c1794418043531852",
+    "level": 2,
+    "sectionNum": "1.3",
+    "insertAfter": "1.2",
+    "title": "Custom 1.3",
+    "content": "Custom body c1794418043531852"
+   },
+   {
+    "id": "c1794418255598808",
+    "level": 3,
+    "sectionNum": "1.3.1",
+    "insertAfter": "1.3",
+    "title": "Custom 1.3.1",
+    "content": "Custom body c1794418255598808"
+   },
+   {
+    "id": "c1794418273696151",
+    "level": 3,
+    "sectionNum": "1.3.2",
+    "insertAfter": "1.3.1",
+    "title": "Custom 1.3.2",
+    "content": "Custom body c1794418273696151"
+   }
+  ],
+  "2": [
+   {
+    "id": "c1793375444759703",
+    "level": 2,
+    "sectionNum": "3.1",
+    "insertAfter": "3",
+    "title": "Custom 3.1",
+    "content": "Custom body c1793375444759703"
+   }
+  ],
+  "3": [
+   {
+    "id": "c1793392924648389",
+    "level": 3,
+    "sectionNum": "5.2.1",
+    "insertAfter": "5.2",
+    "title": "Custom 5.2.1",
+    "content": "Custom body c1793392924648389"
+   },
+   {
+    "id": "c179339327570131",
+    "level": 3,
+    "sectionNum": "5.2.2",
+    "insertAfter": "5.2.1",
+    "title": "Custom 5.2.2",
+    "content": "Custom body c179339327570131"
+   },
+   {
+    "id": "c1793394215985933",
+    "level": 3,
+    "sectionNum": "5.2.3",
+    "insertAfter": "5.2.2",
+    "title": "Custom 5.2.3",
+    "content": "Custom body c1793394215985933"
+   },
+   {
+    "id": "c1793394249601915",
+    "level": 3,
+    "sectionNum": "5.2.4",
+    "insertAfter": "5.2.3",
+    "title": "Custom 5.2.4",
+    "content": "Custom body c1793394249601915"
+   },
+   {
+    "id": "c1793394281201831",
+    "level": 3,
+    "sectionNum": "5.2.5",
+    "insertAfter": "5.2.4",
+    "title": "Custom 5.2.5",
+    "content": "Custom body c1793394281201831"
+   },
+   {
+    "id": "c1793394423437451",
+    "level": 3,
+    "sectionNum": "5.2.6",
+    "insertAfter": "5.2.6",
+    "title": "Custom 5.2.6",
+    "content": "Custom body c1793394423437451"
+   },
+   {
+    "id": "c1793394459129503",
+    "level": 3,
+    "sectionNum": "5.2.7",
+    "insertAfter": "5.2.7",
+    "title": "Custom 5.2.7",
+    "content": "Custom body c1793394459129503"
+   },
+   {
+    "id": "c1793394583531713",
+    "level": 3,
+    "sectionNum": "5.2.8",
+    "insertAfter": "5.2.8",
+    "title": "Custom 5.2.8",
+    "content": "Custom body c1793394583531713"
+   },
+   {
+    "id": "c1793394660564623",
+    "level": 3,
+    "sectionNum": "5.2.9",
+    "insertAfter": "5.2.9",
+    "title": "Custom 5.2.9",
+    "content": "Custom body c1793394660564623"
+   }
+  ],
+  "4": [
+   {
+    "id": "c1793391719870755",
+    "level": 1,
+    "sectionNum": "4",
+    "insertAfter": "3.6",
+    "title": "Custom 4",
+    "content": "Custom body c1793391719870755"
+   }
+  ],
+  "10": [
+   {
+    "id": "c1793650906848459",
+    "level": 1,
+    "sectionNum": "12",
+    "insertAfter": "9",
+    "title": "Custom 12",
+    "content": ""
+   }
+  ],
+  "12": [
+   {
+    "id": "c1793633980442597",
+    "level": 3,
+    "sectionNum": "2.4.1",
+    "insertAfter": "2.5",
+    "title": "Custom 2.4.1",
+    "content": "Custom body c1793633980442597"
+   },
+   {
+    "id": "c1793374383695499",
+    "level": 2,
+    "sectionNum": "2.4",
+    "insertAfter": "2.4",
+    "title": "Custom 2.4",
+    "content": "Custom body c1793374383695499"
+   },
+   {
+    "id": "c1793300736391158",
+    "level": 1,
+    "sectionNum": "2",
+    "insertAfter": "1.8.2",
+    "title": "Custom 2",
+    "content": ""
+   },
+   {
+    "id": "c1793300781344652",
+    "level": 2,
+    "sectionNum": "2.1",
+    "insertAfter": "12",
+    "title": "Custom 2.1",
+    "content": "Custom body c1793300781344652"
+   },
+   {
+    "id": "c1793300838480910",
+    "level": 2,
+    "sectionNum": "2.2",
+    "insertAfter": "12.1",
+    "title": "Custom 2.2",
+    "content": "Custom body c1793300838480910"
+   },
+   {
+    "id": "c1793306038979856",
+    "level": 2,
+    "sectionNum": "2.3",
+    "insertAfter": "12.2",
+    "title": "Custom 2.3",
+    "content": "Custom body c1793306038979856"
+   }
+  ]
+ },
+ "mediaMap": {
+  "s6": {
+   "pdfs": [],
+   "alerts": [],
+   "images": [],
+   "tables": [
+    {
+     "id": "tbl_1793290537623_g9f7a",
+     "locked": true,
+     "variant": "toc",
+     "rowKinds": [
+      "data",
+      "data",
+      "data"
+     ],
+     "cellAlign": [],
+     "colWidths": [
+      88,
+      12
+     ],
+     "rows": [
+      [
+       "Cell 1.1",
+       "Cell 1.2"
+      ],
+      [
+       "Cell 2.1",
+       "Cell 2.2"
+      ],
+      [
+       "Cell 3.1",
+       "Cell 3.2"
+      ]
+     ],
+     "headers": [
+      "Column 1",
+      "Column 2"
+     ],
+     "title": ""
+    }
+   ],
+   "hmiPlates": [],
+   "blockOrder": [
+    {
+     "id": "tbl_1793290537623_g9f7a",
+     "kind": "table"
+    }
+   ]
+  },
+  "s7": {
+   "pdfs": [],
+   "alerts": [],
+   "images": [],
+   "tables": [
+    {
+     "id": "tbl_1793290537623_ezak4",
+     "locked": true,
+     "variant": "toc",
+     "rowKinds": [
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data"
+     ],
+     "cellAlign": [],
+     "colWidths": [
+      88,
+      12
+     ],
+     "rows": [
+      [
+       "Cell 1.1",
+       "Cell 1.2"
+      ],
+      [
+       "Cell 2.1",
+       "Cell 2.2"
+      ],
+      [
+       "Cell 3.1",
+       "Cell 3.2"
+      ],
+      [
+       "Cell 4.1",
+       "Cell 4.2"
+      ],
+      [
+       "Cell 5.1",
+       "Cell 5.2"
+      ],
+      [
+       "Cell 6.1",
+       "Cell 6.2"
+      ]
+     ],
+     "headers": [
+      "Column 1",
+      "Column 2"
+     ],
+     "title": ""
+    }
+   ],
+   "hmiPlates": [],
+   "blockOrder": [
+    {
+     "id": "tbl_1793290537623_ezak4",
+     "kind": "table"
+    }
+   ]
+  },
+  "s8": {
+   "pdfs": [],
+   "alerts": [],
+   "images": [],
+   "tables": [
+    {
+     "id": "tbl_1793290537623_94cj5",
+     "locked": true,
+     "variant": "toc",
+     "rowKinds": [
+      "data"
+     ],
+     "cellAlign": [],
+     "colWidths": [
+      88,
+      12
+     ],
+     "rows": [
+      [
+       "Cell 1.1",
+       "Cell 1.2"
+      ]
+     ],
+     "headers": [
+      "Column 1",
+      "Column 2"
+     ],
+     "title": ""
+    }
+   ],
+   "hmiPlates": [],
+   "blockOrder": [
+    {
+     "id": "tbl_1793290537623_94cj5",
+     "kind": "table"
+    }
+   ]
+  },
+  "s9": {
+   "pdfs": [],
+   "alerts": [],
+   "images": [],
+   "tables": [
+    {
+     "id": "tbl_1793290537623_pk76j",
+     "locked": true,
+     "variant": "toc",
+     "rowKinds": [
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data"
+     ],
+     "cellAlign": [],
+     "colWidths": [
+      88,
+      12
+     ],
+     "rows": [
+      [
+       "Cell 1.1",
+       "Cell 1.2"
+      ],
+      [
+       "Cell 2.1",
+       "Cell 2.2"
+      ],
+      [
+       "Cell 3.1",
+       "Cell 3.2"
+      ],
+      [
+       "Cell 4.1",
+       "Cell 4.2"
+      ],
+      [
+       "Cell 5.1",
+       "Cell 5.2"
+      ],
+      [
+       "Cell 6.1",
+       "Cell 6.2"
+      ],
+      [
+       "Cell 7.1",
+       "Cell 7.2"
+      ]
+     ],
+     "headers": [
+      "Column 1",
+      "Column 2"
+     ],
+     "title": ""
+    }
+   ],
+   "hmiPlates": [],
+   "blockOrder": [
+    {
+     "id": "tbl_1793290537623_pk76j",
+     "kind": "table"
+    }
+   ]
+  },
+  "s10": {
+   "pdfs": [],
+   "alerts": [],
+   "images": [],
+   "tables": [
+    {
+     "id": "tbl_1793290537623_g6z3r",
+     "variant": "toc",
+     "colWidths": [
+      88,
+      12
+     ],
+     "rows": [
+      [
+       "Cell 1.1",
+       "Cell 1.2"
+      ],
+      [
+       "Cell 2.1",
+       "Cell 2.2"
+      ]
+     ],
+     "headers": [
+      "Column 1",
+      "Column 2"
+     ],
+     "title": ""
+    }
+   ],
+   "hmiPlates": []
+  },
+  "s11": {
+   "pdfs": [],
+   "alerts": [],
+   "images": [],
+   "tables": [
+    {
+     "id": "tbl_1793290537623_jwxat",
+     "variant": "toc",
+     "rowKinds": [
+      "data"
+     ],
+     "cellAlign": [],
+     "colWidths": [
+      88,
+      12
+     ],
+     "rows": [
+      [
+       "Cell 1.1",
+       "Cell 1.2"
+      ]
+     ],
+     "headers": [
+      "Column 1",
+      "Column 2"
+     ],
+     "title": ""
+    }
+   ],
+   "hmiPlates": [],
+   "blockOrder": [
+    {
+     "id": "tbl_1793290537623_jwxat",
+     "kind": "table"
+    }
+   ]
+  },
+  "s1_4": {
+   "pdfs": [],
+   "alerts": [],
+   "images": [
+    {
+     "id": "img_1793724195428_wph92",
+     "widthPercent": 80,
+     "caption": "Figure 1",
+     "dataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+    },
+    {
+     "id": "img_1795636536561_mg58m",
+     "widthPercent": 75,
+     "caption": "Figure 2",
+     "dataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+    }
+   ],
+   "tables": [
+    {
+     "id": "tbl_1793645192653_r2zkr",
+     "rowKinds": [
+      "data",
+      "data",
+      "data",
+      "data",
+      "data"
+     ],
+     "widthPct": 74,
+     "cellAlign": [],
+     "colWidths": [
+      50,
+      50
+     ],
+     "rows": [
+      [
+       "Cell 1.1",
+       "Cell 1.2"
+      ],
+      [
+       "Cell 2.1",
+       "Cell 2.2"
+      ],
+      [
+       "Cell 3.1",
+       "Cell 3.2"
+      ],
+      [
+       "Cell 4.1",
+       "Cell 4.2"
+      ],
+      [
+       "Cell 5.1",
+       "Cell 5.2"
+      ]
+     ],
+     "headers": [
+      "Column 1",
+      "Column 2"
+     ],
+     "title": "Table 1-1 – Fixture table"
+    }
+   ],
+   "hmiPlates": [],
+   "blockOrder": [
+    {
+     "id": "tbl_1793645192653_r2zkr",
+     "kind": "table"
+    }
+   ]
+  },
+  "s2_1": {
+   "pdfs": [],
+   "alerts": [],
+   "images": [],
+   "tables": [],
+   "hmiPlates": [],
+   "blockOrder": []
+  },
+  "s2_2": {
+   "pdfs": [],
+   "alerts": [],
+   "images": [],
+   "tables": [],
+   "hmiPlates": [],
+   "blockOrder": []
+  },
+  "s2_4": {
+   "pdfs": [],
+   "alerts": [
+    {
+     "id": "alrt_1793379953433_avm07",
+     "type": "WARNING",
+     "message": "Alert text 1"
+    }
+   ],
+   "images": [],
+   "tables": [],
+   "hmiPlates": [],
+   "blockOrder": [
+    {
+     "id": "alrt_1793379953433_avm07",
+     "kind": "alert"
+    }
+   ]
+  },
+  "s2_6": {
+   "pdfs": [],
+   "alerts": [
+    {
+     "id": "alrt_1793375541188_yg3gn",
+     "type": "WARNING",
+     "message": "Alert text 1"
+    }
+   ],
+   "images": [],
+   "tables": [],
+   "hmiPlates": [],
+   "blockOrder": [
+    {
+     "id": "alrt_1793375541188_yg3gn",
+     "kind": "alert"
+    }
+   ]
+  },
+  "s3_1": {
+   "pdfs": [],
+   "alerts": [],
+   "images": [],
+   "tables": [
+    {
+     "id": "tbl_1793395578893_6rnuy",
+     "colWidths": [
+      8,
+      52,
+      40
+     ],
+     "rows": [
+      [
+       "Cell 1.1",
+       "Cell 1.2",
+       "Cell 1.3"
+      ],
+      [
+       "Cell 2.1",
+       "Cell 2.2",
+       "Cell 2.3"
+      ],
+      [
+       "Cell 3.1",
+       "Cell 3.2",
+       "Cell 3.3"
+      ],
+      [
+       "Cell 4.1",
+       "Cell 4.2",
+       "Cell 4.3"
+      ],
+      [
+       "Cell 5.1",
+       "Cell 5.2",
+       "Cell 5.3"
+      ],
+      [
+       "Cell 6.1",
+       "Cell 6.2",
+       "Cell 6.3"
+      ],
+      [
+       "Cell 7.1",
+       "Cell 7.2",
+       "Cell 7.3"
+      ],
+      [
+       "Cell 8.1",
+       "Cell 8.2",
+       "Cell 8.3"
+      ],
+      [
+       "Cell 9.1",
+       "Cell 9.2",
+       "Cell 9.3"
+      ],
+      [
+       "Cell 10.1",
+       "Cell 10.2",
+       "Cell 10.3"
+      ],
+      [
+       "Cell 11.1",
+       "Cell 11.2",
+       "Cell 11.3"
+      ],
+      [
+       "Cell 12.1",
+       "Cell 12.2",
+       "Cell 12.3"
+      ],
+      [
+       "Cell 13.1",
+       "Cell 13.2",
+       "Cell 13.3"
+      ],
+      [
+       "Cell 14.1",
+       "Cell 14.2",
+       "Cell 14.3"
+      ],
+      [
+       "Cell 15.1",
+       "Cell 15.2",
+       "Cell 15.3"
+      ],
+      [
+       "Cell 16.1",
+       "Cell 16.2",
+       "Cell 16.3"
+      ],
+      [
+       "Cell 17.1",
+       "Cell 17.2",
+       "Cell 17.3"
+      ],
+      [
+       "Cell 18.1",
+       "Cell 18.2",
+       "Cell 18.3"
+      ],
+      [
+       "Cell 19.1",
+       "Cell 19.2",
+       "Cell 19.3"
+      ],
+      [
+       "Cell 20.1",
+       "Cell 20.2",
+       "Cell 20.3"
+      ]
+     ],
+     "headers": [
+      "Column 1",
+      "Column 2",
+      "Column 3"
+     ],
+     "title": "Table 3-1 – Fixture table"
+    }
+   ],
+   "hmiPlates": [],
+   "blockOrder": []
+  },
+  "s3_2": {
+   "pdfs": [],
+   "alerts": [],
+   "images": [],
+   "tables": [
+    {
+     "id": "tbl_1793290537623_91xzf",
+     "locked": true,
+     "rowKinds": [
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data"
+     ],
+     "cellAlign": [
+      [
+       "left",
+       "center",
+       "left",
+       "left"
+      ],
+      [
+       "left",
+       "center",
+       "left",
+       "left"
+      ],
+      [
+       "left",
+       "center",
+       "left",
+       "left"
+      ],
+      [
+       "left",
+       "center",
+       "left",
+       "left"
+      ],
+      [
+       "left",
+       "center",
+       "left",
+       "left"
+      ],
+      [
+       "left",
+       "center",
+       "left",
+       "left"
+      ],
+      [
+       "left",
+       "center",
+       "left",
+       "left"
+      ],
+      [
+       "left",
+       "center",
+       "left",
+       "left"
+      ],
+      [
+       "left",
+       "center",
+       "left",
+       "left"
+      ],
+      [
+       "left",
+       "center",
+       "left",
+       "left"
+      ],
+      [
+       "left",
+       "center",
+       "left",
+       "left"
+      ],
+      [
+       "left",
+       "center",
+       "left",
+       "left"
+      ]
+     ],
+     "colWidths": [
+      22,
+      14,
+      36,
+      28
+     ],
+     "rows": [
+      [
+       "Cell 1.1",
+       "Cell 1.2",
+       "Cell 1.3",
+       "Cell 1.4"
+      ],
+      [
+       "Cell 2.1",
+       "Cell 2.2",
+       "Cell 2.3",
+       "Cell 2.4"
+      ],
+      [
+       "Cell 3.1",
+       "Cell 3.2",
+       "Cell 3.3",
+       "Cell 3.4"
+      ],
+      [
+       "Cell 4.1",
+       "Cell 4.2",
+       "Cell 4.3",
+       "Cell 4.4"
+      ],
+      [
+       "Cell 5.1",
+       "Cell 5.2",
+       "Cell 5.3",
+       "Cell 5.4"
+      ],
+      [
+       "Cell 6.1",
+       "Cell 6.2",
+       "Cell 6.3",
+       "Cell 6.4"
+      ],
+      [
+       "Cell 7.1",
+       "Cell 7.2",
+       "Cell 7.3",
+       "Cell 7.4"
+      ],
+      [
+       "Cell 8.1",
+       "Cell 8.2",
+       "Cell 8.3",
+       "Cell 8.4"
+      ],
+      [
+       "Cell 9.1",
+       "Cell 9.2",
+       "Cell 9.3",
+       "Cell 9.4"
+      ],
+      [
+       "Cell 10.1",
+       "Cell 10.2",
+       "Cell 10.3",
+       "Cell 10.4"
+      ],
+      [
+       "Cell 11.1",
+       "Cell 11.2",
+       "Cell 11.3",
+       "Cell 11.4"
+      ],
+      [
+       "Cell 12.1",
+       "Cell 12.2",
+       "Cell 12.3",
+       "Cell 12.4"
+      ]
+     ],
+     "headers": [
+      "Column 1",
+      "Column 2",
+      "Column 3",
+      "Column 4"
+     ],
+     "title": "Table 3-2 – Fixture table"
+    }
+   ],
+   "hmiPlates": [],
+   "blockOrder": [
+    {
+     "id": "tbl_1793290537623_91xzf",
+     "kind": "table"
+    }
+   ]
+  },
+  "s3_3": {
+   "pdfs": [],
+   "alerts": [],
+   "images": [],
+   "tables": [],
+   "hmiPlates": [],
+   "blockOrder": []
+  },
+  "s4_5": {
+   "pdfs": [],
+   "alerts": [],
+   "images": [],
+   "tables": [
+    {
+     "id": "tbl_1793290537623_1p5y2",
+     "locked": true,
+     "rowKinds": [
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data"
+     ],
+     "cellAlign": [
+      [
+       "center",
+       "left",
+       "center",
+       "center",
+       "center",
+       "left",
+       "left",
+       "left",
+       "left"
+      ],
+      [
+       "center",
+       "left",
+       "center",
+       "left",
+       "left",
+       "center",
+       "left",
+       "left",
+       "left"
+      ],
+      [
+       "center",
+       "left",
+       "center",
+       "left",
+       "center",
+       "left",
+       "left",
+       "left",
+       "left"
+      ],
+      [
+       "center",
+       "left",
+       "center",
+       "center",
+       "center",
+       "left",
+       "left",
+       "left",
+       "left"
+      ],
+      [
+       "center",
+       "left",
+       "center",
+       "left",
+       "left",
+       "center",
+       "left",
+       "left",
+       "left"
+      ],
+      [
+       "center",
+       "left",
+       "center",
+       "left",
+       "left",
+       "center",
+       "left",
+       "left",
+       "left"
+      ],
+      [
+       "center",
+       "left",
+       "center",
+       "left",
+       "left",
+       "left",
+       "center",
+       "left",
+       "left"
+      ],
+      [
+       "center",
+       "left",
+       "center",
+       "left",
+       "left",
+       "center",
+       "left",
+       "left",
+       "left"
+      ],
+      [
+       "center",
+       "left",
+       "center",
+       "left",
+       "left",
+       "center",
+       "left",
+       "left",
+       "left"
+      ],
+      [
+       "center",
+       "left",
+       "center",
+       "left",
+       "center",
+       "left",
+       "center",
+       "left",
+       "left"
+      ],
+      [
+       "center",
+       "left",
+       "center",
+       "left",
+       "left",
+       "left",
+       "center",
+       "left",
+       "left"
+      ],
+      [
+       "center",
+       "left",
+       "center",
+       "left",
+       "center",
+       "left",
+       "left",
+       "left",
+       "left"
+      ]
+     ],
+     "colWidths": [
+      8.3,
+      26,
+      9.4,
+      9.4,
+      9.4,
+      9.4,
+      9.4,
+      9.4,
+      9.3
+     ],
+     "rows": [
+      [
+       "Cell 1.1",
+       "Cell 1.2",
+       "Cell 1.3",
+       "Cell 1.4",
+       "Cell 1.5",
+       "Cell 1.6",
+       "Cell 1.7",
+       "Cell 1.8",
+       "Cell 1.9"
+      ],
+      [
+       "Cell 2.1",
+       "Cell 2.2",
+       "Cell 2.3",
+       "Cell 2.4",
+       "Cell 2.5",
+       "Cell 2.6",
+       "Cell 2.7",
+       "Cell 2.8",
+       "Cell 2.9"
+      ],
+      [
+       "Cell 3.1",
+       "Cell 3.2",
+       "Cell 3.3",
+       "Cell 3.4",
+       "Cell 3.5",
+       "Cell 3.6",
+       "Cell 3.7",
+       "Cell 3.8",
+       "Cell 3.9"
+      ],
+      [
+       "Cell 4.1",
+       "Cell 4.2",
+       "Cell 4.3",
+       "Cell 4.4",
+       "Cell 4.5",
+       "Cell 4.6",
+       "Cell 4.7",
+       "Cell 4.8",
+       "Cell 4.9"
+      ],
+      [
+       "Cell 5.1",
+       "Cell 5.2",
+       "Cell 5.3",
+       "Cell 5.4",
+       "Cell 5.5",
+       "Cell 5.6",
+       "Cell 5.7",
+       "Cell 5.8",
+       "Cell 5.9"
+      ],
+      [
+       "Cell 6.1",
+       "Cell 6.2",
+       "Cell 6.3",
+       "Cell 6.4",
+       "Cell 6.5",
+       "Cell 6.6",
+       "Cell 6.7",
+       "Cell 6.8",
+       "Cell 6.9"
+      ],
+      [
+       "Cell 7.1",
+       "Cell 7.2",
+       "Cell 7.3",
+       "Cell 7.4",
+       "Cell 7.5",
+       "Cell 7.6",
+       "Cell 7.7",
+       "Cell 7.8",
+       "Cell 7.9"
+      ],
+      [
+       "Cell 8.1",
+       "Cell 8.2",
+       "Cell 8.3",
+       "Cell 8.4",
+       "Cell 8.5",
+       "Cell 8.6",
+       "Cell 8.7",
+       "Cell 8.8",
+       "Cell 8.9"
+      ],
+      [
+       "Cell 9.1",
+       "Cell 9.2",
+       "Cell 9.3",
+       "Cell 9.4",
+       "Cell 9.5",
+       "Cell 9.6",
+       "Cell 9.7",
+       "Cell 9.8",
+       "Cell 9.9"
+      ],
+      [
+       "Cell 10.1",
+       "Cell 10.2",
+       "Cell 10.3",
+       "Cell 10.4",
+       "Cell 10.5",
+       "Cell 10.6",
+       "Cell 10.7",
+       "Cell 10.8",
+       "Cell 10.9"
+      ],
+      [
+       "Cell 11.1",
+       "Cell 11.2",
+       "Cell 11.3",
+       "Cell 11.4",
+       "Cell 11.5",
+       "Cell 11.6",
+       "Cell 11.7",
+       "Cell 11.8",
+       "Cell 11.9"
+      ],
+      [
+       "Cell 12.1",
+       "Cell 12.2",
+       "Cell 12.3",
+       "Cell 12.4",
+       "Cell 12.5",
+       "Cell 12.6",
+       "Cell 12.7",
+       "Cell 12.8",
+       "Cell 12.9"
+      ]
+     ],
+     "headers": [
+      "Column 1",
+      "Column 2",
+      "Column 3",
+      "Column 4",
+      "Column 5",
+      "Column 6",
+      "Column 7",
+      "Column 8",
+      "Column 9"
+     ],
+     "title": "Table 4-1 – Fixture table"
+    },
+    {
+     "id": "tbl_1793290537623_tcfdc",
+     "colWidths": [
+      28,
+      72
+     ],
+     "rows": [
+      [
+       "Cell 1.1",
+       "Cell 1.2"
+      ],
+      [
+       "Cell 2.1",
+       "Cell 2.2"
+      ],
+      [
+       "Cell 3.1",
+       "Cell 3.2"
+      ],
+      [
+       "Cell 4.1",
+       "Cell 4.2"
+      ]
+     ],
+     "headers": [
+      "Column 1",
+      "Column 2"
+     ],
+     "title": "Table 4-2 – Fixture table"
+    },
+    {
+     "id": "tbl_1794494045120_hefls",
+     "locked": true,
+     "variant": "grid",
+     "rowKinds": [
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data"
+     ],
+     "colWidths": [
+      21,
+      58.8,
+      20.2
+     ],
+     "rows": [
+      [
+       "Cell 1.1",
+       "Cell 1.2",
+       "Cell 1.3"
+      ],
+      [
+       "Cell 2.1",
+       "Cell 2.2",
+       "Cell 2.3"
+      ],
+      [
+       "Cell 3.1",
+       "Cell 3.2",
+       "Cell 3.3"
+      ],
+      [
+       "Cell 4.1",
+       "Cell 4.2",
+       "Cell 4.3"
+      ],
+      [
+       "Cell 5.1",
+       "Cell 5.2",
+       "Cell 5.3"
+      ],
+      [
+       "Cell 6.1",
+       "Cell 6.2",
+       "Cell 6.3"
+      ],
+      [
+       "Cell 7.1",
+       "Cell 7.2",
+       "Cell 7.3"
+      ],
+      [
+       "Cell 8.1",
+       "Cell 8.2",
+       "Cell 8.3"
+      ],
+      [
+       "Cell 9.1",
+       "Cell 9.2",
+       "Cell 9.3"
+      ],
+      [
+       "Cell 10.1",
+       "Cell 10.2",
+       "Cell 10.3"
+      ]
+     ],
+     "headers": [
+      "Column 1",
+      "Column 2",
+      "Column 3"
+     ],
+     "title": "Table 6-3 – Fixture table"
+    }
+   ],
+   "hmiPlates": [],
+   "blockOrder": [
+    {
+     "id": "tbl_1793290537623_tcfdc",
+     "kind": "table"
+    },
+    {
+     "id": "tbl_1793290537623_1p5y2",
+     "kind": "table"
+    },
+    {
+     "id": "tbl_1794494045120_hefls",
+     "kind": "table"
+    }
+   ],
+   "imagesJoined": true
+  },
+  "s5_1": {
+   "pdfs": [],
+   "alerts": [
+    {
+     "id": "alrt_1793804282926_4nrgi",
+     "type": "NOTE",
+     "message": "Alert text 1"
+    }
+   ],
+   "images": [],
+   "tables": [
+    {
+     "id": "tbl_1793290537623_2t0c7",
+     "rowKinds": [
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data"
+     ],
+     "cellAlign": [],
+     "colWidths": [
+      25,
+      37.8,
+      37.2
+     ],
+     "rows": [
+      [
+       "Cell 1.1",
+       "Cell 1.2",
+       "Cell 1.3"
+      ],
+      [
+       "Cell 2.1",
+       "Cell 2.2",
+       "Cell 2.3"
+      ],
+      [
+       "Cell 3.1",
+       "Cell 3.2",
+       "Cell 3.3"
+      ],
+      [
+       "Cell 4.1",
+       "Cell 4.2",
+       "Cell 4.3"
+      ],
+      [
+       "Cell 5.1",
+       "Cell 5.2",
+       "Cell 5.3"
+      ],
+      [
+       "Cell 6.1",
+       "Cell 6.2",
+       "Cell 6.3"
+      ],
+      [
+       "Cell 7.1",
+       "Cell 7.2",
+       "Cell 7.3"
+      ]
+     ],
+     "headers": [
+      "Column 1",
+      "Column 2",
+      "Column 3"
+     ],
+     "title": "Table 5-1 – Fixture table"
+    }
+   ],
+   "hmiPlates": [],
+   "blockOrder": [
+    {
+     "id": "alrt_1793804282926_4nrgi",
+     "kind": "alert"
+    },
+    {
+     "id": "tbl_1793290537623_2t0c7",
+     "kind": "table"
+    }
+   ],
+   "imagesJoined": true
+  },
+  "s1_3_1": {
+   "pdfs": [],
+   "alerts": [],
+   "images": [
+    {
+     "id": "img_1793376481946_8124k",
+     "widthPercent": 40,
+     "caption": "Figure 1",
+     "dataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+    }
+   ],
+   "tables": [],
+   "hmiPlates": [],
+   "blockOrder": [
+    {
+     "id": "img_1793376481946_8124k",
+     "kind": "image"
+    }
+   ]
+  },
+  "s1_3_3": {
+   "pdfs": [],
+   "alerts": [
+    {
+     "id": "alrt_1793380044044_zblkq",
+     "type": "NOTE",
+     "message": "Alert text 1"
+    }
+   ],
+   "images": [],
+   "tables": [],
+   "hmiPlates": [],
+   "blockOrder": [
+    {
+     "id": "alrt_1793380044044_zblkq",
+     "kind": "alert"
+    }
+   ]
+  },
+  "c179339486976646": {
+   "pdfs": [],
+   "alerts": [
+    {
+     "id": "alrt_1793805636879_48r90",
+     "type": "NOTE",
+     "message": "Alert text 1"
+    }
+   ],
+   "images": [
+    {
+     "id": "img_1793394877952_bln65",
+     "widthPercent": 50,
+     "caption": "Figure 1",
+     "dataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+    }
+   ],
+   "tables": [],
+   "hmiPlates": [],
+   "blockOrder": [
+    {
+     "id": "alrt_1793805636879_48r90",
+     "kind": "alert"
+    }
+   ]
+  },
+  "c1793300781344652": {
+   "pdfs": [],
+   "alerts": [],
+   "images": [
+    {
+     "id": "img_1793724048804_n2m2h",
+     "widthPercent": 85,
+     "caption": "Figure 1",
+     "dataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+    }
+   ],
+   "tables": [],
+   "hmiPlates": [],
+   "blockOrder": []
+  },
+  "c1793300838480910": {
+   "pdfs": [],
+   "alerts": [],
+   "images": [
+    {
+     "id": "img_1793303489564_skepo",
+     "placement": "after",
+     "widthPercent": 60,
+     "caption": "Figure 1",
+     "dataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+    },
+    {
+     "id": "img_1793631548308_327er",
+     "widthPercent": 60,
+     "caption": "Figure 2",
+     "dataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+    }
+   ],
+   "tables": [],
+   "hmiPlates": [],
+   "textBoxes": [
+    {
+     "id": "tb1793632683261459",
+     "align": "left",
+     "border": false,
+     "content": "Box text 1"
+    }
+   ],
+   "blockOrder": [
+    {
+     "id": "img_1793631548308_327er",
+     "kind": "image"
+    },
+    {
+     "id": "tb1793632683261459",
+     "kind": "box"
+    },
+    {
+     "id": "img_1793303489564_skepo",
+     "kind": "image"
+    }
+   ],
+   "imagesJoined": true,
+   "startOnNewPage": true
+  },
+  "c1793306038979856": {
+   "pdfs": [],
+   "alerts": [],
+   "images": [],
+   "tables": [
+    {
+     "id": "tbl_1793378790091_g5ko7",
+     "variant": "grid",
+     "rowKinds": [
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data",
+      "data"
+     ],
+     "widthPct": 80,
+     "colWidths": [
+      23,
+      77
+     ],
+     "rows": [
+      [
+       "Cell 1.1",
+       "Cell 1.2"
+      ],
+      [
+       "Cell 2.1",
+       "Cell 2.2"
+      ],
+      [
+       "Cell 3.1",
+       "Cell 3.2"
+      ],
+      [
+       "Cell 4.1",
+       "Cell 4.2"
+      ],
+      [
+       "Cell 5.1",
+       "Cell 5.2"
+      ],
+      [
+       "Cell 6.1",
+       "Cell 6.2"
+      ],
+      [
+       "Cell 7.1",
+       "Cell 7.2"
+      ],
+      [
+       "Cell 8.1",
+       "Cell 8.2"
+      ]
+     ],
+     "headers": [
+      "Column 1",
+      "Column 2"
+     ],
+     "title": "Table 2-1 – Fixture table"
+    }
+   ],
+   "hmiPlates": [],
+   "blockOrder": [
+    {
+     "id": "tbl_1793378790091_g5ko7",
+     "kind": "table"
+    }
+   ]
+  },
+  "c1793370430216954": {
+   "pdfs": [],
+   "alerts": [],
+   "images": [],
+   "tables": [],
+   "hmiPlates": [],
+   "blockOrder": []
+  },
+  "c1793374383695499": {
+   "pdfs": [],
+   "alerts": [],
+   "images": [],
+   "tables": [],
+   "hmiPlates": [],
+   "blockOrder": [
+    {
+     "id": "img_1793375207353_bu19z",
+     "kind": "image"
+    }
+   ]
+  },
+  "c1793375444759703": {
+   "pdfs": [],
+   "alerts": [
+    {
+     "id": "alrt_1793390556110_ftvjn",
+     "type": "NOTE",
+     "message": "Alert text 1"
+    }
+   ],
+   "images": [],
+   "tables": [],
+   "hmiPlates": [],
+   "blockOrder": [
+    {
+     "id": "alrt_1793390556110_ftvjn",
+     "kind": "alert"
+    }
+   ]
+  },
+  "c1793391719870755": {
+   "pdfs": [],
+   "alerts": [
+    {
+     "id": "alrt_1793391912715_c4jhu",
+     "type": "CAUTION",
+     "message": "Alert text 1"
+    }
+   ],
+   "images": [],
+   "tables": [],
+   "hmiPlates": [],
+   "blockOrder": [
+    {
+     "id": "alrt_1793391912715_c4jhu",
+     "kind": "alert"
+    }
+   ]
+  },
+  "c1793392924648389": {
+   "pdfs": [],
+   "alerts": [],
+   "images": [
+    {
+     "id": "img_1793392958942_q8dtt",
+     "widthPercent": 75,
+     "caption": "Figure 1",
+     "dataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+    }
+   ],
+   "tables": [],
+   "hmiPlates": [],
+   "blockOrder": []
+  },
+  "c1793394391779993": {
+   "pdfs": [],
+   "alerts": [
+    {
+     "id": "alrt_1793805743919_man9y",
+     "type": "NOTE",
+     "message": "Alert text 1"
+    }
+   ],
+   "images": [
+    {
+     "id": "img_1793394399071_t7wn9",
+     "widthPercent": 50,
+     "caption": "Figure 1",
+     "dataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+    }
+   ],
+   "tables": [],
+   "hmiPlates": [],
+   "blockOrder": [
+    {
+     "id": "alrt_1793805743919_man9y",
+     "kind": "alert"
+    }
+   ]
+  },
+  "c1793394423437451": {
+   "pdfs": [],
+   "alerts": [
+    {
+     "id": "alrt_1793805864742_7t03w",
+     "type": "NOTE",
+     "message": "Alert text 1"
+    }
+   ],
+   "images": [
+    {
+     "id": "img_1793394439153_9ixsi",
+     "widthPercent": 50,
+     "caption": "Figure 1",
+     "dataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+    }
+   ],
+   "tables": [],
+   "hmiPlates": [],
+   "blockOrder": [
+    {
+     "id": "alrt_1793805864742_7t03w",
+     "kind": "alert"
+    }
+   ]
+  },
+  "c1793394459129503": {
+   "pdfs": [],
+   "alerts": [
+    {
+     "id": "alrt_1793805788974_2sqwm",
+     "type": "NOTE",
+     "message": "Alert text 1"
+    }
+   ],
+   "images": [
+    {
+     "id": "img_1793394465572_jr34v",
+     "widthPercent": 50,
+     "caption": "Figure 1",
+     "dataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+    }
+   ],
+   "tables": [],
+   "hmiPlates": [],
+   "blockOrder": [
+    {
+     "id": "alrt_1793805788974_2sqwm",
+     "kind": "alert"
+    }
+   ]
+  },
+  "c1793394583531713": {
+   "pdfs": [],
+   "alerts": [
+    {
+     "id": "alrt_1793805449274_u2wfz",
+     "type": "NOTE",
+     "message": "Alert text 1"
+    }
+   ],
+   "images": [
+    {
+     "id": "img_1793394590522_48aze",
+     "widthPercent": 50,
+     "caption": "Figure 1",
+     "dataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+    }
+   ],
+   "tables": [],
+   "hmiPlates": [],
+   "blockOrder": [
+    {
+     "id": "alrt_1793805449274_u2wfz",
+     "kind": "alert"
+    }
+   ]
+  },
+  "c1793394660564623": {
+   "pdfs": [],
+   "alerts": [
+    {
+     "id": "alrt_1793805551846_kwj38",
+     "type": "NOTE",
+     "message": "Alert text 1"
+    }
+   ],
+   "images": [
+    {
+     "id": "img_1793394702178_s71m9",
+     "widthPercent": 50,
+     "caption": "Figure 1",
+     "dataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+    }
+   ],
+   "tables": [],
+   "hmiPlates": [],
+   "blockOrder": [
+    {
+     "id": "alrt_1793805551846_kwj38",
+     "kind": "alert"
+    }
+   ]
+  },
+  "c1793633980442597": {
+   "pdfs": [],
+   "alerts": [],
+   "images": [
+    {
+     "id": "img_1793633997087_lw72z",
+     "widthPercent": 100,
+     "caption": "Figure 1",
+     "dataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+    }
+   ],
+   "tables": [],
+   "hmiPlates": [],
+   "blockOrder": []
+  },
+  "c1793650906848459": {
+   "pdfs": [],
+   "alerts": [],
+   "images": [],
+   "tables": [
+    {
+     "id": "tbl_1793650947496_lz3ps",
+     "locked": true,
+     "variant": "toc",
+     "rowKinds": [
+      "data"
+     ],
+     "cellAlign": [],
+     "colWidths": [
+      88,
+      12
+     ],
+     "rows": [
+      [
+       "Cell 1.1",
+       "Cell 1.2"
+      ]
+     ],
+     "headers": [
+      "Column 1",
+      "Column 2"
+     ],
+     "title": ""
+    }
+   ],
+   "hmiPlates": [],
+   "blockOrder": [
+    {
+     "id": "tbl_1793650947496_lz3ps",
+     "kind": "table"
+    }
+   ]
+  }
+ },
+ "cover": {
+  "documentNumber": "FIXTURE-SHAPE-OMM-REV0.2",
+  "projectTitle": "SHAPE FIXTURE",
+  "bannerTitle": "OPERATIONS & MAINTENANCE MANUAL"
+ },
+ "revisionRows": [
+  {
+   "issue": "IFR",
+   "revision": "0.2",
+   "date": "11.25.2026",
+   "description": "Fixture",
+   "revisedSections": ""
+  }
+ ],
+ "createdAt": "2026-10-28T12:00:00.000Z",
+ "updatedAt": "2026-12-01T12:00:00.000Z"
+}

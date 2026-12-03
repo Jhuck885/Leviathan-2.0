@@ -52,6 +52,7 @@ import { prisma } from './prisma';
 import { applyBodyFontSizeOnBookPayload } from './om-body-typo';
 import { sanitizeBookImages } from './om-media';
 import { PublicError } from './public-error';
+import { assertSameBookIdentity, IDENTITY_CHANGE_KEY, withoutIdentity } from './om-book-identity';
 
 const NO_DIVISION_MESSAGE =
   'This manual has no division (PS, TRT, CP, FB or ENG), so it cannot be copied to a number. Open it and set its division first.';
@@ -417,6 +418,23 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
       if (prev && serverAt && !base) throw new MasterStaleError();
     }
     body = { ...body, ctx: nextCtx };
+  }
+  // The stored book's template identity (division, kind, template ids, blank) is the book's: a save
+  // that would change it, and with it which sections and stock text the book has, is refused before
+  // anything is written (Drive included), unless it names the identity it changes on purpose (Blank
+  // Doc). Covers AutoSave, Save Draft, the Leave dialog, the sync on open and same-number renames.
+  const identityChange = body[IDENTITY_CHANGE_KEY];
+  if (!opts.createOnly) {
+    const prev = await storedBook();
+    if (prev) {
+      const prevCtx = prev.ctx && typeof prev.ctx === 'object' ? (prev.ctx as Record<string, unknown>) : null;
+      const nextCtx = body.ctx && typeof body.ctx === 'object' ? (body.ctx as Record<string, unknown>) : null;
+      assertSameBookIdentity(documentNumber, prevCtx, nextCtx, identityChange);
+    }
+  }
+  if (IDENTITY_CHANGE_KEY in body) {
+    body = { ...body };
+    delete body[IDENTITY_CHANGE_KEY];
   }
   applyBodyFontSizeOnBookPayload(body);
   body = sanitizeBookImages(body);
@@ -829,9 +847,8 @@ export async function renameBook(opts: {
     }
     if (row?.status === 'Current') throw new CurrentNumberError(src);
   }
-  // The division is never taken from the patch, so a same-number save cannot rewrite it.
-  const ctxPatch: Record<string, unknown> = { ...(opts.ctxPatch || {}) };
-  delete ctxPatch.projectType;
+  // The division and template are never taken from the patch, so a same-number save cannot rewrite them.
+  const ctxPatch: Record<string, unknown> = withoutIdentity({ ...(opts.ctxPatch || {}) });
   // The owner's number edit history is written only by the number edit itself.
   delete ctxPatch[NUMBER_EDITS_KEY];
   // Master is the owner's label: anyone else's patch keeps the stored label (see ownerOnlyLabel).

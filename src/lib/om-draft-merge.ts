@@ -2,7 +2,6 @@
 
 import type { MediaMap, SectionPdfAttachment, SectionTable } from './om-media';
 import { sectionTextBoxes, withCellImages } from './om-media';
-
 export type DraftLike = {
   fields?: Record<string, string>;
   customSections?: unknown;
@@ -177,36 +176,43 @@ function fillMissingPictureBytes(newer: MediaMap | undefined, older: MediaMap | 
 
 
 /**
- * The load keeps this browser's copy (no server copy, or this browser's is as new or newer).
- * `localShiftMs` moves this browser's savedAt into server time when its clock is clearly off
- * (see loadClockShift); 0 compares them as they are.
+ * The load keeps this browser's copy only when the server does not have the book, or when this
+ * page is an explicit identity change (a Blank Doc not saved yet). A held or browser copy is
+ * never applied automatically once a saved book exists — not by recency, and not in part.
  */
-export function localCopyWins(server: DraftLike | null, local: DraftLike | null, localShiftMs = 0): boolean {
+export function localCopyWins(
+  server: DraftLike | null,
+  local: DraftLike | null,
+  localShiftMs = 0,
+  opts: { identityChange?: boolean } = {}
+): boolean {
+  if (!local) return false;
+  if (!server) return true;
+  if (!opts.identityChange) return false;
+  const l = ts(local);
+  return (l ? l + localShiftMs : 0) >= ts(server);
+}
+
+/**
+ * This browser's copy was saved after the server copy (this browser's clock corrected by
+ * `localShiftMs`). Equal or older is not newer: the saved book already has that work.
+ */
+export function localCopyNewerThanServer(server: DraftLike | null, local: DraftLike | null, localShiftMs = 0): boolean {
   if (!local) return false;
   if (!server) return true;
   const l = ts(local);
-  return (l ? l + localShiftMs : 0) >= ts(server);
+  return l > 0 && l + localShiftMs > ts(server);
 }
 
 export function resolveDraftForLoad(
   server: DraftLike | null,
   local: DraftLike | null,
-  localShiftMs = 0
+  _localShiftMs = 0
 ): DraftLike | null {
   if (!server && !local) return null;
   if (!server) return local;
-  if (!local) return server;
-
-  const newer = localCopyWins(server, local, localShiftMs) ? local : server;
-  const older = newer === local ? server : local;
-  return {
-    ...newer,
-    mediaMap: fillMissingPictureBytes(newer.mediaMap, older.mediaMap),
-    cover: mergeCoverRecords(newer.cover, older.cover),
-    savedAt: newer.savedAt || older.savedAt,
-    updatedAt: newer.updatedAt || older.updatedAt,
-    createdAt: server.createdAt || local.createdAt,
-  };
+  // The saved book opens as stored. A local copy is never merged into it, in whole or in part.
+  return server;
 }
 function coverImage(cover: Record<string, unknown> | undefined): string {
   const img = String(cover?.systemImageDataUrl || '');

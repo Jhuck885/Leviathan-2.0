@@ -228,8 +228,7 @@ describe('builder editor links', () => {
     const props = {
       ctx: c, fields: { ...tpl.emptyFieldMap(), ...fieldsOf(c) }, setField: noop, customSections: {}, setCustomSections: noop,
       mediaMap: {}, onMediaChange: noop, cover: emptyCover(), setCover: noop, revisionRows: [], setRevisionRows: noop,
-      sectionOverrides: emptySectionOverrides(), setSectionOverrides: noop, setCtx: noop,
-      handleDocumentNumberChange: noop, handleAddSection: noop, handleDeleteCustom: noop, handleMoveCustom: noop, canMove: () => false,
+      sectionOverrides: emptySectionOverrides(), setSectionOverrides: noop, setCtx: noop, handleAddSection: noop, handleDeleteCustom: noop, handleMoveCustom: noop, canMove: () => false,
       extraMajors: [], openMajors: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i + 1, true])),
       openSubs: Object.fromEntries(nums.map((n) => [n, true])), setOpenMajors: noop, setOpenSubs: noop,
       toggleMajor: noop, toggleSub: noop, hideIds: noop, renameSection: noop, deleteSection: noop,

@@ -8,10 +8,10 @@ function mediaKey(documentNumber: string): string {
   return 'mci_om_media_' + documentNumber;
 }
 
-export function loadLocalMediaMirror(documentNumber: string): MediaMap | null {
+export function loadLocalMediaMirror(documentNumber: string, read?: (key: string) => string | null): MediaMap | null {
   if (typeof window === 'undefined' || !documentNumber) return null;
   try {
-    const raw = localStorage.getItem(mediaKey(documentNumber));
+    const raw = read ? read(mediaKey(documentNumber)) : localStorage.getItem(mediaKey(documentNumber));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return null;
@@ -74,9 +74,10 @@ export function saveLocalMediaMirror(documentNumber: string, map: MediaMap): voi
 
 export function applyLocalMediaMirror(
   documentNumber: string,
-  mediaMap: MediaMap | undefined
+  mediaMap: MediaMap | undefined,
+  read?: (key: string) => string | null
 ): MediaMap {
-  const mirror = loadLocalMediaMirror(documentNumber);
+  const mirror = loadLocalMediaMirror(documentNumber, read);
   if (!mirror) return mediaMap || {};
   return mergeMediaMaps(mediaMap, mirror);
 }

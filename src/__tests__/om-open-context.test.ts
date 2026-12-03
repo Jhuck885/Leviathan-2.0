@@ -83,13 +83,15 @@ describe('builder context for the opened manual', () => {
     expect(savedFieldsOf(loaded)).toEqual(savedFieldsOf(ctxB));
   });
 
-  it('reload of the same manual keeps its stored (latest) context, edits included', () => {
+  it('reload of the same manual keeps shared context only until the saved book loads; the saved details win', () => {
     const edited = { ...ctxB, client: 'Bravo Client (edited)' };
     const ctx = contextForOpenedManual(B, edited, readOwnContext(B, storage({ ['mci_om_draft_' + B]: { ctx: ctxB } })));
     expect(isOpenedFromManual(ctx)).toBe(false);
     expect(ctx.client).toBe('Bravo Client (edited)');
-    // A launcher context is never replaced by the loaded copy.
-    expect(contextAfterLoad(ctx, ctxB)).toBe(ctx);
+    // The saved book is the authority: a matching-number shared context does not replace it.
+    const loaded = contextAfterLoad(ctx, ctxB, ctxB);
+    expect(savedFieldsOf(loaded)).toEqual(savedFieldsOf(ctxB));
+    expect(loaded.client).toBe(ctxB.client);
   });
 
   it('reload with no stored context uses the manual\'s own local details', () => {
