@@ -689,7 +689,8 @@ export function renderRevisionPageHtml(
   rows: RevisionRow[],
   cover?: RevisionCover | null
 ): string {
-  const blue = tableHeaderBlue(brandProjectType(ctx));
+  const brand = brandProjectType(ctx);
+  const blue = tableHeaderBlue(brand);
 
   let html =
     `<div class="om-page om-revision" style="` +
@@ -700,7 +701,7 @@ export function renderRevisionPageHtml(
     `--om-table-blue:${blue};` +
     `">`;
   html += `<style>${OM_GRID_STYLE}</style>`;
-  html += pageHeaderHtml(ctx.projectType, ctx.documentNumber, ctx.wetTemplateId, ctx.workingOf, cover);
+  html += pageHeaderHtml(brand, ctx.documentNumber, ctx.wetTemplateId, ctx.workingOf, cover);
 
   html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:0 0 10px;color:#111;">Revision History</h2>`;
   // Both tables print as every other table does (the same renderer as a full-page table).
@@ -712,7 +713,7 @@ export function renderRevisionPageHtml(
 
   (cover?.revisionTables || []).forEach((tbl) => {
     if (!tbl || !tbl.headers || !tbl.headers.length) return;
-    html += renderStandaloneTableHtml(tbl, ctx.projectType);
+    html += renderStandaloneTableHtml(tbl, brand);
   });
 
   html += `</div>`;

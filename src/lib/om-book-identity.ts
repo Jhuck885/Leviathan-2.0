@@ -10,6 +10,8 @@
  */
 import { lockSession } from './om-division-lock';
 import { coverDocTypeCode } from './om-cover-project-number';
+import { projectTypeFromDocumentNumber } from './om-cover-panel-brand';
+import { brandDivision, registerDivisionOf } from './om-brand-resolve';
 
 type Ctx = Record<string, unknown>;
 
@@ -177,6 +179,25 @@ export function contextForNumber(opts: {
   const merged: Ctx = { ...base, ...withoutIdentity(target) };
   const identitySource = hasIdentity(target) ? target : sameBook ? (stored as Ctx) : {};
   return { ...withIdentityOf(merged, identitySource), documentNumber: to, num: to };
+}
+
+/**
+ * A new book's division is its own: the division in its number, else the division the register
+ * reads from its number, else its register row's division.
+ * Whatever division the browser's context carried (the last book opened, a template picked earlier)
+ * is replaced, and a WET template id is dropped from a book that is not WET. With neither naming a
+ * division (unnumbered books, a revision whose row is written after its book), the context is kept:
+ * a revision's context is its parent book's, copied on the server.
+ */
+export function withOwnDivision(ctx: Ctx, documentNumber: string, registerDivision?: unknown): Ctx {
+  const division =
+    brandDivision(projectTypeFromDocumentNumber(documentNumber)) ||
+    registerDivisionOf(documentNumber) ||
+    brandDivision(registerDivision);
+  if (!division) return ctx;
+  const next: Ctx = { ...ctx, projectType: division };
+  if (division !== 'TRT') delete next.wetTemplateId;
+  return next;
 }
 
 /** Sent with a save that changes the book's identity on purpose: the signature of the identity it changes. */

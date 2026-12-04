@@ -9,7 +9,7 @@ import {
   listUnpublishableAttachments,
 } from './om-pdf-publish';
 import { buildPackRefs, requestAttachPublish } from './om-publish-attach-client';
-import { brandHeadingColor, brandPageRule, brandTableBlue, HEADER_DOC_NUMBER_PT, HEADER_LOGO_HEIGHT, isWetProject, WET_DEEP_BLUE } from './brand-logos';
+import { brandHeadingColor, brandPageRule, brandPdfTextColors, brandTableBlue, HEADER_DOC_NUMBER_PT, HEADER_LOGO_HEIGHT, isWetProject } from './brand-logos';
 import { applyMeasuredTocPages, withoutHiddenSections } from './om-toc-paginate';
 import { repeatMergedCellsAtPageBreaks } from './om-print-merge';
 import { collapseSpillBeforeBreaks } from './om-print-break-spill';
@@ -23,6 +23,7 @@ import { writeOmPdfBytes, downloadPdfBytes } from './om-pdf-write';
 import { glueHeadingToFollowingContent } from './om-print-keep-head';
 import { PRINT_PAGE, LANDSCAPE_PRINT_CSS, printPageBox, releaseOverPageKeeps, releaseOversizedRows, type PrintPageBox } from './om-print-pages';
 export { LANDSCAPE_PRINT_CSS } from './om-print-pages';
+import { resolvePrintBrand } from './om-brand-resolve';
 import { countMissingXrefs, missingXrefNotice } from './om-xref';
 import { COVER_SPACING } from './om-cover-spacing';
 import { OM_BODY_TYPO, OM_BODY_CSS_VAR, resolveBodyPx, bodyPxFromHtml } from './om-body-typo';
@@ -31,23 +32,6 @@ import { pageBreakRow } from './om-page-break';
 
 const OM_PRINT_FONT = "'Century Gothic', sans-serif";
 
-
-function resolveProjectType(
-  projectType: string | undefined,
-  filename: string,
-  htmlBody: string
-): string {
-  const explicit = (projectType || '').trim().toUpperCase();
-  if (explicit === 'TRT' || explicit === 'PS' || explicit === 'FB' || explicit === 'CP') {
-    return explicit;
-  }
-  const sources = [filename, htmlBody.slice(0, 8000)];
-  for (const src of sources) {
-    const m = src.match(/MCI[\u2013\u2014-]([A-Z]{2,3})/i);
-    if (m) return m[1].toUpperCase();
-  }
-  return explicit || 'PS';
-}
 
 function acrobatTypeCss(): string {
   return `
@@ -548,7 +532,7 @@ export function ensureOmPrintCss(doc: Document, projectType?: string): void {
   if (hasOmPrintCss(doc)) return;
   const root = doc.getElementById('om-root');
   const htmlBody = root?.innerHTML || '';
-  const type = resolveProjectType(projectType, '', htmlBody);
+  const type = resolvePrintBrand(projectType, '', htmlBody);
   const style = doc.createElement('style');
   style.id = 'om-print-css';
   style.textContent = buildPrintCss(brandTableBlue(type), type, bodyPxFromHtml(htmlBody));
@@ -707,8 +691,8 @@ export async function exportOmPdf(
     throw new Error('Nothing to export — document is empty.');
   }
 
-  const type = resolveProjectType(projectType, filename, htmlBody);
-  const brand = brandType ? resolveProjectType(brandType, filename, htmlBody) : type;
+  const type = resolvePrintBrand(projectType, filename, htmlBody);
+  const brand = brandType ? resolvePrintBrand(brandType, filename, htmlBody) : type;
   const brandBlue = brandTableBlue(brand);
   const PRINT_CSS = buildPrintCss(brandBlue, brand, bodyPxFromHtml(htmlBody));
 
@@ -801,8 +785,7 @@ export async function exportOmPdf(
     // No-attach + pop-up blocked: plain text fallback (unchanged).
     let blanked = false;
     const bytes = await writeOmPdfBytes(htmlBody, baseName, {
-      linkColor: isWetProject(brand) ? WET_DEEP_BLUE : undefined,
-      headingColor: isWetProject(brand) ? brandHeadingColor(brand) : undefined,
+      ...brandPdfTextColors(brand),
       onSymbolsBlanked: () => (blanked = true),
       bodyFontSize: bodyPxFromHtml(htmlBody),
     });
@@ -845,7 +828,7 @@ export async function exportOmPdf(
 
   if (isMntFilterExport(filename, htmlBody)) {
     try {
-      pruneMntResiduals(w.document);
+      pruneMntResiduals(w.document, brandBlue);
     } catch (err) {
       console.warn('MNT residual prune failed', err);
     }

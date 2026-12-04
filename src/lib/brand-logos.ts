@@ -89,12 +89,18 @@ export function brandHeaderLogoDataUrl(projectType: string): string {
   return brandingFromProjectType(projectType) === 'wet' ? WET_HEADER_LOGO_PATH : brandLogoDataUrl(projectType);
 }
 
+/**
+ * The brand whose colours a project type prints in. FloBoy prints in the Flowtronex colours (only the
+ * logo differs), so every colour below reads this, never the logo brand.
+ */
+export function colourBranding(projectType: string): BrandingKey {
+  const b = brandingFromProjectType(projectType);
+  return b === 'floboy' ? 'flowtronex' : b;
+}
+
 export function brandTableBlue(projectType: string): string {
-  switch (brandingFromProjectType(projectType)) {
+  switch (colourBranding(projectType)) {
     case 'flowtronex':
-      return FTX_BRAND_BLUE;
-    case 'floboy':
-      // FloBoy print accents = Flowtronex blue (no separate FB token).
       return FTX_BRAND_BLUE;
     case 'wet':
       return WET_DEEP_BLUE;
@@ -106,17 +112,29 @@ export function brandTableBlue(projectType: string): string {
 
 /** Level 1 heading color: WET teal for WET; every other brand keeps its table blue. */
 export function brandHeadingColor(projectType: string): string {
-  return brandingFromProjectType(projectType) === 'wet' ? WET_HEADING_TEAL : brandTableBlue(projectType);
+  return colourBranding(projectType) === 'wet' ? WET_HEADING_TEAL : brandTableBlue(projectType);
 }
 
 /** Running page header rule (CSS border). WET also prints it as a footer rule (see buildPrintCss). */
 export function brandPageRule(projectType: string): string {
-  return brandingFromProjectType(projectType) === 'wet' ? WET_PAGE_RULE : PAGE_RULE;
+  return colourBranding(projectType) === 'wet' ? WET_PAGE_RULE : PAGE_RULE;
 }
 
 /** Non-text accent (rules, frames). WET keeps its teal here; every other brand uses its table blue. */
 export function brandAccentColor(projectType: string): string {
-  return brandingFromProjectType(projectType) === 'wet' ? WET_BRAND_BLUE : brandTableBlue(projectType);
+  return colourBranding(projectType) === 'wet' ? WET_BRAND_BLUE : brandTableBlue(projectType);
+}
+
+/** Editor link colour override (--om-link-color): WET deep blue for WET; none (the #00468B default) otherwise. */
+export function brandEditorLinkColor(projectType: string): string | undefined {
+  return colourBranding(projectType) === 'wet' ? WET_DEEP_BLUE : undefined;
+}
+
+/** Text-only PDF fallback colours: WET's link and heading colours; the writer's defaults otherwise. */
+export function brandPdfTextColors(projectType: string): { linkColor?: string; headingColor?: string } {
+  return colourBranding(projectType) === 'wet'
+    ? { linkColor: WET_DEEP_BLUE, headingColor: brandHeadingColor(projectType) }
+    : {};
 }
 
 export function isFlowtronexProject(projectType: string): boolean {

@@ -15,8 +15,9 @@ export type SafetyLegendText = { label?: string; definition?: string };
  * Per-manual changes to the safety legend. Only values that differ from the
  * current defaults are kept, so a manual with no custom edits stores nothing
  * and renders the current defaults. A typed-back legacy default is a custom
- * edit and is kept. A stored `order` is kept in the data but is not used for
- * rendering (order is locked).
+ * edit and is kept. A stored `order` is kept in the data as stored (so opening and saving a book
+ * never drops it, even when it equals the current print order) but is not used for rendering
+ * (order is locked).
  */
 export type SafetyLegendOverrides = {
   items?: Partial<Record<SafetyLegendType, SafetyLegendText>>;
@@ -35,10 +36,6 @@ function isLegendType(t: unknown): t is SafetyLegendType {
 export function defaultLegendText(type: SafetyLegendType): { label: string; definition: string } {
   const d = safetyLegendDefault(type);
   return { label: d.label, definition: d.definition };
-}
-
-function sameOrder(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((x, i) => x === b[i]);
 }
 
 /** Clean stored legend overrides; returns undefined when nothing differs from the defaults. */
@@ -70,8 +67,7 @@ export function normalizeSafetyLegend(raw: unknown): SafetyLegendOverrides | und
       if (isLegendType(t) && !seen.has(t)) seen.add(t);
     });
     SAFETY_LEGEND_DEFAULT_ORDER.forEach((t) => seen.add(t));
-    const order = [...seen];
-    if (!sameOrder(order, SAFETY_LEGEND_DEFAULT_ORDER)) out.order = order;
+    out.order = [...seen];
   }
 
   return out.items || out.order ? out : undefined;

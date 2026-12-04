@@ -21,7 +21,8 @@ import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { pageHeaderHtml } from '@/lib/om-front-matter';
 import { isMntFilterExport } from '@/lib/om-mnt-prune';
 import { buildPrintCss, exportOmPdf } from '@/lib/om-pdf-export';
-import { layoutPrintPages, printFilename, resolvePrintProjectType } from '@/lib/om-page-layout';
+import { layoutPrintPages, printFilename } from '@/lib/om-page-layout';
+import { resolvePrintBrand } from '@/lib/om-brand-resolve';
 import { atRevisionDate } from './fixtures/revision-date';
 import { PRINT_CASES, printBook, type PrintBook } from './fixtures/builder-print-cases';
 import { FROZEN, type Frozen } from './fixtures/builder-print-frozen';
@@ -105,8 +106,8 @@ async function freeze(key: string): Promise<Frozen> {
   const html = atRevisionDate(() => buildOmDocumentHtml(book));
   const docNumber = String(book.ctx.documentNumber || '');
   const filename = printFilename(docNumber);
-  const type = resolvePrintProjectType(book.ctx.projectType, filename, html);
-  const brand = resolvePrintProjectType(brandProjectType(book.ctx), filename, html);
+  const type = resolvePrintBrand(book.ctx.projectType, filename, html);
+  const brand = resolvePrintBrand(brandProjectType(book.ctx), filename, html);
   const majors = Array.from(new DOMParser().parseFromString(html, 'text/html').querySelectorAll('h2.om-major-heading')).map((h) =>
     (h.textContent || '').replace(/\s+/g, ' ').trim()
   );

@@ -14,6 +14,7 @@ import { repeatMergedCellsAtPageBreaks } from './om-print-merge';
 import { isMntFilterExport, pruneMntResiduals, restorePsFromMntBleed } from './om-mnt-prune';
 import { paintLevel1BrandBlue, paintOmTextColors } from './om-level1-color';
 import { brandHeadingColor } from './brand-logos';
+import { resolvePrintBrand } from './om-brand-resolve';
 import { sanitizePrintForAcrobat } from './om-print-acrobat';
 import { measurePrintPages, releaseOversizedRows } from './om-print-pages';
 import { collapseSpillBeforeBreaks } from './om-print-break-spill';
@@ -38,17 +39,6 @@ export const PRINT_STEPS = [
 export function printFilename(documentNumber: string | null | undefined): string {
   const n = String(documentNumber || '');
   return `${(displayDocNumber(n) || (isPlaceholderDocNumber(n) ? 'OM-Unnumbered' : 'OM')).replace(/[^a-zA-Z0-9._\-\u2013\u2014 ]/g, '_')}.pdf`;
-}
-
-/** Same as om-pdf-export's resolveProjectType (not exported there). */
-export function resolvePrintProjectType(projectType: string | undefined, filename: string, htmlBody: string): string {
-  const explicit = (projectType || '').trim().toUpperCase();
-  if (explicit === 'TRT' || explicit === 'PS' || explicit === 'FB' || explicit === 'CP') return explicit;
-  for (const src of [filename, htmlBody.slice(0, 8000)]) {
-    const m = src.match(/MCI[\u2013\u2014-]([A-Z]{2,3})/i);
-    if (m) return m[1].toUpperCase();
-  }
-  return explicit || 'PS';
 }
 
 function absolutize(html: string): string {
@@ -130,8 +120,8 @@ export async function runPrintStepsThroughToc(
   opts: { filename: string; projectType?: string; brandType?: string; isCancelled?: () => boolean }
 ): Promise<{ root: HTMLElement; doc: Document; dispose: () => void; tocByNum: Record<string, number> } | null> {
   if (typeof document === 'undefined' || !htmlBody || htmlBody.length < 10) return null;
-  const type = resolvePrintProjectType(opts.projectType, opts.filename, htmlBody);
-  const brand = opts.brandType ? resolvePrintProjectType(opts.brandType, opts.filename, htmlBody) : type;
+  const type = resolvePrintBrand(opts.projectType, opts.filename, htmlBody);
+  const brand = opts.brandType ? resolvePrintBrand(opts.brandType, opts.filename, htmlBody) : type;
   const frame = document.createElement('iframe');
   frame.setAttribute('sandbox', 'allow-same-origin');
   frame.setAttribute('aria-hidden', 'true');
@@ -167,7 +157,7 @@ export async function runPrintStepsThroughToc(
       dispose();
       return null;
     }
-    if (isMntFilterExport(opts.filename, htmlBody)) step('MNT prune', () => pruneMntResiduals(doc));
+    if (isMntFilterExport(opts.filename, htmlBody)) step('MNT prune', () => pruneMntResiduals(doc, brandTableBlue(brand)));
     else if (type === 'PS') step('PS restore', () => restorePsFromMntBleed(doc));
     step('running header', () => prepareOmPrintDocument(doc));
     step('level 1 colour', () => paintLevel1BrandBlue(doc, brandTableBlue(brand), brandHeadingColor(brand)));
@@ -213,8 +203,8 @@ export async function layoutPrintPages(
   htmlBody: string,
   opts: { filename: string; projectType?: string; brandType?: string; isCancelled?: () => boolean }
 ): Promise<PageLayout | null> {
-  const type = resolvePrintProjectType(opts.projectType, opts.filename, htmlBody);
-  const brand = opts.brandType ? resolvePrintProjectType(opts.brandType, opts.filename, htmlBody) : type;
+  const type = resolvePrintBrand(opts.projectType, opts.filename, htmlBody);
+  const brand = opts.brandType ? resolvePrintBrand(opts.brandType, opts.filename, htmlBody) : type;
   const laid = await runPrintStepsThroughToc(htmlBody, opts);
   if (!laid) return null;
   const { root, doc, dispose } = laid;

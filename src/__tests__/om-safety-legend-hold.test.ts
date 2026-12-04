@@ -106,11 +106,11 @@ describe('Must 1: legend label and definition edits persist', () => {
     expect(isStockLegendLabel('NOTE', 'NOTE')).toBe(true);
     expect(resolveSafetyLegend(v).find((r) => r.type === 'NOTE')?.label).toBe('NOTICE');
     const html = renderSafetyLegendHtml(v);
-    expect(labelsIn(html)).toEqual(['WARNING', 'CAUTION', 'NOTICE', 'DANGER']);
+    expect(labelsIn(html)).toEqual(['DANGER', 'WARNING', 'CAUTION', 'NOTICE']);
     const bytes = await writeOmPdfBytes(`<div id="om-root">${html}</div>`, 'legend');
     const text = await printedPdfText(bytes);
     expect(text).toMatch(/\bNOTICE\b/);
-    expect(text).toContain(SAFETY_LEGEND_DEFAULTS[2].definition.replace(/\s+/g, ' ').trim());
+    expect(text).toContain(SAFETY_LEGEND_DEFAULTS.find((d) => d.type === 'NOTE')!.definition.replace(/\s+/g, ' ').trim());
   });
 
   it('typing the ANSI DANGER definition back persists and prints that text', async () => {
@@ -125,7 +125,7 @@ describe('Must 1: legend label and definition edits persist', () => {
     expect(html).toContain(ansi);
     const text = await printedPdfText(await writeOmPdfBytes(`<div id="om-root">${html}</div>`, 'legend'));
     expect(text).toContain(ansi);
-    expect(text).not.toContain(SAFETY_LEGEND_DEFAULTS[3].definition.replace(/\s+/g, ' ').trim());
+    expect(text).not.toContain(SAFETY_LEGEND_DEFAULTS.find((d) => d.type === 'DANGER')!.definition.replace(/\s+/g, ' ').trim());
   });
 });
 
@@ -223,10 +223,10 @@ describe('Should: Reset all keeps the stored order', () => {
     };
     expect(resetLegendAll(raw)).toEqual({ order: ['NOTE', 'DANGER', 'WARNING', 'CAUTION'] });
     expect(resolveSafetyLegend(resetLegendAll(raw)).map((r) => r.label)).toEqual([
+      'DANGER',
       'WARNING',
       'CAUTION',
       'NOTE',
-      'DANGER',
     ]);
   });
 });

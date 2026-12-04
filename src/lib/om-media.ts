@@ -1,6 +1,6 @@
 import { safetyLegendDefault, type SafetyLegendType } from './om-safety-legend-defaults';
 
-import { brandTableBlue, WET_DEEP_BLUE } from './brand-logos';
+import { brandTableBlue } from './brand-logos';
 import { mergesForColumnDelete, mergesForRowDelete, mergesForRowSwap, type TableMerge } from './om-table-merge';
 import { isUploadImageDataUrl } from './om-image-src';
 import { OM_ATTACH_MAX_TOTAL_BYTES } from './om-publish-caps';
@@ -9,7 +9,8 @@ import { OM_ATTACH_MAX_TOTAL_BYTES } from './om-publish-caps';
 export const FLOWTRONEX_TABLE_BLUE = '#00468B';
 
 
-export const WET_TABLE_BLUE = WET_DEEP_BLUE;
+/** WET table header fill: the WET brand's table blue. */
+export const WET_TABLE_BLUE = brandTableBlue('TRT');
 
 
 export const OM_FONT_STACK = "'Century Gothic', sans-serif";

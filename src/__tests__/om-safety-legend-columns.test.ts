@@ -2,7 +2,7 @@
 /**
  * The printed legend and section alerts are four separate white boxes:
  * icon | signal word | definition, thin black rules, original icons.
- * Order is WARNING, CAUTION, NOTE, DANGER, with the original wording and the label NOTE.
+ * Order is DANGER, WARNING, CAUTION, NOTE, with the original wording and the label NOTE.
  * Canvas preview, the Chrome print document, and the text PDF all use that HTML.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -85,12 +85,12 @@ function expectLegend(root: ParentNode) {
     expectWhiteThreeColumn(row, def.type, def.label, def.definition);
   });
   expect(rows.map((row) => row.querySelector('.om-safety-label')!.textContent)).toEqual([
+    'DANGER',
     'WARNING',
     'CAUTION',
     'NOTE',
-    'DANGER',
   ]);
-  expect([...SAFETY_LEGEND_DEFAULT_ORDER]).toEqual(['WARNING', 'CAUTION', 'NOTE', 'DANGER']);
+  expect([...SAFETY_LEGEND_DEFAULT_ORDER]).toEqual(['DANGER', 'WARNING', 'CAUTION', 'NOTE']);
 }
 
 function legendAndBodyHtml(): string {
@@ -238,7 +238,7 @@ describe('safety legend columns', () => {
     expectWhiteThreeColumn(boxes[4], 'WARNING', 'WARNING', BODY_MESSAGE);
 
     const labels = blocksFromHtmlForTests(html).filter((b) => b.kind === 'label');
-    expect(labels.map((b) => ('text' in b ? b.text : ''))).toEqual(['WARNING', 'CAUTION', 'NOTE', 'DANGER', 'WARNING']);
+    expect(labels.map((b) => ('text' in b ? b.text : ''))).toEqual(['DANGER', 'WARNING', 'CAUTION', 'NOTE', 'WARNING']);
     labels.forEach((b) => {
       expect('panel' in b ? b.panel : undefined).toBeFalsy();
       expect('italic' in b ? b.italic : undefined).toBeFalsy();

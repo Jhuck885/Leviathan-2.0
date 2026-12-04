@@ -77,12 +77,13 @@ describe('print text keeps Symbol-menu characters', () => {
 describe('stock manuals in the print window', () => {
   // Printed (sanitized) HTML of stock manuals, captured on main f060d90 (re-checked on 99c0c39), fake clock 2026-10-19T12:00Z.
   const MAIN: Record<string, { sha: string; symbols: string }> = {
+    // Re-baselined 2026-12-04 for the legend (DANGER, WARNING, CAUTION, NOTE) and VERT's new default definitions; with the old legend defaults the earlier hashes return.
     // Alert label column is 96px (was 158px); with SAFETY_LABEL_COL_PX at 158 the earlier hashes return.
     // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-    ps: { sha: '9314f64aec0c3c328110dfd49ffc99a68d92b44c5d25734d8c53516fba28ee9b', symbols: '\u00B0' },
-    psHousing: { sha: '0cf476f83d9828ec101564f84580b0dd76cd91e70821f07764ffb6c914fc5bc7', symbols: '' },
-    psWtp: { sha: '2ab47cafdef2376100f285dc86f26f34e3f4bd8ffa0caa92cca527387bd62dc7', symbols: '\u00B0' },
-    trt: { sha: 'fae9c22fe09dde559e589f8fcc45b9592033b6c29fd42801263ab4f70388f5a7', symbols: '\u00B0\u0394' },
+    ps: { sha: '5e7b1cc7b00e56df7e77a478125ef3bca7e0fc29ed8836d39214a8d631aa19c4', symbols: '\u00B0' },
+    psHousing: { sha: '0418aae3db230087d8079406e1a6565aa41a209f8b99b9c37cb66bd795a28665', symbols: '' },
+    psWtp: { sha: '9f04321cff6948be60cea42d7ac654e778b5ac89cb621bcff576cd05c967b370', symbols: '\u00B0' },
+    trt: { sha: '447a56502cf170b5edb8204e4aadab3c77f08ef0e1fb580cdf02b01c483c251f', symbols: '\u00B0\u0394' },
     trtMmf: { sha: 'c28b16b5d78ff78bcbf9e372e246ec5868e7263dae79cdb6e3cf67c4005fc817', symbols: '' },
   };
   type Ctx = Parameters<typeof buildOmDocumentHtml>[0]['ctx'];

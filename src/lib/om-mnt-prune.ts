@@ -1,4 +1,3 @@
-import { WET_DEEP_BLUE } from './brand-logos';
 import { MNT_FILTER_FIELDS, MNT_FILTER_MAJOR_TITLES } from './om-template-mnt-filter';
 
 const DROP_TITLES =
@@ -67,10 +66,10 @@ export function isMntFilterExport(filename: string, html: string): boolean {
   return false;
 }
 
-function makeH2(doc: Document, num: string, title: string): HTMLElement {
+function makeH2(doc: Document, num: string, title: string, color: string): HTMLElement {
   const h = doc.createElement('h2');
   h.className = 'om-major-heading';
-  h.innerHTML = `<strong style="color:${WET_DEEP_BLUE};">Section ${num} ${title}</strong>`;
+  h.innerHTML = `<strong style="color:${color};">Section ${num} ${title}</strong>`;
   return h;
 }
 
@@ -128,7 +127,8 @@ export function restorePsFromMntBleed(doc: Document): void {
   });
 }
 
-export function pruneMntResiduals(doc: Document): void {
+/** `color`: the brand's table blue (brandTableBlue), so the headings it adds print in the book's brand. */
+export function pruneMntResiduals(doc: Document, color: string): void {
   const coverPs = Array.from(doc.querySelectorAll('.om-cover p'));
   const banners = coverPs.filter((p) => COVER_BANNER_RE.test((p.textContent || '').trim()));
   if (banners.length) {
@@ -139,7 +139,7 @@ export function pruneMntResiduals(doc: Document): void {
   Array.from(doc.querySelectorAll('h2.om-major-heading')).forEach((h) => {
     const title = headingTitle(h.textContent || '');
     if (/^System Description$/i.test(title)) {
-      h.innerHTML = `<strong style="color:${WET_DEEP_BLUE};">Section 2 Prerequisites</strong>`;
+      h.innerHTML = `<strong style="color:${color};">Section 2 Prerequisites</strong>`;
     }
   });
 
@@ -162,7 +162,7 @@ export function pruneMntResiduals(doc: Document): void {
   FILTER_MAJORS.forEach((maj) => {
     if (findHeading(root, maj.num)) return;
     const title = MNT_FILTER_MAJOR_TITLES[parseInt(maj.num, 10)] || maj.title;
-    const h = makeH2(doc, maj.num, title);
+    const h = makeH2(doc, maj.num, title, color);
     const seed = makePara(doc, MNT_FILTER_FIELDS[maj.field] || '');
     const before = firstHeadingAfter(root, maj.num);
     if (before && before.parentElement) {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The safety legend prints the original way for every builder and book type:
- * WARNING, CAUTION, NOTE, DANGER, with the label NOTE (not NOTICE) and the original wording.
+ * DANGER, WARNING, CAUTION, NOTE, with the label NOTE (not NOTICE) and VERT's 2026-12-04 wording.
  * The change is render-only: opening a saved book never rewrites its stored legend.
  */
 import { describe, expect, it } from 'vitest';
@@ -12,10 +12,10 @@ import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { PRINT_CASES, printBook } from './fixtures/builder-print-cases';
 
 const ORIGINAL = [
-  ['WARNING', 'WARNING', 'An operation, procedure, practice, or condition which if not strictly observed could result in injury, death, or long-term health hazards to personnel.'],
-  ['CAUTION', 'CAUTION', 'An operation, procedure, practice, or condition which if not strictly observed could result in minor or moderate injury or damage to equipment.'],
-  ['NOTE', 'NOTE', 'An operation, procedure or condition which is essential to observe for proper operation of equipment.'],
-  ['DANGER', 'DANGER', 'Dangerous or energized machine or equipment.'],
+  ['DANGER', 'DANGER', 'Hazardous situation that will result in death or serious injury if not avoided.'],
+  ['WARNING', 'WARNING', 'Hazardous situation that could result in death or serious injury if not avoided.'],
+  ['CAUTION', 'CAUTION', 'Hazardous situation that could result in minor or moderate injury if not avoided.'],
+  ['NOTE', 'NOTE', 'Addresses practices not related to physical injury (e.g., property or equipment damage).'],
 ] as const;
 
 const legendRows = (html: string) =>
@@ -26,7 +26,7 @@ const legendRows = (html: string) =>
   ]);
 
 describe('original safety legend', () => {
-  it('defaults are WARNING, CAUTION, NOTE, DANGER with label NOTE and the original wording', () => {
+  it("defaults are DANGER, WARNING, CAUTION, NOTE with label NOTE and VERT's 2026-12-04 wording", () => {
     expect([...SAFETY_LEGEND_DEFAULT_ORDER]).toEqual(ORIGINAL.map((r) => r[0]));
     expect(SAFETY_LEGEND_DEFAULTS.map((d) => [d.type, d.label, d.definition])).toEqual(ORIGINAL.map((r) => [...r]));
     expect(legendRows(renderSafetyLegendHtml())).toEqual(ORIGINAL.map((r) => [...r]));
@@ -59,7 +59,7 @@ describe('original safety legend', () => {
     expect(JSON.stringify(ansiBook)).toBe(before);
     // A stored custom label and wording still print; the stored order is kept but print order is locked.
     const rows = resolveSafetyLegend(ansiBook);
-    expect(rows.map((r) => r.type)).toEqual(['WARNING', 'CAUTION', 'NOTE', 'DANGER']);
+    expect(rows.map((r) => r.type)).toEqual(['DANGER', 'WARNING', 'CAUTION', 'NOTE']);
     expect(rows.find((r) => r.type === 'NOTE')?.label).toBe('NOTICE');
     // A book with no stored legend stores nothing new.
     expect(normalizeSafetyLegend(undefined)).toBeUndefined();

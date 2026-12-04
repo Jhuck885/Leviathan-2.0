@@ -18,7 +18,8 @@ import {
   secForTarget,
   frontMatterKeys,
 } from '@/lib/om-page-thumbs';
-import { PRINT_STEPS, printFilename, resolvePrintProjectType } from '@/lib/om-page-layout';
+import { PRINT_STEPS, printFilename } from '@/lib/om-page-layout';
+import { resolvePrintBrand } from '@/lib/om-brand-resolve';
 import { measurePrintPages } from '@/lib/om-print-pages';
 
 afterEach(() => {
@@ -263,12 +264,16 @@ describe('om-page-layout follows Generate PDF', () => {
   });
 
   it('resolves the project type as exportOmPdf does', () => {
-    const src = readFileSync(join(__dirname, '../lib/om-pdf-export.ts'), 'utf8');
-    expect(src).toContain("if (explicit === 'TRT' || explicit === 'PS' || explicit === 'FB' || explicit === 'CP')");
+    // Both print paths call the one resolver in om-brand-resolve.ts.
+    for (const f of ['../lib/om-pdf-export.ts', '../lib/om-page-layout.ts']) {
+      expect(readFileSync(join(__dirname, f), 'utf8')).toContain('resolvePrintBrand(');
+    }
+    const src = readFileSync(join(__dirname, '../lib/om-brand-resolve.ts'), 'utf8');
+    expect(src).toContain("if (explicit === 'TRT' || explicit === 'PS' || explicit === 'FB' || explicit === 'CP') return explicit;");
     expect(src).toContain('const m = src.match(/MCI[\\u2013\\u2014-]([A-Z]{2,3})/i);');
-    expect(resolvePrintProjectType('wet', 'x.pdf', '')).toBe('WET');
-    expect(resolvePrintProjectType('', 'MCI-TRT-0000001.pdf', '')).toBe('TRT');
-    expect(resolvePrintProjectType(undefined, 'x', '<p>none</p>')).toBe('PS');
+    expect(resolvePrintBrand('wet', 'x.pdf', '')).toBe('WET');
+    expect(resolvePrintBrand('', 'MCI-TRT-0000001.pdf', '')).toBe('TRT');
+    expect(resolvePrintBrand(undefined, 'x', '<p>none</p>')).toBe('PS');
   });
 });
 
