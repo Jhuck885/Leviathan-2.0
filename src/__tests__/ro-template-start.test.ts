@@ -6,8 +6,9 @@ import type { NextRequest } from 'next/server';
 
 type Row = Record<string, unknown> & { documentNumber: string };
 const db = vi.hoisted(() => ({ rows: new Map<string, Row>(), register: [] as string[] }));
-// Only the owner starts unnumbered manuals.
-vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { email: 'jhuckabee@motorcontrols.com' } }) }));
+// Only the owner starts unnumbered manuals. The address is filled from OWNER_EMAIL after imports.
+const sessionUser = vi.hoisted(() => ({ email: '' }));
+vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { email: sessionUser.email } }) }));
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));
 vi.mock('@/lib/drive-drafts', () => ({
   driveDraftsConfigured: () => false,
@@ -52,6 +53,7 @@ vi.mock('@/repositories/implementations/prisma-document-register-repository', ()
 import { POST as SAVE } from '@/app/api/drafts/route';
 import { GET as LOAD } from '@/app/api/drafts/[documentNumber]/route';
 import { NewUnnumberedManual } from '@/components/NewUnnumberedManual';
+import { OWNER_EMAIL } from '@/lib/owner';
 import { SessionEmailContext } from '@/lib/session-email-context';
 import { WET_PICKER_OPTIONS, NEW_BOOK_WET_TEMPLATE_ID, DEFAULT_WET_TEMPLATE_ID, isWetTemplateId } from '@/lib/om-wet-templates';
 import { getOmTemplate, ftxOmTemplate } from '@/lib/om-template';
@@ -67,6 +69,8 @@ import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { atRevisionDate } from './fixtures/revision-date';
 import raw from '@/lib/om-presets/wet-ro-template.json';
+
+sessionUser.email = OWNER_EMAIL;
 
 const KEY = 'UNNUMBERED-ro99999970000000000000'.slice(0, 31);
 const WET_COVER = brandLogoDataUrl('TRT');
@@ -143,7 +147,7 @@ describe('the RO Template preset', () => {
 describe('No number yet card', () => {
   it('has no Master choice and no Master/Working label text', () => {
     const html = renderToStaticMarkup(
-      createElement(SessionEmailContext.Provider, { value: 'jhuckabee@motorcontrols.com' }, createElement(NewUnnumberedManual))
+      createElement(SessionEmailContext.Provider, { value: OWNER_EMAIL }, createElement(NewUnnumberedManual))
     );
     expect(html).toContain('Start');
     expect(html).not.toMatch(/Master/);

@@ -78,10 +78,10 @@ describe('sign-in throttle', () => {
   });
 
   it('stores hashed keys only', () => {
-    const e = 'jhuckabee@motorcontrols.com';
+    const e = 'writer@motorcontrols.com';
     for (const k of [emailThrottleKey(e), emailIpThrottleKey(e, '203.0.113.7'), ipThrottleKey('203.0.113.7')]) {
       expect(k).toMatch(/^(email|emailip|ip):[0-9a-f]{64}$/);
-      expect(k).not.toContain('jhuckabee');
+      expect(k).not.toContain('writer');
       expect(k).not.toContain('203.0.113');
     }
   });

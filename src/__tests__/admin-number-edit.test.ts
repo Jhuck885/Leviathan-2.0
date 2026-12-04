@@ -51,12 +51,11 @@ describe('owner gate', () => {
     delete process.env.LEVIATHAN_ADMIN_EMAILS;
   });
 
-  it('the owner is one fixed account', () => {
-    expect(OWNER_EMAIL).toBe('jhuckabee@motorcontrols.com');
-    expect(isOwner('jhuckabee@motorcontrols.com')).toBe(true);
-    expect(isOwner('  JHuckabee@MotorControls.COM \t')).toBe(true);
-    expect(isOwner('jhuckabee@motorcontrols.co')).toBe(false);
-    expect(isOwner('xjhuckabee@motorcontrols.com')).toBe(false);
+  it('a listed owner passes, including case and whitespace; a lookalike or non-string does not', () => {
+    expect(isOwner(OWNER_EMAIL)).toBe(true);
+    expect(isOwner(`  ${OWNER_EMAIL.toUpperCase()} \t`)).toBe(true);
+    expect(isOwner(OWNER_EMAIL.slice(0, -1))).toBe(false);
+    expect(isOwner(`x${OWNER_EMAIL}`)).toBe(false);
     expect(isOwner('')).toBe(false);
     expect(isOwner(null)).toBe(false);
     expect(isOwner(undefined)).toBe(false);
@@ -64,20 +63,20 @@ describe('owner gate', () => {
   });
 
   it('owner allowed: the route runs the edit', async () => {
-    auth.email = 'jhuckabee@motorcontrols.com';
+    auth.email = OWNER_EMAIL;
     const res = await post({ from: A, to: B });
     expect(res.status).toBe(200);
-    expect(db.edit).toHaveBeenCalledWith({ from: A, to: B, email: 'jhuckabee@motorcontrols.com', dryRun: false });
+    expect(db.edit).toHaveBeenCalledWith({ from: A, to: B, email: OWNER_EMAIL, dryRun: false });
   });
 
   it('owner allowed with case and whitespace variants of the email', async () => {
-    for (const e of ['JHUCKABEE@MOTORCONTROLS.COM', ' jhuckabee@motorcontrols.com ', 'JHuckabee@MotorControls.com\n']) {
+    for (const e of [OWNER_EMAIL.toUpperCase(), ` ${OWNER_EMAIL} `, `${OWNER_EMAIL}\n`]) {
       auth.email = e;
       const res = await post({ from: A, to: B, dryRun: true });
       expect(res.status, e).toBe(200);
     }
     expect(db.edit).toHaveBeenCalledTimes(3);
-    expect(db.edit.mock.calls.every(([o]) => o.email === 'jhuckabee@motorcontrols.com')).toBe(true);
+    expect(db.edit.mock.calls.every(([o]) => o.email === OWNER_EMAIL)).toBe(true);
   });
 
   it('a user on the register admin list is denied (403) and nothing runs', async () => {
