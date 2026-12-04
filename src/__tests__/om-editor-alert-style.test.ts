@@ -7,12 +7,13 @@ import { SAFETY_ICON_DATA } from '@/lib/om-safety-icons';
 import { OmSafetyAlertRow } from '@/components/OmSafetyAlertRow';
 import { OmCellSafetyAlert } from '@/components/OmCellSafetyAlert';
 import { SafetyLegendEditor } from '@/components/SafetyLegendEditor';
-import { SafetyPanelChip, safetySelectPanelStyle } from '@/components/SafetyPanelChip';
+import { EDITOR_ALERT_FOCUS_CLASS, SafetyPanelChip, safetySelectPanelStyle } from '@/components/SafetyPanelChip';
+import { HmiPlateEditor } from '@/components/HmiPlateEditor';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 /** Former ANSI panel fills, and the editor's old amber chip wash. None may appear on editor chrome. */
-const FORBIDDEN_FILLS = ['#C8102E', '#FF8200', '#FFD100', '#0072CE', '#c8102e', '#ff8200', '#ffd100', '#0072ce', 'bg-amber', 'amber-50'];
+const FORBIDDEN_FILLS = ['#C8102E', '#FF8200', '#FFD100', '#0072CE', '#c8102e', '#ff8200', '#ffd100', '#0072ce', 'bg-amber', 'amber-50', 'bg-yellow', 'yellow-50', 'hover:bg-red-50', 'bg-red-50'];
 
 function cssText(el: Element): string {
   const style = (el as HTMLElement).getAttribute('style') || '';
@@ -106,6 +107,12 @@ describe('editor safety alerts: white box, black border, original icons, no colo
       const selectStyle = safetySelectPanelStyle(type);
       expect(selectStyle.background === 'transparent' || selectStyle.background === '#fff').toBe(true);
       expect(String(selectStyle.color || '')).toMatch(/#111|#000|black/i);
+      const areas = [...host.querySelectorAll('textarea')];
+      expect(areas.length, type).toBeGreaterThanOrEqual(2);
+      for (const area of areas) {
+        expect(area.className, `textarea focus ${type}`).toContain(EDITOR_ALERT_FOCUS_CLASS);
+        expect(area.className, `textarea fill ${type}`).not.toMatch(/focus:bg-|bg-yellow|bg-amber|outline-none/);
+      }
     }
 
     await act(async () => {
@@ -133,5 +140,28 @@ describe('editor safety alerts: white box, black border, original icons, no colo
       expect(def.iconColor, type).toMatch(/^#111111$/i);
       expect(def.border, type).toMatch(/^#111111$/i);
     }
+  });
+
+  it('HMI plate alerts have no yellow focus fill or red hover fill, and use the shared focus outline', async () => {
+    const plate = {
+      id: 'plate-1',
+      title: 'Screen',
+      description: '',
+      dataUrl: '',
+      alerts: [{ id: 'al-1', type: 'CAUTION' as const, message: 'Typed on a plate' }],
+    };
+    await act(async () => {
+      root.render(createElement(HmiPlateEditor, { plates: [plate], onChange: () => {} }));
+    });
+    expectNoFill(host, 'hmi plate alert');
+    const area = host.querySelector('textarea[placeholder="Custom safety message…"]') as HTMLTextAreaElement;
+    expect(area).toBeTruthy();
+    expect(area.className).toContain(EDITOR_ALERT_FOCUS_CLASS);
+    expect(area.className).not.toMatch(/focus:bg-|bg-yellow|yellow-50|outline-none/);
+    const remove = [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Remove') as HTMLButtonElement;
+    expect(remove).toBeTruthy();
+    expect(remove.className).not.toMatch(/hover:bg-red-50|bg-red-50/);
+    expect(remove.className).toContain('hover:underline');
+    expect(remove.className).toContain('text-red-700');
   });
 });

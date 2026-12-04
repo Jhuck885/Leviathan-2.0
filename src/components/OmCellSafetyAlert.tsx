@@ -10,7 +10,7 @@ import {
   safeAlertType,
 } from '@/lib/om-safety';
 import { FollowsLegendHint, useSafetyLegend } from './om-safety-legend-context';
-import { SafetyPanelChip, safetySelectPanelStyle } from './SafetyPanelChip';
+import { EDITOR_ALERT_FOCUS_CLASS, SafetyPanelChip, safetySelectPanelStyle } from './SafetyPanelChip';
 
 /**
  * Compact in-cell alert chrome (panel chip + type picker + message),
@@ -68,7 +68,7 @@ export function OmCellSafetyAlert({
           setDraft(null);
           if (next !== (message || '')) onChange({ message: next });
         }}
-        className="flex-1 min-w-0 text-[11px] leading-snug px-1 py-0.5 border-0 bg-transparent focus:outline-none resize-y"
+        className={`flex-1 min-w-0 text-[11px] leading-snug px-1 py-0.5 border-0 bg-transparent resize-y ${EDITOR_ALERT_FOCUS_CLASS}`}
       />
       <button type="button" className="text-red-700 text-[10px] shrink-0 px-1" onClick={onRemove}>
         Remove

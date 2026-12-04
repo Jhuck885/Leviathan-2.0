@@ -12,6 +12,10 @@ export const EDITOR_ALERT_CHIP_STYLE: CSSProperties = {
   letterSpacing: '0.03em',
 };
 
+/** WCAG 2.2 AA focus for editor alert fields: 2px outline, offset, no coloured fill. */
+export const EDITOR_ALERT_FOCUS_CLASS =
+  'focus:outline-2 focus:outline-offset-2 focus:outline-[#111]';
+
 /** Mini or full signal-word panel: icon and wording follow the type, never a coloured fill. */
 export function SafetyPanelChip({
   type,

@@ -15,6 +15,7 @@ import { IMAGE_UNAVAILABLE_TEXT, safeImageSrc, UPLOAD_IMAGE_UNREADABLE, uploadIm
 import { SAFETY_LABEL_COL_PX, effectiveAlertLabel, effectiveAlertText, safeAlertType } from '@/lib/om-safety';
 import { FollowsLegendHint, useSafetyLegend } from './om-safety-legend-context';
 import { SAFETY_ICON_DATA } from '@/lib/om-safety-icons';
+import { EDITOR_ALERT_FOCUS_CLASS } from './SafetyPanelChip';
 
 interface Props {
   plates: HmiPlate[];
@@ -254,7 +255,7 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
                         value={eff.definitionFromLegend ? eff.message : al.message}
                         onChange={(e) => updateAlert(p.id, al.id, { message: e.target.value })}
                         rows={2}
-                        className="w-full text-[11px] px-2 py-1.5 border-0 focus:outline-none focus:bg-yellow-50 resize-y"
+                        className={`w-full text-[11px] px-2 py-1.5 border-0 bg-transparent resize-y ${EDITOR_ALERT_FOCUS_CLASS}`}
                         placeholder="Custom safety message…"
                       />
                       {(eff.labelFromLegend || eff.definitionFromLegend) && (
@@ -264,7 +265,7 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
                     <button
                       type="button"
                       onClick={() => removeAlert(p.id, al.id)}
-                      className="text-[10px] text-red-700 px-2 border-l border-gray-200 shrink-0 hover:bg-red-50"
+                      className="text-[10px] text-red-700 px-2 border-l border-gray-200 shrink-0 hover:underline"
                     >
                       Remove
                     </button>

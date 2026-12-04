@@ -6,6 +6,7 @@ import { SAFETY_ALERT_TYPES } from '@/lib/om-media';
 import { SAFETY_ICON_DATA } from '@/lib/om-safety-icons';
 import { SAFETY_LABEL_COL_PX, effectiveAlertLabel, effectiveAlertText, normalizeSafetyAlertMessage, safeAlertType } from '@/lib/om-safety';
 import { FollowsLegendHint, useSafetyLegend } from './om-safety-legend-context';
+import { EDITOR_ALERT_FOCUS_CLASS } from './SafetyPanelChip';
 
 export function OmSafetyAlertRow({
   alert,
@@ -71,7 +72,7 @@ export function OmSafetyAlertRow({
             setDraft(null);
             if (next !== (alert.message || '')) onChange?.({ message: next });
           }}
-          className="w-full text-[11px] leading-snug px-2.5 py-1.5 border-0 bg-transparent focus:outline-none resize-y"
+          className={`w-full text-[11px] leading-snug px-2.5 py-1.5 border-0 bg-transparent resize-y ${EDITOR_ALERT_FOCUS_CLASS}`}
         />
         <div className="flex items-start p-1">
           <button type="button" className="text-red-700 text-[10px]" onClick={onRemove}>
