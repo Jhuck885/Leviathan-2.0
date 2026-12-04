@@ -1,5 +1,4 @@
 import { safetyLegendDefault, type SafetyLegendType } from './om-safety-legend-defaults';
-import { Z535_PANEL } from './om-safety-style';
 
 import { brandTableBlue, WET_DEEP_BLUE } from './brand-logos';
 import { mergesForColumnDelete, mergesForRowDelete, mergesForRowSwap, type TableMerge } from './om-table-merge';
@@ -208,8 +207,7 @@ export type SafetyAlertDef = {
 
 function z535Def(type: SafetyLegendType): SafetyAlertDef {
   const d = safetyLegendDefault(type);
-  const p = Z535_PANEL[type];
-  return { label: d.label, definition: d.definition, iconBg: p.bg, iconColor: p.fg, border: '#111111' };
+  return { label: d.label, definition: d.definition, iconBg: '#ffffff', iconColor: '#111111', border: '#111111' };
 }
 
 export const SAFETY_ALERT_DEFS: Record<SafetyAlertType, SafetyAlertDef> = {
