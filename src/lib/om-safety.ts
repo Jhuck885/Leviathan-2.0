@@ -12,7 +12,6 @@ import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from './om-safety-icons';
 import { escHtml, formatInlineMarks, formatRichText } from './om-rich-text';
 import { legendOverrideFor, resolveSafetyLegend } from './om-safety-legend';
 import { isSafetyLegendType, isStockLegendDefinition, LEGACY_STOCK_DEFINITIONS, ANSI_STOCK_DEFINITIONS } from './om-safety-legend-defaults';
-import { z535Panel } from './om-safety-style';
 
 const LINE = '#111';
 
@@ -75,7 +74,6 @@ export type AlertBoxOptions = {
 
 function alertBoxHtml(icon: string, label: string, bodyHtml: string, opts?: AlertBoxOptions): string {
   const type = opts?.type ? safeAlertType(opts.type) : undefined;
-  const panel = type ? z535Panel(type) : null;
 
   if (opts?.bare) {
     if (type && isSafetyLegendType(type)) {
@@ -132,7 +130,7 @@ function alertBoxHtml(icon: string, label: string, bodyHtml: string, opts?: Aler
     );
   }
 
-  if (panel && type) {
+  if (type && isSafetyLegendType(type)) {
     // Legend and section alerts: white icon | word | definition. No panel fill.
     // data-om-type stays so a renamed label still belongs to its level.
     return (

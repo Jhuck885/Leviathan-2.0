@@ -27,7 +27,6 @@ import { ICON_CAUTION } from '@/lib/icon-caution';
 import { ICON_DANGER } from '@/lib/icon-danger';
 import { ICON_NOTE } from '@/lib/icon-note';
 import { ICON_WARNING } from '@/lib/icon-warning';
-import { Z535_PANEL } from '@/lib/om-safety-style';
 import { writeOmPdfBytes } from '@/lib/om-pdf-write';
 import { applyDraftToState, type LoadedDraft, type OmBuilderContext } from '@/lib/om-builder-model';
 import { persistableDraftFingerprint } from '@/lib/om-persist-baseline';
@@ -234,10 +233,6 @@ describe('stock match (M4) applies to alert messages only', () => {
 
 describe('panels and symbols (M5, M7, M8)', () => {
   it('prints white three-column rows with the original icons; panel colours stay off the legend', () => {
-    expect(Z535_PANEL.DANGER).toMatchObject({ bg: '#C8102E', fg: '#FFFFFF', symbol: true, italic: false });
-    expect(Z535_PANEL.WARNING).toMatchObject({ bg: '#FF8200', fg: '#000000', symbol: true, italic: false });
-    expect(Z535_PANEL.CAUTION).toMatchObject({ bg: '#FFD100', fg: '#000000', symbol: true, italic: false });
-    expect(Z535_PANEL.NOTE).toMatchObject({ bg: '#0072CE', fg: '#FFFFFF', symbol: false, italic: true });
     const html = renderSafetyLegendHtml();
     expect(html).toContain(ICON_DANGER);
     expect(html).toContain(ICON_WARNING);

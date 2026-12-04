@@ -19,7 +19,7 @@ const btn =
   'text-[11px] font-semibold px-1.5 py-0.5 rounded border border-gray-300 bg-white hover:bg-gray-50 ' +
   'disabled:opacity-40 disabled:cursor-not-allowed';
 
-/** Section 1.3 safety legend: label and definition per alert. Order, colour and symbol are fixed. */
+/** Section 1.3 safety legend: label and definition per alert. Order and symbol are fixed. */
 export function SafetyLegendEditor({
   value,
   onChange,
