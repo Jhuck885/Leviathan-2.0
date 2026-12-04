@@ -48,7 +48,7 @@ import {
 import { majorBodyFieldId, type SectionLevel } from '@/lib/om-template';
 import { legendCoverageInput, legendPlacement } from '@/lib/om-document-html';
 import { selectOmTemplate } from '@/lib/om-template-select';
-import { WET_DEEP_BLUE } from '@/lib/brand-logos';
+import { brandEditorLinkColor } from '@/lib/brand-logos';
 import { brandProjectType } from '@/lib/om-brand-resolve';
 import { displaySectionNum, parentOf, parentSlotId } from '@/lib/om-section-numbering';
 import { displayDensifiedFromState, canvasStepsFromState, majorDeleteKeeps, notPrintedCustomIds } from '@/lib/om-major-headings';
@@ -466,7 +466,6 @@ export function OmBuilderCanvas(props: {
   const isTrt = (ctx.projectType || '').toUpperCase() === 'TRT';
   // Brand colours follow the same resolver as the logos (division still drives the outline).
   const brandType = brandProjectType(ctx);
-  const isWetBrand = brandType === 'TRT';
   const isCp = (ctx.projectType || '').toUpperCase() === 'CP';
   const wetLabel =
     tpl.wetTemplateLabel ||
@@ -665,7 +664,7 @@ export function OmBuilderCanvas(props: {
             maxWidth: OM_CANVAS_MAX_PX,
             marginLeft: 'var(--om-nav-ml, auto)',
             [OM_BODY_CSS_VAR]: `${resolveBodyPx(ctx.bodyFontSize)}px`,
-            ...(isWetBrand ? { '--om-link-color': WET_DEEP_BLUE } : {}),
+            ...(brandEditorLinkColor(brandType) ? { '--om-link-color': brandEditorLinkColor(brandType) } : {}),
           } as CSSProperties
         }
       >

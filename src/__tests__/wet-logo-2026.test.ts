@@ -252,15 +252,16 @@ describe('WET logo 2026', () => {
 
 // Taken from main 0a7d02a with the same fixtures (logos served from public/ to the text PDF writer).
 const MAIN_PRINT_HTML: Record<string, string> = {
+  // Re-baselined 2026-12-04 for the legend (DANGER, WARNING, CAUTION, NOTE) and VERT's new default definitions; with the old legend defaults the earlier hashes return.
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-  ps: 'd20d4335710a3f0c16ef9fed954884a6e2157a877f1a2a90b5d5d544b94fc907',
+  ps: '88d2910480db31264076c2bf75af7d238bc033fd05c4764169e817007bd37b53',
   cp: 'f489349c023c354c063f31ffb87040a067ac04caf05b29e9075e252aa2d25b2e', // OM_BODY_TYPO body 13px
-  fb: '3f29bd715fe8d7ca8f1ad37dc1493083390813ee71c27dcf7cd23b4294e91d19',
+  fb: 'a4b11ff8cb6fa114290084b79ed1e6817ee8319b2db63ef5a1480d104f7f8826',
 };
 const MAIN_TEXT_PDF: Record<string, string> = {
-  ps: '59b561aff5236d8e1ca3ee017ba06110b35898d33d5dbf74673abf4e69c90988',
+  ps: '8547bfc3e4fc46cd3e4d27bc66c9789871c7c809f2e97613bef2a36281ea122c',
   cp: 'e1a00046bf2fac04c47c7fb71a1c2f64eae88f5e057dc46b004f797bd0769237', // OM_BODY_TYPO body 13px
-  fb: '2a606fb4bdbe9b368f093f89a03207efb1e8686ff1d06d39f3da5480f04fae2f',
+  fb: 'c2aac0924fd3eeb0d3668394693efbe989c05b7d3e276c17fbf7e9eee84032d5',
 };
 
 describe('Flowtronex, MCI and FloBoy output is unchanged', () => {
@@ -281,7 +282,7 @@ describe('Flowtronex, MCI and FloBoy output is unchanged', () => {
     expect(sha(asMainWetStyle(html.split(HEADER_WET).join(OLD_WET).split(NEW_WET).join(OLD_WET)))).toBe(MAIN_TRT_PRINT_HTML);
   });
 });
-const MAIN_TRT_PRINT_HTML = '7fd4f2d810e7517fb61259c60a0e70ff8d8d66e8073d6e93611ec6118e779293';
+const MAIN_TRT_PRINT_HTML = '9cac7d89fe2691ef00fad273ec53125e8d9a5a4f84f898f5fd5bf3e7a12fb5f8';
 // Taken from 0125505 (the first round of this change).
 const R1_WET_COVER_HTML = 'bb0febacfcfd6a9a235e400380c853e55fe7d8bf7e9a800a5c3f5ac87c0c411c';
 const R1_WET_COVER_TEXT_PDF = '33064ee9d3e3b3264f08281ef84081d1256cd0b05703cbd2a01cb4fb29b44941';

@@ -52,7 +52,7 @@ import { prisma } from './prisma';
 import { applyBodyFontSizeOnBookPayload } from './om-body-typo';
 import { sanitizeBookImages } from './om-media';
 import { PublicError } from './public-error';
-import { assertSameBookIdentity, IDENTITY_CHANGE_KEY, withoutIdentity } from './om-book-identity';
+import { assertSameBookIdentity, IDENTITY_CHANGE_KEY, withOwnDivision, withoutIdentity } from './om-book-identity';
 
 const NO_DIVISION_MESSAGE =
   'This manual has no division (PS, TRT, CP, FB or ENG), so it cannot be copied to a number. Open it and set its division first.';
@@ -418,6 +418,13 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
       if (prev && serverAt && !base) throw new MasterStaleError();
     }
     body = { ...body, ctx: nextCtx };
+  }
+  // A new book takes its division from its own number or register row, never from the context the
+  // browser had last (new book, Register & Open, copy, Save As, a revision's first save, import).
+  if (opts.createOnly || !(await storedBook())) {
+    const ctx = body.ctx && typeof body.ctx === 'object' && !Array.isArray(body.ctx) ? (body.ctx as Record<string, unknown>) : {};
+    const own = withOwnDivision(ctx, documentNumber, register.entry?.projectType);
+    if (own !== ctx) body = { ...body, ctx: own };
   }
   // The stored book's template identity (division, kind, template ids, blank) is the book's: a save
   // that would change it, and with it which sections and stock text the book has, is refused before

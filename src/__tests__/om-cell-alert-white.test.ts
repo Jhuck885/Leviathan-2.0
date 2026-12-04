@@ -70,10 +70,10 @@ describe('in-cell callouts are white three-column boxes', () => {
       expectWhiteCallout(box, type, SAFETY_ALERT_DEFS[type].label, `${type} in the cell.`);
     });
     expect(boxes.map((b) => b.querySelector('.om-safety-label')!.textContent)).toEqual([
+      'DANGER',
       'WARNING',
       'CAUTION',
       'NOTE',
-      'DANGER',
     ]);
   });
 

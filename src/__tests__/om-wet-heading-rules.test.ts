@@ -106,13 +106,14 @@ const headingColors = (html: string) => colorsOf(html, /<strong style="color:(#[
 const h2Colors = (html: string) => colorsOf(html, /<h2 [^>]*class="om-major-heading" style="[^"]*color:(#[0-9A-Fa-f]{6})/g);
 
 // sha256 of print CSS, running header, document HTML, text PDF. Rebaselined for header doc-number 11 pt; text PDF unchanged.
+// Re-baselined 2026-12-04 for the legend (DANGER, WARNING, CAUTION, NOTE) and VERT's new default definitions; with the old legend defaults the earlier hashes return.
 const MAIN: Record<'ftx' | 'mci' | 'floboy', Record<'css' | 'header' | 'html' | 'pdf', string>> = {
   ftx: {
     css: 'd289432e4791c4ad79e7b9fedfde979971049729aa735fbaabdf9060bb834fda',
     header: '27203aeeee6d0eb475af372b5160850ba1044373c84ac26ffb9c95d5b5e30062',
     // Rebaselined for OM_BODY_TYPO body 13px (+2 from 11).
-    html: 'c5989c9e99e1b28f48d9e6fbcc8f7307c52f648c6d62d0fe0051c5de567e9f34',
-    pdf: '40e5d3ef3eb0ed95fafd61cf4c001d20f059e1b43971aae001cbfc03510e0a5c',
+    html: 'a48ef7b68223ee83fa7dfd36925edf35299ac1f60cd2a669b4341d4d09dfdec7',
+    pdf: '09efbdb23431b2674026473c566e2fb10904ce3c53a6fe90eabac6bc322490e4',
   },
   mci: {
     css: 'f3a73565d321cc5e7c1fb6845913c85a8ce23542ff15c26a68be3b9f14e30d71',
@@ -124,8 +125,8 @@ const MAIN: Record<'ftx' | 'mci' | 'floboy', Record<'css' | 'header' | 'html' | 
     // Rebaselined for OM_BODY_TYPO body 13px (+2 from 11). FloBoy accents/logo unchanged.
     css: 'd289432e4791c4ad79e7b9fedfde979971049729aa735fbaabdf9060bb834fda',
     header: 'de7383e51d701bf3e02e4fc39c2308b726d40b8733aabc7559cc43c778c580f0',
-    html: '97453bcdb27d0681240df5d6b3d857ede5189ffdf897fb6f226298990b2b8d45',
-    pdf: '746b98a61d2cfeeb08bddf3c7fab809016ebc5103983c3a2362d33d75dbd37ee',
+    html: '5efe22d7747c23007b93e52830bdd5605296477e1b323f6077261cd672500810',
+    pdf: '8c21f742de9ec4615588d9bd85a09788af79aa59fa3d8f00b1b899b6c639adf1',
   },
 };
 

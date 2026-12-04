@@ -186,13 +186,14 @@ describe('print: the section after a page before the sections', () => {
 // Print-shell hashes refreshed for keep-head wraps (text PDF bytes unchanged).
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
 const MAIN_TEXT_PDF: Record<string, string> = {
+  // Re-baselined 2026-12-04 for the legend (DANGER, WARNING, CAUTION, NOTE) and VERT's new default definitions; with the old legend defaults the earlier hashes return.
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-  trt: '560a4709e12a6e4ba66001a168d69f6b9dbf35c99c9c319f0af2c72587bae6e4',
-  ps: '7f49e5f0a947ee4f98df5ed53c5a44b6e44ce55f99e2d679c13a74b09f3d01dc',
+  trt: '8cad4a2ec543bfbd46ee9788a38696abccd3cf813850587d8afd138368421ca5',
+  ps: '0c15a3f30e128f32c51b49685eb491edcb4d93c4e52ecc29ca446be109d3947a',
 };
 const MAIN_PRINT_SHELL: Record<string, string> = {
-  trt: '67e5c1977f092cbfb771644b9264420479203301627d7d2a3e24b69ef128ac37',
-  ps: '5445f54296ea27951785db386b0f74d2fc779f9298533ece80ee9ec7575db2f7',
+  trt: '64a74f957fd2d9b5be8e8894a2c5f80cf2447b4f358f7167001df3133ceec2fc',
+  ps: '35e6f63160d9c3996bc020c7f183073507790bc7bec733b70d48027d4dbb9be8',
 };
 describe('books without pages of their own print as on main', () => {
   for (const [brand, ctx] of Object.entries(CTX)) {

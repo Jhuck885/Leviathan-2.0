@@ -1,13 +1,19 @@
 /**
  * Default safety-legend labels, definitions and order: the original legend.
- * Printed order is WARNING, CAUTION, NOTE, DANGER, and the NOTE row is labelled NOTE.
+ * Printed order is DANGER, WARNING, CAUTION, NOTE (VERT 2026-12-04: DANGER at the top), and the NOTE
+ * row is labelled NOTE. Every book prints this order, including books saved before it changed: the
+ * order is applied when the legend renders, and no stored legend text or definition is rewritten.
+ * Definitions are VERT's table of 2026-12-04 (his NOTICE row is the NOTE row; label and type key stay
+ * NOTE). Colors, icons and labels are unchanged. The previous default definitions are
+ * LEGACY_STOCK_DEFINITIONS below: an alert message still holding one of them is stock and prints these
+ * new definitions; anything a writer typed prints exactly as saved.
  * Canvas, print HTML and the text PDF all read these defaults through
  * resolveSafetyLegend / SAFETY_ALERT_DEFS, which are derived from here.
  * Nothing stored in a book depends on these values: only text a writer typed is stored.
  */
 
 /** The four legend levels, in locked print order. Type keys stay as stored (NOTE is not renamed). */
-export const SAFETY_LEGEND_DEFAULT_ORDER = ['WARNING', 'CAUTION', 'NOTE', 'DANGER'] as const;
+export const SAFETY_LEGEND_DEFAULT_ORDER = ['DANGER', 'WARNING', 'CAUTION', 'NOTE'] as const;
 export type SafetyLegendType = (typeof SAFETY_LEGEND_DEFAULT_ORDER)[number];
 
 export type SafetyLegendDefault = {
@@ -18,26 +24,26 @@ export type SafetyLegendDefault = {
 
 export const SAFETY_LEGEND_DEFAULTS: readonly SafetyLegendDefault[] = [
   {
+    type: 'DANGER',
+    label: 'DANGER',
+    definition: 'Hazardous situation that will result in death or serious injury if not avoided.',
+  },
+  {
     type: 'WARNING',
     label: 'WARNING',
     definition:
-      'An operation, procedure, practice, or condition which if not strictly observed could result in injury, death, or long-term health hazards to personnel.',
+      'Hazardous situation that could result in death or serious injury if not avoided.',
   },
   {
     type: 'CAUTION',
     label: 'CAUTION',
     definition:
-      'An operation, procedure, practice, or condition which if not strictly observed could result in minor or moderate injury or damage to equipment.',
+      'Hazardous situation that could result in minor or moderate injury if not avoided.',
   },
   {
     type: 'NOTE',
     label: 'NOTE',
-    definition: 'An operation, procedure or condition which is essential to observe for proper operation of equipment.',
-  },
-  {
-    type: 'DANGER',
-    label: 'DANGER',
-    definition: 'Dangerous or energized machine or equipment.',
+    definition: 'Addresses practices not related to physical injury (e.g., property or equipment damage).',
   },
 ] as const;
 

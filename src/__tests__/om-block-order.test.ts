@@ -38,19 +38,20 @@ const sha = (s: string) => createHash('sha256').update(asMainLinkText(asMainWetC
 // Taken from main 6fcab47, before text boxes could be placed in the block order.
 const MAIN_HASHES: Record<string, string> = {
   // Re-baselined for the white three-column legend and original icons, then for the original legend order (WARNING, CAUTION, NOTE, DANGER), label NOTE and wording.
+  // Re-baselined 2026-12-04 for DANGER at the top of the legend (DANGER, WARNING, CAUTION, NOTE) and VERT's new default definitions; with the old order and wording the earlier hashes return.
   // Alert label column is 96px (was 158px); with SAFETY_LABEL_COL_PX at 158 the earlier hashes return.
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-  psStock: 'bddcbd030a4852abdcd7aa8f9fb9c8bb8b6cfd4e99d150724194fd2f494fb094',
+  psStock: '50bdd49e28fecd07f86fe694ab5d163e18e647747f0d852d0cc7669521f149a4',
   // Custom Six repeats a stock text and does not print, so it takes no number: Custom Six One prints 3.5.1, not 3.6.1.
-  psRich: '3fe8584b809712aa75c60bd4e3448ea920df33e7d0202885392620f4c4eb3741',
-  trtStock: '858692a8eb645327dd31c04918289847133c170360da9e5b369c9994241b9965',
-  trtCustom11OverHidden11: '377b3d32045fe6015ac4e7a0473e035f7a95631d00b454b7c130ad9132668736',
+  psRich: 'c1e7ca8f45e748afc9b5e9d546e94de00a61d22b1aec9bd0b6bb419e5ada8d2e',
+  trtStock: '6e33d626931345bd89676a470449f7462adedbd70984841b2360696f7a7123af',
+  trtCustom11OverHidden11: '54390572cd69ca3f83693de759feb926d31abfc0880ae6321e7bb050af6e8a17',
   wsp: '3452d70927356fc118311b995034af8de23627be0951f6460aa3bef4d9816e31', // empty majors print (WSP densify; phantom 7 still skipped when empty),
   richFormat: '41a31363308015d70c1e6ca949a98f940bfefaf80ec7ee3e728ac364d599aa26',
   richDisplay: '6c41775e671a0a57aff386dfb2be288bf90a8c038cdf30709d5268cf3f243416',
   // Border-off text boxes print with no side padding (text on the body text edges); nothing else differs.
   // After-body figures listed in blockOrder now print in that slot (was: always figure-after, ignore image refs).
-  trtGoByMedia: '9890d9e6b2887c767485d601658631e438c3d6d48f5493b96e16b9e2493b295f',
+  trtGoByMedia: 'ebd7066134c3749dbce322142cdef635e015ba0e8958623c9d12d2a10b2dc18c',
   trtBlankMedia: '52afb7f917869c5b73cea5245d4a8fef4685612bc8e0c2de9297d996f41406fb',
 };
 
