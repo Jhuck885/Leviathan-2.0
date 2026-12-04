@@ -4,12 +4,13 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaClient } from '@prisma/client';
+import { OWNER_EMAIL } from '@/lib/owner';
 import { saveCopyAsMaster } from '@/lib/om-master-ops';
 import { deleteBook } from '@/lib/draft-cabinet';
 import { collectReferencedPathnames } from '@/lib/pdf-blob-sweep';
 import type { BlobCopyDeps } from '@/lib/pdf-blob-duplicate';
 
-const OWNER = 'jhuckabee@motorcontrols.com';
+const OWNER = OWNER_EMAIL;
 const SRC = 'MCI-FB-9999997-INDEP-DEL-OMM-REV0.1';
 const OLD = 'MCI-FB-9999997-INDEP-DEL-OMM-REV0';
 const PDF = 'om-pdfs/9999997/indep-section.pdf';

@@ -2,6 +2,7 @@
 // and no saves into a Superseded revision (flow audit F6, F7, F8; prod repro sequence).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
+import { OWNER_EMAIL } from '@/lib/owner';
 
 type Row = Record<string, unknown> & { id: string; documentNumber: string };
 type Entry = {
@@ -183,7 +184,7 @@ describe('what stays allowed', () => {
     db.rows.set(notReg, { id: 'old', documentNumber: notReg, ctx: { documentNumber: notReg }, fields: { marker: 'old' }, createdAt: t, updatedAt: t });
     for (const n of [num('B'), notReg, U]) {
       // Unnumbered books are the owner's.
-      who.email = n === U ? 'jhuckabee@motorcontrols.com' : 'writer@motorcontrols.com';
+      who.email = n === U ? OWNER_EMAIL : 'writer@motorcontrols.com';
       expect((await save(n, 'ok ' + n)).status).toBe(200);
       expect(marker(n)).toBe('ok ' + n);
     }

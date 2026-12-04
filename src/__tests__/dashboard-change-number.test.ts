@@ -4,6 +4,7 @@ import type { NextRequest } from 'next/server';
 import { createElement } from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { OWNER_EMAIL } from '@/lib/owner';
 
 type Row = Record<string, unknown> & { id: string; documentNumber: string };
 
@@ -873,7 +874,7 @@ describe('PR #79 r6 M1: the book is open here when Change # or Assign number ask
     markOwedServerSave(U, localStorage, 1, THEM);
     const stop = openBuilderHere(U, true);
     // Unnumbered books are the owner's.
-    who.email = 'jhuckabee@motorcontrols.com';
+    who.email = OWNER_EMAIL;
     try {
       await openDialog(U, { projectType: 'PS' });
       await assignTo(A);

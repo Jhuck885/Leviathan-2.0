@@ -6,6 +6,7 @@
  */
 import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { OWNER_EMAIL } from '@/lib/owner';
 
 vi.mock('@/lib/drive-drafts', () => ({
   driveDraftsConfigured: () => false,
@@ -18,7 +19,7 @@ const URL_ = process.env.ADMIN_NUMBER_EDIT_TEST_PG_URL;
 const local = !!URL_ && /@(127\.0\.0\.1|localhost)(:\d+)?\//.test(URL_);
 if (local) process.env.DATABASE_URL = URL_;
 
-const OWNER = 'jhuckabee@motorcontrols.com';
+const OWNER = OWNER_EMAIL;
 const D = '\u2013';
 const OLD = `MCI${D}PS-9999997${D}ADMNUM${D}PLANT${D}OMM${D}REVA`;
 const NEW = `MCI${D}PS-9999998${D}ADMNUM${D}PLANT 2${D}OMM${D}REVB`;

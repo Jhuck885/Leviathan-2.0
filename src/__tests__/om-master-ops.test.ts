@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { OWNER_EMAIL } from '@/lib/owner';
 
 type Row = {
   id: string;
@@ -25,7 +26,7 @@ const db = vi.hoisted(() => ({
   failNextCreate: false,
 }));
 
-const OWNER = 'jhuckabee@motorcontrols.com';
+const OWNER = OWNER_EMAIL;
 const OTHER = 'mwwriter@motorcontrols.com';
 
 vi.mock('@/lib/prisma', () => {

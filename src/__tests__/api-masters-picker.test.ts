@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { OWNER_EMAIL } from '@/lib/owner';
 
 type Row = Record<string, unknown> & {
   id: string;
@@ -56,7 +57,7 @@ vi.mock('@/lib/drive-drafts', () => ({
 
 vi.mock('@/lib/drive-cabinet', () => ({ DRIVE_DRAFTS_FOLDER_URL: '' }));
 
-const who = vi.hoisted(() => ({ email: 'jhuckabee@motorcontrols.com' }));
+const who = vi.hoisted(() => ({ email: '' }));
 vi.mock('next-auth', () => ({ getServerSession: async () => (who.email ? { user: { email: who.email } } : null) }));
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));
 
@@ -69,8 +70,8 @@ function seed(doc: string, ctx: Record<string, unknown>) {
     status: 'draft',
     createdAt: now,
     updatedAt: now,
-    createdBy: 'jhuckabee@motorcontrols.com',
-    updatedBy: 'jhuckabee@motorcontrols.com',
+    createdBy: OWNER_EMAIL,
+    updatedBy: OWNER_EMAIL,
     fields: {},
     customSections: {},
     mediaMap: {},
@@ -85,7 +86,7 @@ function seed(doc: string, ctx: Record<string, unknown>) {
 beforeEach(() => {
   db.rows.clear();
   db.seq = 0;
-  who.email = 'jhuckabee@motorcontrols.com';
+  who.email = OWNER_EMAIL;
 });
 
 describe('GET /api/masters redaction + picker contents', () => {
@@ -97,7 +98,7 @@ describe('GET /api/masters redaction + picker contents', () => {
       projectType: 'PS',
       publishedAt: '2026-10-27T18:30:00.000Z',
       masterOf: 'UNNUMBERED-secretwaaaaaaaaaaaaa',
-      ownerEmail: 'jhuckabee@motorcontrols.com',
+      ownerEmail: OWNER_EMAIL,
     });
     const { GET } = await import('@/app/api/masters/route');
     const res = await GET();
@@ -114,7 +115,8 @@ describe('GET /api/masters redaction + picker contents', () => {
     expect(row.kind).toBe('OMM');
     expect(row.publishedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(row.publishedOn).not.toMatch(/T/);
-    expect(JSON.stringify(row)).not.toMatch(/jhuckabee|ownerEmail|masterOf|workingOf|createdBy|updatedBy|18:30/i);
+    const ownerLocal = OWNER_EMAIL.split('@')[0];
+    expect(JSON.stringify(row)).not.toMatch(new RegExp(`${ownerLocal}|ownerEmail|masterOf|workingOf|createdBy|updatedBy|18:30`, 'i'));
   });
 
   it('excludes unnamed Masters from the picker', async () => {
@@ -153,10 +155,10 @@ describe('GET /api/masters redaction + picker contents', () => {
       masterDivision: 'TRT',
       projectType: 'TRT',
       publishedAt: '2026-10-26T15:00:00.000Z',
-      createdBy: 'jhuckabee@motorcontrols.com',
+      createdBy: OWNER_EMAIL,
     });
     const { listMasters } = await import('@/lib/draft-cabinet');
-    const owner = await listMasters('jhuckabee@motorcontrols.com');
+    const owner = await listMasters(OWNER_EMAIL);
     const writer = await listMasters('writer@motorcontrols.com');
     expect(owner.masters).toEqual(writer.masters);
     expect(owner.masters[0].publishedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
