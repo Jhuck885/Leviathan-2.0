@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { markBuilderEdited, OM_BUILDER_EDITED } from '@/lib/om-builder-edited';
+import { OM_CONTENT_EDITED_EVENT } from '@/lib/om-save-command';
 import { restoreUndoAfterSave, restoreUndoStillValid } from '@/lib/om-restore-removed';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -40,6 +41,8 @@ describe('Restore all Undo: unsaved flag and lifetime', () => {
       await new Promise((r) => setTimeout(r, 5));
     });
     expect(host.textContent).toMatch(/Unsaved changes/);
+    // Restore all changes the book, so the builder reports the fingerprint differs.
+    window.dispatchEvent(new CustomEvent(OM_CONTENT_EDITED_EVENT, { detail: true }));
     const link = host.querySelector('header a')!;
     await act(async () => {
       link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));

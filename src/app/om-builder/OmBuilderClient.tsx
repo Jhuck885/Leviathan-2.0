@@ -13,6 +13,7 @@ import {
   createEditRevision,
   hasOwedServerSave,
   leaveActionFor,
+  OM_CONTENT_EDITED_EVENT,
   OM_DISCARD_LOCAL_EVENT,
   OM_NEWER_COPY_EVENT,
   OM_REQUEST_LEAVE_EVENT,
@@ -53,6 +54,8 @@ export default function OmBuilderClient() {
   }, []);
   const dirtyRef = useRef(false);
   const editRevRef = useRef(createEditRevision());
+  // Same signal as Save & Close: the screen versus the loaded book. Null baseline counts as edited.
+  const contentEditedRef = useRef(false);
 
   useEffect(() => {
     dirtyRef.current = dirty;
@@ -151,8 +154,25 @@ export default function OmBuilderClient() {
   }, []);
 
   useEffect(() => {
+    const onEdited = (e: Event) => {
+      contentEditedRef.current = !!(e as CustomEvent<boolean>).detail;
+    };
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!contentEditedRef.current) return;
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener(OM_CONTENT_EDITED_EVENT, onEdited);
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => {
+      window.removeEventListener(OM_CONTENT_EDITED_EVENT, onEdited);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+    };
+  }, []);
+
+  useEffect(() => {
     const onClick = (e: MouseEvent) => {
-      if (!dirtyRef.current) return;
+      if (!contentEditedRef.current) return;
       const el = e.target as HTMLElement | null;
       if (!el) return;
       const a = el.closest('a');

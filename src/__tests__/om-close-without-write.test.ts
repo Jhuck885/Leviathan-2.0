@@ -11,10 +11,14 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/om-builder',
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
-vi.mock('@/components/AppNav', () => ({ AppNav: () => null }));
+vi.mock('@/components/AppNav', async () => {
+  const { createElement: h } = await import('react');
+  return { AppNav: () => h('header', null, h('a', { href: '/dashboard' }, 'Dashboard')) };
+});
 
 import { OmBuilder } from '@/components/OmBuilder';
 import OmBuilderClient from '@/app/om-builder/OmBuilderClient';
+import { OM_AUTOSAVE_EVENT } from '@/lib/om-builder-autosave';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -238,5 +242,121 @@ describe('button edits are not dropped on close', () => {
     });
     await pick('Save & close');
     await waitForPost();
+  }, 30000);
+});
+
+async function clickHeader() {
+  const link = document.querySelector('header a[href="/dashboard"]') as HTMLAnchorElement | null;
+  if (!link) throw new Error('no header link');
+  await act(async () => {
+    link.click();
+  });
+}
+
+describe('leaving the page uses the loaded fingerprint', () => {
+  it('deleting a page by button then a header link asks, and beforeunload asks', async () => {
+    draftPatch = {
+      customSections: {
+        0: [{ id: 'pg-test', level: 1, title: 'Extra page', sectionNum: '0', page: true, insertAfter: 'front' }],
+      },
+    };
+    await open(PS, true);
+    await clickNamed('Remove page');
+    const leaving = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(true);
+    await clickHeader();
+    expect(document.querySelector('#leave-save-title')?.textContent).toBe('Save your progress?');
+    expect(posts).toEqual([]);
+  }, 30000);
+
+  it('an unedited book does not ask on a header link or beforeunload', async () => {
+    await open(PS, true);
+    const leaving = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(false);
+    await clickHeader();
+    expect(document.querySelector('#leave-save-title')).toBeNull();
+    expect(posts).toEqual([]);
+  }, 30000);
+
+  it('turning AutoSave on saves a button edit and does not save an unedited book', async () => {
+    draftPatch = {
+      customSections: {
+        0: [{ id: 'pg-test', level: 1, title: 'Extra page', sectionNum: '0', page: true, insertAfter: 'front' }],
+      },
+    };
+    await open(PS);
+    await act(async () => {
+      window.dispatchEvent(new Event(OM_AUTOSAVE_EVENT));
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(posts).toEqual([]);
+    await clickNamed('Remove page');
+    await act(async () => {
+      window.dispatchEvent(new Event(OM_AUTOSAVE_EVENT));
+    });
+    await waitForPost();
+  }, 30000);
+
+  it('adding a text box by button makes Close ask', async () => {
+    await open(PS, true);
+    await clickNamed('+ Add Section', 'includes');
+    await clickNamed('Text box');
+    await clickNamed('Add text box');
+    await pick('Close');
+    expect(nav.close).not.toHaveBeenCalled();
+    expect(document.querySelector('#leave-save-title')?.textContent).toBe('Save your progress?');
+  }, 30000);
+
+  it('renaming a section makes Close ask', async () => {
+    await open(PS, true);
+    const menu = document.querySelector('button[aria-label^="More actions for section"]') as HTMLButtonElement | null;
+    if (!menu) throw new Error('no section menu');
+    await act(async () => {
+      menu.click();
+    });
+    await clickNamed('Rename');
+    const title = document.querySelector('input[aria-label^="New title for section"]') as HTMLInputElement | null;
+    if (!title) throw new Error('no rename field');
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+      set?.call(title, 'Renamed section');
+      title.dispatchEvent(new Event('input', { bubbles: true }));
+      title.blur();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    await pick('Close');
+    expect(nav.close).not.toHaveBeenCalled();
+    expect(document.querySelector('#leave-save-title')?.textContent).toBe('Save your progress?');
+  }, 30000);
+
+  it('reordering a section makes Close ask', async () => {
+    draftPatch = {
+      customSections: {
+        1: [
+          { id: 'c-alpha', level: 2, title: 'Alpha', sectionNum: '1.1', insertAfter: '1' },
+          { id: 'c-beta', level: 2, title: 'Beta', sectionNum: '1.2', insertAfter: '1.1' },
+        ],
+      },
+    };
+    await open(PS, true);
+    const down = [...document.querySelectorAll('button')].find(
+      (b) => b.getAttribute('aria-label') === 'Move down' && !(b as HTMLButtonElement).disabled
+    ) as HTMLButtonElement | undefined;
+    if (!down) throw new Error('no Move down');
+    await act(async () => {
+      down.click();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    await pick('Close');
+    expect(nav.close).not.toHaveBeenCalled();
+    expect(document.querySelector('#leave-save-title')?.textContent).toBe('Save your progress?');
   }, 30000);
 });

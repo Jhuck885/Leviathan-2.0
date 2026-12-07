@@ -382,6 +382,9 @@ export const OM_DISCARD_LOCAL_EVENT = 'mci-om-discard-local';
 /** Close with unsaved edits: the builder page opens the existing Leave dialog. detail.href is where Don't save / Save goes. */
 export const OM_REQUEST_LEAVE_EVENT = 'mci-om-request-leave';
 
+/** The open book differs from what was loaded (detail true) or matches it (detail false). Header links and beforeunload read this. */
+export const OM_CONTENT_EDITED_EVENT = 'mci-om-content-edited';
+
 /** Sent on window after every save the command runs, so the page can clear its unsaved-changes flag. */
 export const OM_SAVE_RESULT_EVENT = 'mci-om-save-result';
 
