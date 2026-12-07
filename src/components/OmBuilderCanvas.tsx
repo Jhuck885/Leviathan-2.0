@@ -421,8 +421,9 @@ export function OmBuilderCanvas(props: {
         blankDocument: ctx.blankDocument,
         docType: ctx.docType,
         documentNumber: ctx.documentNumber,
+        sourceOutline: ctx.sourceOutline,
       }),
-    [ctx.projectType, ctx.wetTemplateId, ctx.psTemplateId, ctx.blankDocument, ctx.docType, ctx.documentNumber]
+    [ctx.projectType, ctx.wetTemplateId, ctx.psTemplateId, ctx.blankDocument, ctx.docType, ctx.documentNumber, ctx.sourceOutline]
   );
   const fixedNumById = Object.fromEntries(tpl.fixed.map(([id, , num]) => [id, num]));
   const fixedTitleById = Object.fromEntries(tpl.fixed.map(([id, , , title]) => [id, title]));

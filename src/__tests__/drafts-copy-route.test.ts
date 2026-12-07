@@ -129,20 +129,29 @@ describe('POST /api/drafts/copy', () => {
     expect((db.rows.get(SRC)!.ctx as Record<string, unknown>).client).toBe('Old Client');
   });
 
-  it('refuses a number for another division (TRT book to a PS number) and writes nothing', async () => {
+  it('copies a TRT book onto a PS number and keeps the TRT outline', async () => {
     seed(SRC, 'TRT');
-    const before = db.rows.size;
-    const res = await copy(SRC, 'MCI\u2013PS-9999997\u2013NEWJOB\u2013WET\u2013OMM\u2013REV0');
-    expect(res.status).toBe(400);
-    expect((await res.json()).error).toMatch(/division PS.*manual is TRT/);
-    expect(db.rows.size).toBe(before);
+    const to = 'MCI\u2013PS-9999997\u2013NEWJOB\u2013WET\u2013OMM\u2013REV0';
+    const res = await copy(SRC, to);
+    expect(res.status).toBe(200);
+    const ctx = db.rows.get(to)!.ctx as Record<string, unknown>;
+    expect(ctx.projectType).toBe('TRT');
+    expect(ctx.wetTemplateId).toBe('plh-goby');
+    expect(ctx.client).toBe('');
+    expect((db.rows.get(SRC)!.ctx as Record<string, unknown>).client).toBe('Old Client');
+    expect(db.rows.get(SRC)!.fields).toEqual({ s1_1: 'Master text' });
   });
 
-  it('refuses another division for an unnumbered master too (division from its stored type)', async () => {
+  it('copies an unnumbered master onto another division and keeps its outline', async () => {
     seed(MASTER, 'TRT');
-    const res = await copy(MASTER, 'MCI\u2013PS-9999997\u2013NEWJOB\u2013WET\u2013OMM\u2013REV0');
-    expect(res.status).toBe(400);
-    expect(db.rows.size).toBe(1);
+    const to = 'MCI\u2013PS-9999997\u2013NEWJOB\u2013WET\u2013OMM\u2013REV0';
+    const res = await copy(MASTER, to);
+    expect(res.status).toBe(200);
+    const ctx = db.rows.get(to)!.ctx as Record<string, unknown>;
+    expect(ctx.projectType).toBe('TRT');
+    expect(ctx.wetTemplateId).toBe('plh-goby');
+    expect((db.rows.get(MASTER)!.ctx as Record<string, unknown>).manualStatus).toBe('Master');
+    expect((ctx as { manualStatus?: string }).manualStatus).toBeUndefined();
   });
 
   it('copies an unnumbered TRT master to a TRT number', async () => {
@@ -161,12 +170,13 @@ describe('POST /api/drafts/copy', () => {
     expect(db.rows.size).toBe(1);
   });
 
-  it('refuses an unnumbered master with no valid division, and writes nothing', async () => {
+  it('copies an unnumbered book that names no division, and does not invent one', async () => {
     seed(MASTER, '');
-    const res = await copy(MASTER, 'MCI\u2013TRT-9999997\u2013NEWJOB\u2013WET\u2013OMM\u2013REV0');
-    expect(res.status).toBe(400);
-    expect((await res.json()).error).toMatch(/no division/);
-    expect(db.rows.size).toBe(1);
+    const to = 'MCI\u2013TRT-9999997\u2013NEWJOB\u2013WET\u2013OMM\u2013REV0';
+    const res = await copy(MASTER, to);
+    expect(res.status).toBe(200);
+    expect((db.rows.get(to)!.ctx as Record<string, unknown>).projectType).toBe('');
+    expect((db.rows.get(MASTER)!.ctx as Record<string, unknown>).manualStatus).toBe('Master');
   });
 
   it('a PCN book cannot be copied, to an MCI number or another PCN number', async () => {

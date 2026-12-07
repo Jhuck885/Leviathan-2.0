@@ -62,6 +62,8 @@ export interface OmBuilderContext {
    * ctxPersist, so carrying it never dirties or rewrites a book.
    */
   workingOf?: string;
+  /** Exact copy: the outline is the source book's, not the new number's built-in sections. */
+  sourceOutline?: true;
 }
 
 export type FieldMap = Record<string, string>;
@@ -178,6 +180,7 @@ export function normalizeContext(raw: Record<string, unknown>): OmBuilderContext
     ...(persistableBodyFontSize(raw.bodyFontSize)
       ? { bodyFontSize: persistableBodyFontSize(raw.bodyFontSize) }
       : {}),
+    ...(raw.sourceOutline === true ? { sourceOutline: true as const } : {}),
   };
 }
 
@@ -395,6 +398,7 @@ export function applyDraftToState(
     docType: ctx.docType,
     documentNumber: ctx.documentNumber,
     wspTemplateId: ctx.wspTemplateId,
+    sourceOutline: ctx.sourceOutline,
   });
   // Load is pure: persisted numbers stay byte-identical to the stored draft.
   // Reflow densify is never written on open — only user actions (insert/delete/move/
@@ -451,6 +455,7 @@ export function applyDraftToState(
       blankDocument: firstOpenBlank,
       docType: ctx.docType,
       documentNumber: ctx.documentNumber,
+      sourceOutline: ctx.sourceOutline,
     },
     firstOpenBlank ? null : draft?.fields || null
   );
@@ -498,7 +503,7 @@ export function applyDraftToState(
     ctx.wetTemplateId,
     ctx.docType,
     ctx.documentNumber,
-    { stockAttachIndex: !ctx.noStockAttachIndex }
+    { stockAttachIndex: !ctx.noStockAttachIndex, sourceOutline: ctx.sourceOutline }
   );
   setters.setMediaMap(nextMediaEarly);
   const nextCustoms: Record<number, CustomSection[]> =

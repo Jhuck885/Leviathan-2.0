@@ -164,7 +164,7 @@ export function OmBuilderToolsSlot({
     : '';
   const copy = useCopyBook(documentNumber || '');
   const exportCopy = useExportWorkingCopy();
-  const saveClose = useSaveClose();
+  const saveClose = useSaveClose({ dirty });
   const [latest, setStatus] = useState<Status>(null);
   useLatestStatus('draft', draftStatus, false, setStatus);
   useLatestStatus('copy', copy.msg, copy.failed, setStatus);
@@ -258,6 +258,7 @@ export function OmBuilderToolsSlot({
           items={[
             { label: 'Save draft', hint: isMac() ? '\u2318S' : 'Ctrl+S', onSelect: () => onSaveDraft?.(), disabled: saveBusy },
             { label: 'Save & close', onSelect: () => void saveClose.run(), disabled: saveClose.busy },
+            { label: 'Close', onSelect: () => saveClose.close(), disabled: saveClose.busy },
             { kind: 'separator' },
             { label: 'Preview document', onSelect: () => onPreview?.() },
             { label: 'Generate PDF', onSelect: () => onGeneratePdf?.(), disabled: pdfBusy },

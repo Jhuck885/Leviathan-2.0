@@ -352,6 +352,8 @@ export type GetOmTemplateOpts = {
   docType?: string | null;
   documentNumber?: string | null;
   wspTemplateId?: string | null;
+  /** Exact copy: keep the saved outline when the document number is another division. */
+  sourceOutline?: unknown;
 };
 
 

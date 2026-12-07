@@ -75,6 +75,7 @@ export function renderLoadedBook(book: NonNullable<LoadedBook>, walk: Pick<Opts,
     docType: ctx.docType,
     documentNumber: ctx.documentNumber,
     wspTemplateId: ctx.wspTemplateId,
+    sourceOutline: ctx.sourceOutline,
   });
   return buildOmDocumentHtml({
     ctx: ctx as Opts['ctx'],

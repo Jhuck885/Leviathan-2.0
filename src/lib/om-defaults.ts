@@ -46,6 +46,7 @@ export type OmDefaultsContext = {
   blankDocument?: boolean | null;
   docType?: string | null;
   documentNumber?: string | null;
+  sourceOutline?: unknown;
 };
 
 const LEGACY_PACK_NOTE_MARKER =
@@ -145,6 +146,7 @@ export function initialOmFields(
   const psTemplateId = typeof ctx === 'string' ? null : ctx.psTemplateId;
   const docType = typeof ctx === 'string' ? '' : String(ctx.docType || '');
   const documentNumber = typeof ctx === 'string' ? '' : String(ctx.documentNumber || '');
+  const sourceOutline = typeof ctx === 'object' ? ctx.sourceOutline : undefined;
   const blankFlag =
     (typeof ctx === 'object' && !!ctx.blankDocument) || isBlankOmSession();
   const blank = blankFlag && !draftFieldsHaveText(draftFields);
@@ -156,6 +158,7 @@ export function initialOmFields(
     wetTemplateId: wetTemplateIdRaw,
     psTemplateId,
     blankDocument: blankFlag,
+    sourceOutline,
   });
   const type = locked.division;
   const wetId: WetTemplateId = isWetTemplateId(locked.wetTemplateId)
@@ -171,6 +174,7 @@ export function initialOmFields(
       docType: 'WSP',
       documentNumber,
       wspTemplateId: locked.wspTemplateId,
+      sourceOutline,
     });
     return stripForeignGoByFields(
       applySavedFields(tpl.emptyFieldMap(), draftFields),
@@ -212,6 +216,7 @@ export function initialOmFields(
     documentNumber,
     blankDocument: locked.blank,
     wspTemplateId: locked.wspTemplateId,
+    sourceOutline,
   });
 
   // The RO Template's fixed sections are the PS go-by ones (see om-template-ro.ts), so its fields
@@ -306,7 +311,7 @@ export function initialOmMedia(
   wetTemplateId?: string | null,
   docType?: string | null,
   documentNumber?: string | null,
-  opts: { stockAttachIndex?: boolean } = {}
+  opts: { stockAttachIndex?: boolean; sourceOutline?: unknown } = {}
 ): MediaMap {
   let map: MediaMap = draftMedia && typeof draftMedia === 'object' ? { ...draftMedia } : {};
   if (isPcnDocType(docType, documentNumber)) {
@@ -425,6 +430,7 @@ export function initialOmMedia(
     docType: docType || undefined,
     documentNumber: documentNumber || undefined,
     blankDocument: !!blankDocument,
+    sourceOutline: opts.sourceOutline,
   });
   map = remapSeedIndexesOffGaps(map, tpl, {});
 

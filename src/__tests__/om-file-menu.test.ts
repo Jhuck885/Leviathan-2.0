@@ -14,7 +14,7 @@ vi.mock('@/components/OmDownloadSnapshotButton', () => ({
   useExportWorkingCopy: () => ({ busy: busy.export, msg: '', run: () => calls.push('export') }),
 }));
 vi.mock('@/components/OmSaveCloseButton', () => ({
-  useSaveClose: () => ({ busy: busy.close, msg: null, run: () => calls.push('saveClose') }),
+  useSaveClose: () => ({ busy: busy.close, msg: null, run: () => calls.push('saveClose'), close: () => calls.push('close') }),
 }));
 // The pane flag is a code constant (on); flag.on switches it for the flag-off case.
 const flag = vi.hoisted(() => ({ on: true }));
@@ -42,6 +42,7 @@ let host: HTMLDivElement;
 const ORDER = [
   'Save draft',
   'Save & close',
+  'Close',
   'Preview document',
   'Generate PDF',
   'Spell check',
@@ -82,6 +83,7 @@ async function render(extra: Record<string, unknown> = {}) {
 const ORDER_OWNER = [
   'Save draft',
   'Save & close',
+  'Close',
   'Preview document',
   'Generate PDF',
   'Spell check',
@@ -119,7 +121,7 @@ describe('File menu items', () => {
     await act(async () => trigger().click());
     expect(items().map(label)).toEqual(ORDER);
     expect(menu()!.querySelectorAll('[role="separator"]')).toHaveLength(4);
-    expect(items()[7].className).toContain('text-[#C41230]');
+    expect(items()[8].className).toContain('text-[#C41230]');
     expect(items()[0].textContent).toMatch(/Ctrl\+S|⌘S/);
   });
 
@@ -134,7 +136,7 @@ describe('File menu items', () => {
       expect(menu()).toBeNull();
     }
     window.removeEventListener('om-open-doc-tool', onTool);
-    expect(calls).toEqual(['saveDraft', 'saveClose', 'preview', 'pdf', 'copy:MCI-TRT-9999997-TEST-OMM-REV0', 'export', 'blank']);
+    expect(calls).toEqual(['saveDraft', 'saveClose', 'close', 'preview', 'pdf', 'copy:MCI-TRT-9999997-TEST-OMM-REV0', 'export', 'blank']);
     expect(spell).toEqual(['spell-toggle']);
   });
 
@@ -270,7 +272,7 @@ describe('Save copy as Master File menu (owner-only)', () => {
     await render({ email: OWNER_EMAIL, docCtx: { projectType: 'FB', manualStatus: 'Current' } });
     await act(async () => trigger().click());
     expect(items().map(label)).toEqual(ORDER_OWNER);
-    expect(items()[8].className).toContain('text-[#C41230]'); // Blank still last and red
+    expect(items()[9].className).toContain('text-[#C41230]'); // Blank still last and red
   });
 
   it('hides the item on Working and Master books even for the owner', async () => {

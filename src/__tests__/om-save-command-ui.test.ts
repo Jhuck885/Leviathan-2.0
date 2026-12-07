@@ -12,6 +12,7 @@ import {
   LEGACY_PENDING_SERVER_SAVE_KEY,
   markOwedServerSave,
   MISSING_ON_SERVER_MESSAGE,
+  OM_REQUEST_LEAVE_EVENT,
   OM_SAVE_RESULT_EVENT,
   OM_SAVE_START_EVENT,
 } from '@/lib/om-save-command';
@@ -172,6 +173,40 @@ describe('Save & Close', () => {
     await click(button(host, 'Save & Close')!);
     expect(nav.close).not.toHaveBeenCalled();
     expect(host.querySelector('[role=status]')).toBeNull();
+  });
+
+  it('Close and Save & Close with no edits leave without a save', async () => {
+    const calls = builderAnswers({ kind: 'saved', drive: false });
+    const host = await mount(createElement(OmSaveCloseButton, { dirty: false }));
+    await click(button(host, 'Close')!);
+    expect(calls.n).toBe(0);
+    expect(nav.close).toHaveBeenCalledTimes(1);
+    await click(button(host, 'Save & Close')!);
+    expect(calls.n).toBe(0);
+    expect(nav.close).toHaveBeenCalledTimes(2);
+  });
+
+  it('Close with edits asks through the Leave dialog, and Cancel stays in the book', async () => {
+    const calls = builderAnswers({ kind: 'saved', drive: false });
+    const host = await mount(createElement(OmSaveCloseButton, { dirty: true }));
+    await click(button(host, 'Close')!);
+    expect(calls.n).toBe(0);
+    expect(nav.close).not.toHaveBeenCalled();
+    const page = await mount(createElement(OmBuilderClient));
+    await act(async () => {
+      page.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 5));
+    });
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(OM_REQUEST_LEAVE_EVENT, { detail: { href: '/dashboard' } }));
+    });
+    expect(document.querySelector('[role=dialog]')).not.toBeNull();
+    expect(document.querySelector('#leave-save-title')!.textContent).toBe('Save your progress?');
+    await click(button(document, 'Cancel')!);
+    expect(document.querySelector('[role=dialog]')).toBeNull();
+    expect(nav.push).not.toHaveBeenCalled();
+    expect(nav.close).not.toHaveBeenCalled();
+    expect(page.textContent).toContain('Unsaved changes');
   });
 });
 

@@ -83,6 +83,65 @@ function wetByTemplate(projectType: string | null | undefined, documentNumber: s
   return rawWet !== 'blank' && isWetTemplateId(rawWet);
 }
 
+function savedDivision(projectType: string | null | undefined): DivisionCode | '' {
+  const t = String(projectType || '').trim().toUpperCase();
+  if (t === 'PS' || t === 'TRT' || t === 'CP' || t === 'FB' || t === 'ENG') return t;
+  return '';
+}
+
+/** A stored WET template id, including an explicit blank. Absent is not blank. */
+function explicitWetOutline(rawWet: string): boolean {
+  if (!rawWet) return false;
+  if (rawWet === 'blank' || isUserTemplateId(rawWet) || isMntFilterTemplateId(rawWet)) return true;
+  return isWetTemplateId(rawWet);
+}
+
+/** A stored PS go-by / housing / WTP id. A CP id and a user template are not this. */
+function explicitPsOutline(rawPs: string): boolean {
+  if (!rawPs || rawPs === 'blank' || isUserTemplateId(rawPs) || isCpTemplateId(rawPs)) return false;
+  return isPsTemplateId(rawPs);
+}
+
+/**
+ * Which division's built-in sections this book uses.
+ *
+ * The document number's division is the register row, the print brand, and the section skeleton.
+ * An exact copy (sourceOutline) is the exception: it keeps the source book's division when that
+ * division's template is what was stored. A leaked template id on any other book does not.
+ */
+function outlineDivision(
+  opts: {
+    projectType?: string | null;
+    wetTemplateId?: string | null;
+    psTemplateId?: string | null;
+    blankDocument?: unknown;
+    /** Set on an exact copy. A leaked last-opened context does not carry it, so the number still locks that context. */
+    sourceOutline?: unknown;
+  },
+  numberDivision: DivisionCode
+): DivisionCode {
+  const saved = savedDivision(opts.projectType);
+  const rawWet = String(opts.wetTemplateId || '');
+  const rawPs = String(opts.psTemplateId || '');
+  const wet = explicitWetOutline(rawWet);
+  const ps = explicitPsOutline(rawPs);
+  const cp = !!rawPs && rawPs !== 'blank' && isCpTemplateId(rawPs);
+  const userPs = isUserTemplateId(rawPs);
+  const copied = opts.sourceOutline === true || opts.sourceOutline === 'true' || opts.sourceOutline === 1;
+
+  const blank = rawPs === 'blank' || rawWet === 'blank' || truthyBlank(opts.blankDocument);
+  if (copied && saved && saved !== numberDivision) {
+    if (saved === 'TRT' && (wet || blank)) return 'TRT';
+    if (saved === 'CP' && (cp || userPs || blank)) return 'CP';
+    if (saved === 'ENG' && (blank || userPs)) return 'ENG';
+    if ((saved === 'PS' || saved === 'FB') && (ps || userPs || blank) && numberDivision !== 'PS' && numberDivision !== 'FB') {
+      return saved;
+    }
+  }
+
+  return numberDivision;
+}
+
 export function lockSession(opts: {
   projectType?: string | null;
   documentNumber?: string | null;
@@ -91,12 +150,14 @@ export function lockSession(opts: {
   psTemplateId?: string | null;
   wspTemplateId?: string | null;
   blankDocument?: unknown;
+  sourceOutline?: unknown;
 }): LockedSession {
   const rawPs = String(opts.psTemplateId || '');
   const rawWet = String(opts.wetTemplateId || '');
-  const division = wetByTemplate(opts.projectType, opts.documentNumber, rawWet)
+  const numberDivision = wetByTemplate(opts.projectType, opts.documentNumber, rawWet)
     ? 'TRT'
     : lockDivision(opts.projectType, opts.documentNumber);
+  const division = outlineDivision({ ...opts, sourceOutline: opts.sourceOutline }, numberDivision);
   const kind = lockDocKind(opts.documentNumber, opts.docType);
   const explicitBlank = truthyBlank(opts.blankDocument);
 
