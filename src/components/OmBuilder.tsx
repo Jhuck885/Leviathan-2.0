@@ -121,7 +121,7 @@ import {
 } from '@/lib/om-save-command';
 import { useSignedInEmail } from '@/lib/om-signed-in';
 import { forgetRemovedCustoms, recordRemoved, recordRemovedUnder, removedItems, restoreRemoved, restoredEdit, restoreUndoAfterSave, restoreUndoStillValid, withRemovedAfter, withRemovedUnder, type RestoreUndoMark } from '@/lib/om-restore-removed';
-import { markBuilderEdited } from '@/lib/om-builder-edited';
+import { markBuilderEdited, OM_BUILDER_EDITED } from '@/lib/om-builder-edited';
 import { persistableDraftFingerprint } from '@/lib/om-persist-baseline';
 import {
   decideLocalCopy,
@@ -234,6 +234,12 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   // When this tab first kept a save in this browser during the hold (0: none).
   const heldSinceRef = useRef(0);
   const skipLocalOnLeaveRef = useRef(false);
+  // True only after an edit on this page (or a Blank document not saved yet). Open-time filling
+  // does not set it, so closing and leaving write nothing back.
+  const unsavedRef = useRef(unsaved);
+  unsavedRef.current = unsaved;
+  // An edit on this page (button or field). Open-time filling does not set it.
+  const editedRef = useRef(false);
   // The owed mark whose held work is on this screen: this tab's own held save, or the mark this
   // browser's copy carried when the book loaded from it. A landed save of this screen sent that work,
   // whoever's it is (see clearOwedServerSave). Each copy kept here records it (recordOwedCarried).
@@ -356,6 +362,9 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
 
   const persistLocalNow = useCallback((force = false) => {
     if (!ctx || discardedRef.current) return;
+    // No edit this visit: the open-time and leave-time copies are not written. A save that
+    // could not reach the server still keeps its copy (force).
+    if (!force && !unsavedRef.current && !editedRef.current && !blankPendingRef.current) return;
     if (!force && !isOmAutosaveOn()) return;
     try {
       // File > Blank document just replaced this book's copy here; the page leaving still shows the old book.
@@ -1110,6 +1119,10 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   }, [serverHold, openDocNumber, markMissing]);
 
   useEffect(() => {
+    const onEdit = () => {
+      editedRef.current = true;
+    };
+    document.addEventListener(OM_BUILDER_EDITED, onEdit);
     const onHide = () => {
       if (!skipLocalOnLeaveRef.current) persistLocalNow();
     };
@@ -1122,10 +1135,13 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     const onToggle = () => {
       if (!isOmAutosaveOn() || serverHoldRef.current || newerElsewhereRef.current || blankPendingRef.current) return;
       if (keptHeldBackRef.current()) return;
+      // Turning AutoSave on does not write a book nobody edited.
+      if (!unsavedRef.current && !editedRef.current && !blankPendingRef.current) return;
       void postDraft(true);
     };
     window.addEventListener(OM_AUTOSAVE_EVENT, onToggle);
     return () => {
+      document.removeEventListener(OM_BUILDER_EDITED, onEdit);
       window.removeEventListener('beforeunload', onHide);
       window.removeEventListener('pagehide', onHide);
       document.removeEventListener('visibilitychange', onVis);

@@ -379,6 +379,9 @@ export function copyActionFor(r: SaveResult): CopyAction {
 export const OM_NEWER_COPY_EVENT = 'mci-om-newer-copy';
 export const OM_DISCARD_LOCAL_EVENT = 'mci-om-discard-local';
 
+/** Close with unsaved edits: the builder page opens the existing Leave dialog. detail.href is where Don't save / Save goes. */
+export const OM_REQUEST_LEAVE_EVENT = 'mci-om-request-leave';
+
 /** Sent on window after every save the command runs, so the page can clear its unsaved-changes flag. */
 export const OM_SAVE_RESULT_EVENT = 'mci-om-save-result';
 

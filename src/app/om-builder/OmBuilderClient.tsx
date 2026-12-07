@@ -15,6 +15,7 @@ import {
   leaveActionFor,
   OM_DISCARD_LOCAL_EVENT,
   OM_NEWER_COPY_EVENT,
+  OM_REQUEST_LEAVE_EVENT,
   OM_SAVE_RESULT_EVENT,
   OM_SAVE_START_EVENT,
   type SaveResult,
@@ -136,6 +137,17 @@ export default function OmBuilderClient() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  useEffect(() => {
+    const onLeave = (e: Event) => {
+      const href = (e as CustomEvent<{ href?: string }>).detail?.href || '/dashboard';
+      setPendingHref(href);
+      setLeaveNotice(null);
+      setLeaveOpen(true);
+    };
+    window.addEventListener(OM_REQUEST_LEAVE_EVENT, onLeave);
+    return () => window.removeEventListener(OM_REQUEST_LEAVE_EVENT, onLeave);
   }, []);
 
   useEffect(() => {
