@@ -21,6 +21,33 @@ function asObject(v: unknown): Record<string, unknown> {
   return v && typeof v === 'object' && !Array.isArray(v) ? { ...(v as Record<string, unknown>) } : {};
 }
 
+/**
+ * Job text the new number may replace. The outline identity stays the source's: projectType and
+ * the template ids are not taken from the client, so a TRT number issued from a PS master does
+ * not retarget the skeleton.
+ */
+const COPY_JOB_KEYS = ['client', 'description', 'docType', 'docTypeName'] as const;
+
+/**
+ * The context of an exact copy (create-from-master and copy-to-new-number). Revision, project
+ * number and the cleared job lines come from `to`. `clientCtx` may set the new job's client,
+ * description and document-type label. It cannot change the source outline.
+ */
+export function exactCopyContext(prevCtx: unknown, to: string, clientCtx?: Record<string, unknown> | null): Record<string, unknown> {
+  const next = copyContext(prevCtx, to);
+  if (clientCtx) {
+    for (const k of COPY_JOB_KEYS) {
+      const v = clientCtx[k];
+      if (typeof v === 'string' && v !== '') next[k] = v;
+    }
+  }
+  // The number's division is the register row and the brand. This marks the copied outline so
+  // opening does not swap in that division's built-in sections. A context that merely leaked
+  // from the last book opened does not have it.
+  next.sourceOutline = true;
+  return next;
+}
+
 /** The copy's context: the source's, on the new number, with the job fields reset. */
 export function copyContext(prevCtx: unknown, to: string): Record<string, unknown> {
   // A copy is a new book: it never starts as a Master.

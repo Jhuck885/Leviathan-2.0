@@ -1492,6 +1492,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         docType: ctx?.docType,
         documentNumber: ctx?.documentNumber,
         wspTemplateId: ctx?.wspTemplateId,
+        sourceOutline: ctx?.sourceOutline,
       }),
     [
       ctx?.projectType,
@@ -1501,6 +1502,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       ctx?.docType,
       ctx?.documentNumber,
       ctx?.wspTemplateId,
+      ctx?.sourceOutline,
     ]
   );
 

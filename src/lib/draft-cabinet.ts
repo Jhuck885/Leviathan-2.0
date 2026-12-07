@@ -29,7 +29,7 @@ import {
   sameStoredNumber,
   SOURCE_MISMATCH_MESSAGE,
 } from './om-number-target';
-import { copyContext, resetJobDetailsForCopy } from './om-copy-reset';
+import { exactCopyContext, resetJobDetailsForCopy } from './om-copy-reset';
 import { appendRevisionRows, revisionHistoryTable, withRevisionTable, type OmCoverData, type RevisionRow } from './om-front-matter';
 import { isPlaceholderDocNumber, LINK_CTX_KEYS_COPY, MASTER_NUMBER_KEY, renumberManualStatus, withoutManualStatus, unnumberedDisplayName } from './om-unnumbered';
 import { isOwner } from './owner';
@@ -53,9 +53,6 @@ import { applyBodyFontSizeOnBookPayload } from './om-body-typo';
 import { sanitizeBookImages } from './om-media';
 import { PublicError } from './public-error';
 import { assertSameBookIdentity, IDENTITY_CHANGE_KEY, withOwnDivision, withoutIdentity } from './om-book-identity';
-
-const NO_DIVISION_MESSAGE =
-  'This manual has no division (PS, TRT, CP, FB or ENG), so it cannot be copied to a number. Open it and set its division first.';
 
 export type BookSummary = DriveDraftSummary;
 
@@ -367,6 +364,11 @@ export type SaveBookOptions = {
    * number that already has a row is refused with BookExistsError before anything is written.
    */
   createOnly?: boolean;
+  /**
+   * An exact copy (create-from-master, copy to a new number). The source outline stays: do not
+   * replace projectType or drop a template id because the new number is another division.
+   */
+  keepSourceOutline?: boolean;
 };
 
 export async function saveBook(email: string, body: Record<string, unknown>, opts: SaveBookOptions = {}) {
@@ -420,8 +422,10 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
     body = { ...body, ctx: nextCtx };
   }
   // A new book takes its division from its own number or register row, never from the context the
-  // browser had last (new book, Register & Open, copy, Save As, a revision's first save, import).
-  if (opts.createOnly || !(await storedBook())) {
+  // browser had last (new book, Register & Open, Save As, a revision's first save, import).
+  // An exact copy is the exception: its outline is the source book's, including when the new
+  // number is another division.
+  if ((opts.createOnly || !(await storedBook())) && !opts.keepSourceOutline) {
     const ctx = body.ctx && typeof body.ctx === 'object' && !Array.isArray(body.ctx) ? (body.ctx as Record<string, unknown>) : {};
     const own = withOwnDivision(ctx, documentNumber, register.entry?.projectType);
     if (own !== ctx) body = { ...body, ctx: own };
@@ -1076,23 +1080,20 @@ export async function copyBookToNewNumber(opts: { from: string; to: string; emai
   const stored = String(current.documentNumber ?? '').trim() || String(prevCtx.documentNumber ?? '').trim();
   if (!stored) throw new NumberTargetError(NO_STORED_NUMBER_MESSAGE);
   if (!sameStoredNumber(stored, from)) throw new NumberTargetError(SOURCE_MISMATCH_MESSAGE);
-  // The copy keeps the stored manual's division: the new number must be for the same division.
-  // Master→numbered (Create-from-Master) uses the same gates — cross-division / no-division → 400.
-  const division = manualDivision(prevCtx.projectType, stored);
-  // Without a known division (an unnumbered manual with no valid projectType) any division would pass.
-  if (!division) throw new NumberTargetError(NO_DIVISION_MESSAGE);
-  const target = checkNumberTarget(stored, to, { division });
+  // The new number can be another division. The outline copied below stays the source book's;
+  // rename still refuses a different division.
+  const target = checkNumberTarget(stored, to, { docType: String(prevCtx.docType || '') });
   if (!target.ok) throw new NumberTargetError(target.error);
-  // Create document from Master (PLAN §3 / G6): same open-new path, server loads the Master.
+  // Create document from Master (PLAN §3 / G6): same exact-copy path as any other book.
   if (bookRole(stored, current) === 'master' && !isPlaceholderDocNumber(to)) {
     return storeNewNumberedBook(opts.email, {
       documentNumber: to,
       fromMaster: stored,
-      ctx: copyContext(prevCtx, to),
+      ctx: exactCopyContext(prevCtx, to),
     });
   }
   // A new job: client, description, project number, cover job lines and revision history are reset.
-  const nextCtx = copyContext(prevCtx, to);
+  const nextCtx = exactCopyContext(prevCtx, to);
   // Copying an unnumbered manual to a real number: the Master/Working label stays with the source.
   if (isPlaceholderDocNumber(from) && !isPlaceholderDocNumber(to)) delete nextCtx.manualStatus;
   const body: Record<string, unknown> = {
@@ -1112,7 +1113,7 @@ export async function copyBookToNewNumber(opts: { from: string; to: string; emai
     // saveBook writes Drive before the database: if it fails, nothing of the copy is left behind.
     store: async () => {
       try {
-        return await saveBook(opts.email, body);
+        return await saveBook(opts.email, body, { keepSourceOutline: true });
       } catch (err) {
         try {
           await deleteBook(to, { keepRegisterRow: true });
@@ -1150,26 +1151,9 @@ export async function storeNewNumberedBook(email: string, body: Record<string, u
     }
     const clientCtx =
       body.ctx && typeof body.ctx === 'object' ? (body.ctx as Record<string, unknown>) : {};
-    const nextCtx = withoutLinkCtx(copyContext(master.ctx, documentNumber));
-    for (const k of [
-      'client',
-      'description',
-      'projectType',
-      'projectTypeName',
-      'docType',
-      'docTypeName',
-      'wetTemplateId',
-      'psTemplateId',
-      'wspTemplateId',
-      'blankDocument',
-      'category',
-      'discipline',
-    ] as const) {
-      if (clientCtx[k] !== undefined && clientCtx[k] !== '') nextCtx[k] = clientCtx[k];
-    }
-    if (clientCtx.projectNumber) nextCtx.projectNumber = clientCtx.projectNumber;
-    if (clientCtx.revision) nextCtx.revision = clientCtx.revision;
-    if (clientCtx.revisionLabel) nextCtx.revisionLabel = clientCtx.revisionLabel;
+    // Same exact copy as Copy to new number. The client's projectType and template ids are the
+    // new number's division, not the master's outline, so they are not applied.
+    const nextCtx = withoutLinkCtx(exactCopyContext(master.ctx, documentNumber, clientCtx));
     const publishedOn = publishedOnYmd(master.updatedAt);
     nextCtx.fromMaster = publishedOn ? `${fromMaster}@${publishedOn}` : fromMaster;
     nextCtx.documentNumber = documentNumber;
@@ -1211,7 +1195,7 @@ export async function storeNewNumberedBook(email: string, body: Record<string, u
     // without touching the book the other stored. There is nothing of this request's to remove.
     store: async () => {
       try {
-        return await saveBook(email, { ...payload, documentNumber }, { createOnly: true });
+        return await saveBook(email, { ...payload, documentNumber }, { createOnly: true, keepSourceOutline: !!fromMaster });
       } catch (err) {
         throw err instanceof BookExistsError ? hasBook(err) : err;
       }

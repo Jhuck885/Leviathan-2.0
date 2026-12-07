@@ -345,6 +345,7 @@ export function checkBook(stored: CheckableBook, opts: CheckOptions = {}): Check
     docType: str(ctx.docType),
     documentNumber: str(ctx.documentNumber),
     wspTemplateId: str(ctx.wspTemplateId) || undefined,
+    sourceOutline: ctx.sourceOutline,
   });
   const notPrinted = notPrintedCustoms({
     fixed: tpl.fixed,

@@ -78,6 +78,8 @@ export interface OmDocContext {
   workingOf?: string;
   /** Per-book body text size (px). Omitted when default (OM_BODY_TYPO.bodyPx). */
   bodyFontSize?: number;
+  /** Exact copy: keep the source outline when the number is another division. */
+  sourceOutline?: true;
 }
 
 export interface CustomSec {
@@ -252,6 +254,7 @@ function printModel(opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'cus
     psTemplateId: ctx.psTemplateId,
     blankDocument: ctx.blankDocument,
     wspTemplateId: ctx.wspTemplateId,
+    sourceOutline: ctx.sourceOutline,
   });
   const baseFixed = isCp ? tpl.fixed : opts.fixed?.length ? opts.fixed : tpl.fixed;
   // Display densify (same reflow as om-major-headings). Stored maps stay untouched on load.

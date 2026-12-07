@@ -28,6 +28,7 @@ function readOpts(opts?: SelectOmTemplateOpts | string | null) {
     docType: obj ? String(obj.docType || '') : '',
     documentNumber: obj ? String(obj.documentNumber || '') : '',
     wspId: obj?.wspTemplateId || undefined,
+    sourceOutline: obj ? obj.sourceOutline : undefined,
   };
 }
 
@@ -35,7 +36,7 @@ export function selectOmTemplate(
   projectType?: string,
   opts?: SelectOmTemplateOpts | string | null
 ): OmTemplateBundle {
-  const { wetId, psId, blankOpt, docType, documentNumber, wspId } = readOpts(opts);
+  const { wetId, psId, blankOpt, docType, documentNumber, wspId, sourceOutline } = readOpts(opts);
   const locked = lockSession({
     projectType,
     documentNumber,
@@ -44,6 +45,7 @@ export function selectOmTemplate(
     psTemplateId: psId,
     wspTemplateId: wspId,
     blankDocument: blankOpt,
+    sourceOutline,
   });
 
   if (locked.kind === 'PCN') {

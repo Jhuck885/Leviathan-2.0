@@ -57,6 +57,7 @@ export function bookIdentityDetail(raw: Ctx | null | undefined, documentNumber?:
     psTemplateId: ctx.psTemplateId ? String(ctx.psTemplateId) : undefined,
     wspTemplateId: ctx.wspTemplateId ? String(ctx.wspTemplateId) : undefined,
     blankDocument: ctx.blankDocument,
+    sourceOutline: ctx.sourceOutline,
   });
   const kind = locked.kind === 'OTHER' ? coverDocTypeCode(doc, rawDocType) : locked.kind;
   const isWsp = locked.kind === 'WSP';
