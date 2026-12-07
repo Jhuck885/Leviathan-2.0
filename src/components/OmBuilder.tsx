@@ -309,6 +309,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   const missingDocRef = useRef('');
   /** Persistable fingerprint after last pure open (or successful save). AutoSave skips when equal. */
   const loadedBaselineRef = useRef<string | null>(null);
+  /** Current persistable fingerprint. Assigned during render; read by Close and the local backup. */
+  const currentFingerprintRef = useRef<() => string>(() => '');
   // Keep my version put this browser's copy on screen: AutoSave leaves exactly that state alone. The
   // person's own Save (or any further edit of theirs) sends it. null: nothing is held back.
   const keptHoldRef = useRef<string | null>(null);
@@ -362,10 +364,13 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
 
   const persistLocalNow = useCallback((force = false) => {
     if (!ctx || discardedRef.current) return;
-    // No edit this visit: the open-time and leave-time copies are not written. A save that
-    // could not reach the server still keeps its copy (force).
-    if (!force && !unsavedRef.current && !editedRef.current && !blankPendingRef.current) return;
-    if (!force && !isOmAutosaveOn()) return;
+    // Edited means the screen differs from the loaded book. A null baseline is treated as
+    // edited so a book that never finished opening is not thrown away. No difference: no backup.
+    if (!force) {
+      const baseline = loadedBaselineRef.current;
+      if (baseline != null && currentFingerprintRef.current() === baseline) return;
+      if (!isOmAutosaveOn()) return;
+    }
     try {
       // File > Blank document just replaced this book's copy here; the page leaving still shows the old book.
       if (!blankPendingRef.current && isBlankUnsaved((k) => localStorage.getItem(k), ctx.documentNumber)) return;
@@ -824,8 +829,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   }, [ctx, checked, persistLocalNow]);
 
   // The persistable fingerprint of what is on screen now (set during render, so a listener or timer reads current state).
-  const currentFingerprintRef = useRef<() => string>(() => '');
-  currentFingerprintRef.current = () =>
+  const fingerprintOf = (media: MediaMap) =>
     ctx
       ? persistableDraftFingerprint({
           fields,
@@ -833,7 +837,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           sectionOverrides,
           cover,
           revisionRows,
-          mediaMap: mediaMapRef.current || mediaMap,
+          mediaMap: media,
           ctxPersist: {
             documentNumber: ctx.documentNumber,
             projectType: ctx.projectType,
@@ -848,6 +852,12 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           },
         })
       : '';
+  currentFingerprintRef.current = () => fingerprintOf(mediaMapRef.current || mediaMap);
+  // Save & Close and Close use the screen, not the DOM dirty flag: button edits (page, image)
+  // change this fingerprint and never fire input. A null baseline fails safe and is treated as edited.
+  // The render's media state is the screen; the ref can still be the previous one until its effect.
+  const loadedBaseline = loadedBaselineRef.current;
+  const contentEdited = loadedBaseline == null || fingerprintOf(mediaMap) !== loadedBaseline;
   // True while the screen is still exactly the version Keep my version put back: nothing automatic
   // (AutoSave timer, AutoSave toggle, an owed save) sends it. The person's own Save, or a further edit, does.
   const keptHeldBackRef = useRef<() => boolean>(() => false);
@@ -2053,7 +2063,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       draftStatus={draftStatus}
       draftTone={saveTone}
       draftAlert={supersededMsg}
-      dirty={unsaved}
+      dirty={contentEdited}
       savedAt={() => serverSavedAtRef.current}
       onOpenedWorking={(n) => {
         try {
