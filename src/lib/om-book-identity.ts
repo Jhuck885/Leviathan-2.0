@@ -12,6 +12,8 @@ import { lockSession } from './om-division-lock';
 import { coverDocTypeCode } from './om-cover-project-number';
 import { projectTypeFromDocumentNumber } from './om-cover-panel-brand';
 import { brandDivision, registerDivisionOf } from './om-brand-resolve';
+import { isCpTemplateId } from './om-cp-templates';
+import { isPsTemplateId } from './om-ps-templates';
 
 type Ctx = Record<string, unknown>;
 
@@ -186,9 +188,10 @@ export function contextForNumber(opts: {
  * A new book's division is its own: the division in its number, else the division the register
  * reads from its number, else its register row's division.
  * Whatever division the browser's context carried (the last book opened, a template picked earlier)
- * is replaced, and a WET template id is dropped from a book that is not WET. With neither naming a
- * division (unnumbered books, a revision whose row is written after its book), the context is kept:
- * a revision's context is its parent book's, copied on the server.
+ * is replaced, and a WET template id is dropped from a book that is not WET. A PS template id is
+ * dropped from a book that is not PS or FB, so a leaked ps-go-by does not become the new book's
+ * skeleton. With neither naming a division (unnumbered books, a revision whose row is written
+ * after its book), the context is kept: a revision's context is its parent book's, copied on the server.
  */
 export function withOwnDivision(ctx: Ctx, documentNumber: string, registerDivision?: unknown): Ctx {
   const division =
@@ -198,6 +201,10 @@ export function withOwnDivision(ctx: Ctx, documentNumber: string, registerDivisi
   if (!division) return ctx;
   const next: Ctx = { ...ctx, projectType: division };
   if (division !== 'TRT') delete next.wetTemplateId;
+  if (division !== 'PS' && division !== 'FB') {
+    const ps = String(next.psTemplateId || '');
+    if (ps && ps !== 'blank' && isPsTemplateId(ps) && !isCpTemplateId(ps)) delete next.psTemplateId;
+  }
   return next;
 }
 

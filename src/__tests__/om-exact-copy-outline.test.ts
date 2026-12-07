@@ -260,34 +260,15 @@ describe('exact copy keeps the source outline', () => {
     expect(renderedOutline(copy as never).join('\n')).toContain('Ultraviolet Purifier System');
   });
 
-  it('a book stored as TRT with only the PS template still opens and saves the master outline', () => {
+  it('an unmarked TRT book that only stores a PS template opens on the number skeleton', () => {
     const stamped = {
       documentNumber: TRT_NUM,
       ctx: { ...fixture.master.ctx, documentNumber: TRT_NUM, num: TRT_NUM, projectType: 'TRT', manualStatus: undefined },
-      fields: { s1: 'Body stays.' },
-      customSections: fixture.master.customSections,
-      mediaMap: {},
-      cover: {},
-      revisionRows: [],
     };
-    const master = {
-      documentNumber: MASTER_NUM,
-      ctx: masterCtx(),
-      fields: { s1: 'Body stays.' },
-      customSections: fixture.master.customSections,
-      mediaMap: {},
-      cover: {},
-      revisionRows: [],
-    };
-    expect(renderedOutline(stamped)).toEqual(renderedOutline(master));
-    const saved = savedAfterOpen(stamped);
-    expect(Object.keys((saved.sectionOverrides as { numbers?: Record<string, string> }).numbers || {})).toEqual(
-      Object.keys((fixture.master.ctx.sectionOverrides as { numbers: Record<string, string> }).numbers)
-    );
-    expect(customsOf(saved.customSections)).toEqual(customsOf(fixture.master.customSections));
-    expect(bookIdentity(stamped.ctx, TRT_NUM).projectType).toBe('PS');
-    expect(bookIdentity(stamped.ctx, TRT_NUM).psTemplateId).toBe('ps-go-by');
-    expect(bookIdentity(stamped.ctx, TRT_NUM).wetTemplateId).toBeUndefined();
+    const id = bookIdentity(stamped.ctx, TRT_NUM);
+    expect(id.projectType).toBe('TRT');
+    expect(id.wetTemplateId).toBe('plh-goby');
+    expect(id.psTemplateId).toBeUndefined();
   });
 
   it('Copy to new number from a WET master onto a PS number keeps the WET outline', async () => {

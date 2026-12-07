@@ -262,9 +262,8 @@ const BUILDERS = Object.keys(PRINT_CASES);
 describe('every builder: identity on open is the server copy\'s', () => {
   it('every builder case has a context of another identity to test with, except books whose number fixes it', () => {
     const fixed = BUILDERS.filter((k) => otherIdentities(serverBookFor(k).ctx, docOf(serverBookFor(k))).length === 0);
-    // A stored PS template id selects the PS skeleton on any number, so a foreign PS context
-    // is a different identity even on an ENG or PCN number. The saved book itself is unchanged.
-    expect(fixed).toEqual([]);
+    // ENG is always blank, and a PCN number always opens the PCN outline.
+    expect(fixed).toEqual(['eng-omm', 'pcn-template']);
   });
 
   it.each(BUILDERS)('%s: a stale shared context of another identity does not change it', (key) => {
