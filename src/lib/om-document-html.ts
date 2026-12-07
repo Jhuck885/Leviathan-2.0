@@ -41,7 +41,7 @@ import {
   isLandscape,
   isSubsectionNum,
 } from './om-section-overrides';
-import { compareSectionNums, displaySectionNum, isParentBodyDuplicate, parentNumForTitle, parentSlotId, displaySectionNumbers, shownParentByTemplate } from './om-section-numbering';
+import { compareSectionNums, displaySectionNum, isParentBodyDuplicate, parentNumForTitle, parentSlotId, displayNumbersHonoringSaved, shownParentByTemplate } from './om-section-numbering';
 import { majorEmitStepsFromState, notPrintedCustomIds } from './om-major-headings';
 import { normBody, printRepeatedCustomIds, sectionHasMedia } from './om-print-repeats';
 import { absorbOutlineGapMedia } from './om-outline-gap-media';
@@ -254,9 +254,9 @@ function printModel(opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'cus
     wspTemplateId: ctx.wspTemplateId,
   });
   const baseFixed = isCp ? tpl.fixed : opts.fixed?.length ? opts.fixed : tpl.fixed;
-  // Display densify (same reflow as om-major-headings). Stored maps stay untouched on load.
+  // Saved numbers show as stored. A book with no saved map still densifies (same path as om-major-headings).
   const overridesIn = opts.sectionOverrides || emptySectionOverrides();
-  const healedNumbers = displaySectionNumbers(
+  const healedNumbers = displayNumbersHonoringSaved(
     baseFixed,
     Object.values(opts.customSections || {}).flat() as CustomSec[],
     overridesIn.numbers || {},

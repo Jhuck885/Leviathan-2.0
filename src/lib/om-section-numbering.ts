@@ -572,10 +572,43 @@ export function numberRowsInOrder(
   return { customs: packed, numberOverrides: numbers };
 }
 
+/** True when the book stored at least one section number. An empty map still numbers by position. */
+export function savedNumberMapPresent(numbers: NumberOverrides | null | undefined): boolean {
+  if (!numbers) return false;
+  for (const value of Object.values(numbers)) {
+    if (String(value ?? '').trim()) return true;
+  }
+  return false;
+}
+
 /**
- * The one source of every displayed section number (canvas badges and bars, nav, TOC, print, cross-references).
+ * Numbers for every display surface (canvas badges, TOC, Pages, nav, print, PDF, captions, cross-references).
+ * A saved map is ordered by `reflowSectionNumbers` — the pre-#243 display — and nothing is written back.
+ * A book with no saved map keeps position numbering (`displaySectionNumbers`), including not-printed customs.
+ */
+export function displayNumbersHonoringSaved(
+  fixed: FixedSection[],
+  customs: CustomSection[],
+  numberOverrides: NumberOverrides,
+  hiddenIds: string[] = [],
+  parentTitles: Record<string, string> = {},
+  notPrinted: ReadonlySet<string> = new Set()
+): { customs: CustomSection[]; numberOverrides: NumberOverrides; unnumbered: Set<string> } {
+  // Pre-#243 display (5c6ba18): order by the saved map, then pack. #243's position
+  // pass (displaySectionNumbers) ignores that map. Not-printed customs still take
+  // no number when the book has no saved map, which is the only case that pass runs.
+  if (!savedNumberMapPresent(numberOverrides)) {
+    return displaySectionNumbers(fixed, customs, numberOverrides, hiddenIds, parentTitles, notPrinted);
+  }
+  const flowed = reflowSectionNumbers(fixed, customs, numberOverrides, hiddenIds, parentTitles);
+  return { customs: flowed.customs, numberOverrides: flowed.numberOverrides, unnumbered: new Set() };
+}
+
+/**
+ * Position numbering for a book that has no saved number map (canvas, print, TOC, nav, cross-references).
  * Numbers come from current order and the actual parent; stored numbers only place custom sections and nothing is
- * written back. Callers that save keep their stored map.
+ * written back. Callers that save keep their stored map. A saved map does not use this — see
+ * `displayNumbersHonoringSaved`.
  *
  * `notPrinted` lists custom sections print leaves out (printRepeatedCustomIds): they take no number, so the sections
  * after them number on without a gap. Each keeps a place just after the row before it (that row's number + ".0"),

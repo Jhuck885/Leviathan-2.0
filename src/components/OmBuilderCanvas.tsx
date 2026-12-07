@@ -600,7 +600,7 @@ export function OmBuilderCanvas(props: {
           fixed={tpl.fixed}
           fields={fields}
           customSections={customSections}
-          sectionOverrides={sectionOverrides}
+          sectionOverrides={displayOverrides}
           sectionGroups={tpl.sectionGroups}
           mediaMap={viewMediaMap}
           cover={cover}
@@ -617,7 +617,7 @@ export function OmBuilderCanvas(props: {
         fixed={tpl.fixed}
         fields={fields}
         customSections={customSections}
-        sectionOverrides={sectionOverrides}
+        sectionOverrides={displayOverrides}
         sectionGroups={tpl.sectionGroups}
         extraMajors={extraMajors}
         mediaMap={viewMediaMap}
