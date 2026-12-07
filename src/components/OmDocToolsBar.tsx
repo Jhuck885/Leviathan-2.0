@@ -82,6 +82,13 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll }: Props
   }, [panel, query, navPane]);
 
   useEffect(() => {
+    let focusTimer = 0;
+    const focusSearch = () => {
+      window.clearTimeout(focusTimer);
+      focusTimer = window.setTimeout(() => {
+        document.getElementById('om-document-search')?.focus();
+      }, 50);
+    };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (navPaneRef.current) setPanel(null);
@@ -92,9 +99,7 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll }: Props
       if (e.key.toLowerCase() === 'f' && !navPaneRef.current) {
         e.preventDefault();
         setPanel('search');
-        window.setTimeout(() => {
-          document.getElementById('om-document-search')?.focus();
-        }, 50);
+        focusSearch();
       }
     };
     const onOpen = (e: Event) => {
@@ -106,16 +111,13 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll }: Props
       if (detail === 'search' && navPaneRef.current) return;
       if (detail === 'search' || detail === 'spell') {
         setPanel(detail);
-        if (detail === 'search') {
-          window.setTimeout(() => {
-            document.getElementById('om-document-search')?.focus();
-          }, 50);
-        }
+        if (detail === 'search') focusSearch();
       }
     };
     window.addEventListener('keydown', onKey);
     window.addEventListener(OPEN_EVENT, onOpen as EventListener);
     return () => {
+      window.clearTimeout(focusTimer);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener(OPEN_EVENT, onOpen as EventListener);
     };
