@@ -143,6 +143,13 @@ let posts: { url: string; body: Record<string, unknown> }[] = [];
 const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(input);
   const method = (init?.method || 'GET').toUpperCase();
+  if (method === 'POST' && (url === '/api/drafts/rename' || url === '/api/drafts/revise' || url === '/api/drafts/number-edit')) {
+    const sent = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+    return new Response(JSON.stringify({ ok: true, to: sent.to, ctx: {} }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
   if (method === 'POST' && url === '/api/drafts') {
     posts.push({ url, body: JSON.parse(String(init?.body || '{}')) as Record<string, unknown> });
     return new Response(JSON.stringify({ ok: true, source: 'db', savedAt: '2026-12-07T00:00:00.000Z', updatedAt: '2026-12-07T00:00:00.000Z' }), {
@@ -357,5 +364,111 @@ describe('opening a sourceOutline PS copy on a TRT number', () => {
     expect(ctx.sourceOutline).toBe(true);
     expect(ctx.wetTemplateId).toBeUndefined();
     expect(JSON.stringify(posts[0].body.fields)).toContain('Edited on the copy.');
+  }, 30000);
+});
+
+const COPY2 = 'MCI-TRT-9999997-COPY2-OMM-REV0';
+const REVISED = 'MCI-TRT-9999997-COPY-OMM-REV0.1';
+
+function buttonNamed(text: string) {
+  return [...document.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === text) as HTMLButtonElement | undefined;
+}
+
+async function clickButton(text: string) {
+  const button = buttonNamed(text);
+  if (!button) {
+    throw new Error('no button ' + text + ' :: ' + [...document.querySelectorAll('button')].map((b) => (b.textContent || '').trim()).filter(Boolean).slice(0, 20).join(' | '));
+  }
+  await act(async () => {
+    button.click();
+  });
+}
+
+async function waitUntil(ready: () => boolean, why: string) {
+  const end = Date.now() + 8000;
+  while (!ready()) {
+    if (Date.now() > end) {
+      const alert = document.querySelector('[role="alert"]')?.textContent || '';
+      throw new Error(why + ' :: ' + alert + ' :: ' + headings().slice(0, 8).join(' | '));
+    }
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+  }
+}
+
+function expectPsOutline() {
+  const labels = headings();
+  expect(labels).toContain('1.6.3 Site Notes');
+  expect(labels).not.toContain('1.2.8 Site Notes');
+  expect(labels).not.toContain('1.2.1 Safety Instructions');
+  expect(labels).not.toContain('2.0 System Description');
+}
+
+describe('renaming or revising a sourceOutline copy keeps the PS outline', () => {
+  it('correcting the number to another TRT number does not open the WET outline', async () => {
+    await openCopy();
+    await clickButton('Change number');
+    await clickButton('Correct this draft');
+    const input = document.querySelector('input[aria-label="Corrected document number"]') as HTMLInputElement | null;
+    if (!input) throw new Error('no corrected-number field');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(input, COPY2);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await clickButton('Save corrected number');
+    await waitUntil(() => !document.querySelector('[role="dialog"]') && !!document.body.textContent?.includes(COPY2), 'rename did not finish');
+    expectPsOutline();
+  }, 30000);
+
+  it('issuing the next revision does not open the WET outline', async () => {
+    await openCopy();
+    await clickButton('Change number');
+    await clickButton('Issue revision');
+    await waitUntil(() => !document.querySelector('[role="dialog"]') && !!document.body.textContent?.includes(REVISED), 'revise did not finish');
+    expectPsOutline();
+  }, 30000);
+});
+
+describe('renaming or revising a book that is not an exact copy still follows the number', () => {
+  const leaked = JSON.stringify({
+    projectType: 'PS',
+    psTemplateId: 'ps-go-by',
+    docType: 'OMM',
+    documentNumber: COPY,
+  });
+
+  async function change(mode: 'rename' | 'revise') {
+    const onCtxChange = vi.fn();
+    await renderBar(leaked, onCtxChange);
+    onCtxChange.mockClear();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await clickButton('Change number');
+    const before = onCtxChange.mock.calls.length;
+    if (mode === 'rename') {
+      await clickButton('Correct this draft');
+      const input = document.querySelector('input[aria-label="Corrected document number"]') as HTMLInputElement;
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      await act(async () => {
+        setter.call(input, COPY2);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await clickButton('Save corrected number');
+    } else {
+      await clickButton('Issue revision');
+    }
+    await waitUntil(() => onCtxChange.mock.calls.length > before, mode + ' did not update the context');
+    const next = onCtxChange.mock.calls.at(-1)?.[0] as DocCtx;
+    expect(next.projectType).toBe('TRT');
+    expect(next.documentNumber).toBe(mode === 'rename' ? COPY2 : REVISED);
+  }
+
+  it('a leaked PS id is replaced by the TRT number on rename', async () => {
+    await change('rename');
+  }, 30000);
+
+  it('a leaked PS id is replaced by the TRT number on revise', async () => {
+    await change('revise');
   }, 30000);
 });

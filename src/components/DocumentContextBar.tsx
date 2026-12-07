@@ -291,10 +291,24 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
         }}
         onClose={() => setRenameOpen(false)}
         onRenamed={({ to, ctx: next }) => {
-          const type =
-            projectTypeFromDocumentNumber(to) ||
-            String(next.projectType ?? ctx.projectType);
           const kind = coverDocTypeCode(to, String(next.docType ?? ctx.docType));
+          const numberType = projectTypeFromDocumentNumber(to);
+          // Same rule as open: an exact copy keeps the source division. Any other book takes the
+          // division in the new number (revise and correct both land here).
+          const locked = lockSession({
+            projectType: ctx.projectType,
+            documentNumber: to,
+            docType: kind || String(next.docType ?? ctx.docType),
+            wetTemplateId: ctx.wetTemplateId,
+            psTemplateId: ctx.psTemplateId,
+            wspTemplateId: ctx.wspTemplateId,
+            blankDocument: ctx.blankDocument,
+            sourceOutline: ctx.sourceOutline,
+          });
+          const type =
+            numberType && locked.division !== numberType
+              ? locked.division
+              : numberType || String(next.projectType ?? ctx.projectType);
           // The label comes from the book the server stored under `to`: Assign/correct keeps a Master
           // (marked with its new number); a copy or new revision never has one.
           const numbered: DocCtx = { ...withoutManualStatus({ ...ctx }), ...manualStatusFields(next, to) };
