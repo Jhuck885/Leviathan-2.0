@@ -43,8 +43,8 @@ const MAIN_HASHES: Record<string, string> = {
   // Alert label column is 96px (was 158px); with SAFETY_LABEL_COL_PX at 158 the earlier hashes return.
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
   psStock: '50bdd49e28fecd07f86fe694ab5d163e18e647747f0d852d0cc7669521f149a4',
-  // Custom Six repeats a stock text and does not print, so it takes no number: Custom Six One prints 3.5.1, not 3.6.1.
-  psRich: 'c1e7ca8f45e748afc9b5e9d546e94de00a61d22b1aec9bd0b6bb419e5ada8d2e',
+  // Stores one number (s3_2). A saved map reflows like 5c6ba18, so the repeated-text custom is numbered with the book.
+  psRich: '8fc6be77995e041943b8a7f99f1b55a8c52cb54f73e6b54a9be65573bafd2c28',
   trtStock: '6e33d626931345bd89676a470449f7462adedbd70984841b2360696f7a7123af',
   trtCustom11OverHidden11: '54390572cd69ca3f83693de759feb926d31abfc0880ae6321e7bb050af6e8a17',
   wsp: '3452d70927356fc118311b995034af8de23627be0951f6460aa3bef4d9816e31', // empty majors print (WSP densify; phantom 7 still skipped when empty),

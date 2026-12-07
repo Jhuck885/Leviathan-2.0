@@ -13,7 +13,7 @@ import { extractOverrides, migrateCustoms, type LoadedDraft } from './om-builder
 import { isHidden, resolveSectionTitle } from './om-section-overrides';
 import { selectOmTemplate } from './om-template-select';
 import { resolveXref, type XrefModel } from './om-xref';
-import { parentSlotId } from './om-section-numbering';
+import { displayNumbersHonoringSaved, parentSlotId } from './om-section-numbering';
 import { XREF_TOKEN } from './om-rich-text';
 import { checkImageSrc } from './om-image-src';
 import { cellIndexText, sectionTextBoxes, type MediaMap, type SectionMedia } from './om-media';
@@ -353,6 +353,15 @@ export function checkBook(stored: CheckableBook, opts: CheckOptions = {}): Check
     fields: Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, typeof v === 'string' ? v : ''])),
     mediaMap,
   });
+  const shownNumbers = displayNumbersHonoringSaved(
+    tpl.fixed,
+    Object.values(customSections || {}).flat() as CustomSection[],
+    overrides.numbers || {},
+    overrides.hidden || [],
+    tpl.parentHeadings,
+    notPrinted
+  );
+  const shownCustomNum = new Map(shownNumbers.customs.map((s) => [s.id, s.sectionNum]));
   const model: XrefModel = { fixed: tpl.fixed, customSections, overrides, parentHeadings: tpl.parentHeadings, notPrinted };
 
   REQUIRED_CONTEXT.forEach(([key, label]) => {
@@ -390,7 +399,7 @@ export function checkBook(stored: CheckableBook, opts: CheckOptions = {}): Check
   const xrefPlaces: Place[] = [];
   tpl.fixed.forEach(([id, , num, title]) => {
     if (isHidden(id, overrides)) return;
-    const shown = (overrides.numbers?.[id] || '').trim() || num;
+    const shown = (shownNumbers.numberOverrides[id] || '').trim() || num;
     const texts = [{ part: 'text', text: str(fields[id]) }, ...mediaTexts(mediaMap[id])].filter((t) => t.text);
     if (texts.length) xrefPlaces.push({ target: id, where: `${shown} ${resolveSectionTitle(id, title, overrides)}`.trim(), texts });
   });
@@ -408,7 +417,7 @@ export function checkBook(stored: CheckableBook, opts: CheckOptions = {}): Check
       ? `Full page "${str(s.title).trim() || 'Untitled'}"`
       : s.box
         ? `Text box at ${str(s.insertAfter || s.sectionNum)}`
-        : `${str(s.sectionNum)} ${str(s.title)}`.trim();
+        : `${str(shownCustomNum.get(s.id) || s.sectionNum)} ${str(s.title)}`.trim();
     const texts = [
       { part: 'title', text: str((s as { titleRich?: unknown }).titleRich) },
       { part: 'text', text: str(s.content) },
