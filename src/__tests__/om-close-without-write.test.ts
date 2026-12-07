@@ -19,6 +19,9 @@ vi.mock('@/components/AppNav', async () => {
 import { OmBuilder } from '@/components/OmBuilder';
 import OmBuilderClient from '@/app/om-builder/OmBuilderClient';
 import { OM_AUTOSAVE_EVENT } from '@/lib/om-builder-autosave';
+import { BLANK_UNSAVED_PREFIX } from '@/lib/om-local-book-cache';
+import { owedServerSaveKey } from '@/lib/om-save-command';
+import { blankBookPayload } from '@/lib/om-start-blank';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -37,14 +40,16 @@ let posts: string[] = [];
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 let draftPatch: Record<string, unknown> = {};
+let postStatus = 200;
 
 const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(input);
   const method = (init?.method || 'GET').toUpperCase();
   if (method === 'POST' && url === '/api/drafts') {
     posts.push('POST /api/drafts');
-    return new Response(JSON.stringify({ ok: true, source: 'db', savedAt: '2026-12-07T00:00:00.000Z', updatedAt: '2026-12-07T00:00:00.000Z' }), {
-      status: 200,
+    const ok = postStatus === 200;
+    return new Response(JSON.stringify(ok ? { ok: true, source: 'db', savedAt: '2026-12-07T00:00:00.000Z', updatedAt: '2026-12-07T00:00:00.000Z' } : { ok: false, error: 'busy' }), {
+      status: postStatus,
       headers: { 'Content-Type': 'application/json' },
     });
   }
@@ -75,7 +80,9 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
 async function open(doc: string, client = false) {
   window.history.replaceState({}, '', '/om-builder?doc=' + encodeURIComponent(doc));
   localStorage.setItem('mci_om_load_from_server', doc);
-  localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: doc, num: doc, projectType: BOOKS.find((b) => b.doc === doc)?.ctx.projectType || '' }));
+  if (!localStorage.getItem('mci_om_context')) {
+    localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: doc, num: doc, projectType: BOOKS.find((b) => b.doc === doc)?.ctx.projectType || '' }));
+  }
   const el = document.createElement('div');
   host = el;
   document.body.appendChild(el);
@@ -139,6 +146,7 @@ beforeEach(() => {
   localStorage.setItem('mci_carta_autosave', '1');
   posts = [];
   draftPatch = {};
+  postStatus = 200;
   nav.close.mockClear();
   vi.stubGlobal('fetch', fetchMock);
   fetchMock.mockClear();
@@ -358,5 +366,73 @@ describe('leaving the page uses the loaded fingerprint', () => {
     await pick('Close');
     expect(nav.close).not.toHaveBeenCalled();
     expect(document.querySelector('#leave-save-title')?.textContent).toBe('Save your progress?');
+  }, 30000);
+
+  it('a blank book not saved yet asks on a header link, beforeunload, and Close', async () => {
+    const ctx = { documentNumber: PS, num: PS, projectType: 'PS', docType: 'OMM', psTemplateId: 'blank', blankDocument: true };
+    const draft = blankBookPayload(PS, ctx);
+    draft.savedAt = '2026-12-01T00:00:00.000Z';
+    localStorage.setItem('mci_om_draft_' + PS, JSON.stringify(draft));
+    localStorage.setItem(BLANK_UNSAVED_PREFIX + PS, '1');
+    localStorage.setItem('mci_om_context', JSON.stringify(ctx));
+    await open(PS, true);
+    expect(document.querySelector('[data-testid="om-unsaved-strip"]')).not.toBeNull();
+    const leaving = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(true);
+    await clickHeader();
+    expect(document.querySelector('#leave-save-title')?.textContent).toBe('Save your progress?');
+    expect(nav.close).not.toHaveBeenCalled();
+    expect(posts).toEqual([]);
+    await pick('Close');
+    expect(nav.close).not.toHaveBeenCalled();
+    expect(document.querySelector('#leave-save-title')?.textContent).toBe('Save your progress?');
+  }, 30000);
+
+  it('a save still owed to the server asks on a header link and Close', async () => {
+    postStatus = 500;
+    localStorage.setItem(owedServerSaveKey(PS), '1');
+    await open(PS, true);
+    const end = Date.now() + 8000;
+    while (!posts.includes('POST /api/drafts')) {
+      if (Date.now() > end) throw new Error('owed save did not run');
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 30));
+      });
+    }
+    expect(document.querySelector('[data-testid="om-unsaved-strip"]')).not.toBeNull();
+    await clickHeader();
+    expect(document.querySelector('#leave-save-title')?.textContent).toBe('Save your progress?');
+    expect(nav.close).not.toHaveBeenCalled();
+    await pick('Close');
+    expect(nav.close).not.toHaveBeenCalled();
+    expect(document.querySelector('#leave-save-title')?.textContent).toBe('Save your progress?');
+  }, 30000);
+
+  it('Ctrl+S after a button edit clears the leave prompt', async () => {
+    draftPatch = {
+      customSections: {
+        0: [{ id: 'pg-test', level: 1, title: 'Extra page', sectionNum: '0', page: true, insertAfter: 'front' }],
+      },
+    };
+    await open(PS, true);
+    await clickNamed('Remove page');
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }));
+    });
+    await waitForPost();
+    const end = Date.now() + 8000;
+    while (document.querySelector('[data-testid="om-unsaved-strip"]') || document.querySelector('#leave-save-title')) {
+      if (Date.now() > end) break;
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 30));
+      });
+    }
+    const leaving = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(false);
+    await clickHeader();
+    expect(document.querySelector('#leave-save-title')).toBeNull();
+    expect(nav.close).not.toHaveBeenCalled();
   }, 30000);
 });

@@ -53,13 +53,11 @@ export default function OmBuilderClient() {
     return () => window.removeEventListener(OM_NEWER_COPY_EVENT, on);
   }, []);
   const dirtyRef = useRef(false);
+  dirtyRef.current = dirty;
   const editRevRef = useRef(createEditRevision());
-  // Same signal as Save & Close: the screen versus the loaded book. Null baseline counts as edited.
+  // The fingerprint event. Null baseline counts as edited. The unsaved flag is read with it:
+  // a Blank document not saved yet, and a save still owed, leave the screen unchanged.
   const contentEditedRef = useRef(false);
-
-  useEffect(() => {
-    dirtyRef.current = dirty;
-  }, [dirty]);
 
   useEffect(() => {
     const sync = () => setMasterOpen(document.documentElement.dataset.omBookRole === 'master');
@@ -158,7 +156,7 @@ export default function OmBuilderClient() {
       contentEditedRef.current = !!(e as CustomEvent<boolean>).detail;
     };
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (!contentEditedRef.current) return;
+      if (!contentEditedRef.current && !dirtyRef.current) return;
       e.preventDefault();
       e.returnValue = '';
     };
@@ -172,7 +170,7 @@ export default function OmBuilderClient() {
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
-      if (!contentEditedRef.current) return;
+      if (!contentEditedRef.current && !dirtyRef.current) return;
       const el = e.target as HTMLElement | null;
       if (!el) return;
       const a = el.closest('a');

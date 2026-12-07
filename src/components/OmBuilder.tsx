@@ -848,14 +848,17 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         })
       : '';
   currentFingerprintRef.current = () => fingerprintOf(mediaMapRef.current || mediaMap);
-  // Save & Close and Close use the screen, not the DOM dirty flag: button edits (page, image)
-  // change this fingerprint and never fire input. A null baseline fails safe and is treated as edited.
-  // The render's media state is the screen; the ref can still be the previous one until its effect.
+  // The screen versus the loaded book. Button edits change this and never fire input.
+  // A null baseline fails safe and is treated as edited. The render's media state is the
+  // screen; the ref can still be the previous one until its effect.
   const loadedBaseline = loadedBaselineRef.current;
   const contentEdited = loadedBaseline == null || fingerprintOf(mediaMap) !== loadedBaseline;
+  // Leaving also covers work the fingerprint does not: a Blank document not saved yet, and a
+  // save still owed to the server. Those set the page's unsaved flag with the screen unchanged.
+  const leaveUnsaved = contentEdited || unsaved;
   useEffect(() => {
-    window.dispatchEvent(new CustomEvent(OM_CONTENT_EDITED_EVENT, { detail: contentEdited }));
-  }, [contentEdited]);
+    window.dispatchEvent(new CustomEvent(OM_CONTENT_EDITED_EVENT, { detail: leaveUnsaved }));
+  }, [leaveUnsaved]);
   // True while the screen is still exactly the version Keep my version put back: nothing automatic
   // (AutoSave timer, AutoSave toggle, an owed save) sends it. The person's own Save, or a further edit, does.
   const keptHeldBackRef = useRef<() => boolean>(() => false);
@@ -2057,7 +2060,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       draftStatus={draftStatus}
       draftTone={saveTone}
       draftAlert={supersededMsg}
-      dirty={contentEdited}
+      dirty={leaveUnsaved}
       savedAt={() => serverSavedAtRef.current}
       onOpenedWorking={(n) => {
         try {
