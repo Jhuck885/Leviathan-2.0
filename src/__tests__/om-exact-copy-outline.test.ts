@@ -400,6 +400,75 @@ describe('exact copy keeps the source outline', () => {
     expect(customsOf(saved.customSections)).toEqual(customsOf(customs));
   });
 
+  it('Copy to new number keeps FB, CP, MNT and ENG outlines', async () => {
+    const cases: {
+      name: string;
+      from: string;
+      to: string;
+      projectType: string;
+      docType?: string;
+      psTemplateId?: string;
+      wetTemplateId?: string;
+      blankDocument?: boolean;
+    }[] = [
+      { name: 'FB->TRT', from: 'MCI\u2013FB-0000101\u2013OLD\u2013JOB\u2013OMM\u2013REV0', to: 'MCI\u2013TRT-0000101\u2013NEW\u2013JOB\u2013OMM\u2013REV0.1', projectType: 'FB', psTemplateId: 'ps-go-by' },
+      { name: 'CP->PS', from: 'MCI\u2013CP-0000102\u2013OLD\u2013JOB\u2013OMM\u2013REV0', to: 'MCI\u2013PS-0000102\u2013NEW\u2013JOB\u2013OMM\u2013REV0.1', projectType: 'CP', psTemplateId: 'cp-vms-omm' },
+      { name: 'MNT->PS', from: 'MCI\u2013TRT-0000103\u2013OLD\u2013JOB\u2013MNT\u2013REV0', to: 'MCI\u2013PS-0000103\u2013NEW\u2013JOB\u2013MNT\u2013REV0.1', projectType: 'TRT', docType: 'MNT', wetTemplateId: 'mmf-filter-maint' },
+      { name: 'ENG->FB', from: 'MCI\u2013ENG-0000104\u2013OLD\u2013JOB\u2013OMM\u2013REV0', to: 'MCI\u2013FB-0000104\u2013NEW\u2013JOB\u2013OMM\u2013REV0.1', projectType: 'ENG', psTemplateId: 'blank', blankDocument: true },
+      { name: 'FB->FB', from: 'MCI\u2013FB-0000105\u2013OLD\u2013JOB\u2013OMM\u2013REV0', to: 'MCI\u2013FB-0000105\u2013NEW\u2013JOB\u2013OMM\u2013REV0.1', projectType: 'FB', psTemplateId: 'ps-go-by' },
+    ];
+    for (const c of cases) {
+      const overrides = {
+        hidden: ['s1_1'],
+        titles: { s1: `${c.name} title` },
+        numbers: { s1: '1', s2: '2' },
+        landscape: ['s5_12'],
+        removedAfter: { s1_1: 's1' },
+        pages: {},
+        omitToc: false,
+      };
+      const customs = { 1: [{ id: `c-${c.name}`, level: 2, title: `${c.name} section`, sectionNum: '1.9', insertAfter: '1.2' }] };
+      seed({
+        id: c.name,
+        documentNumber: c.from,
+        templateId: c.psTemplateId || c.wetTemplateId || 'blank',
+        ctx: {
+          documentNumber: c.from,
+          projectType: c.projectType,
+          docType: c.docType || 'OMM',
+          ...(c.psTemplateId ? { psTemplateId: c.psTemplateId } : {}),
+          ...(c.wetTemplateId ? { wetTemplateId: c.wetTemplateId } : {}),
+          ...(c.blankDocument ? { blankDocument: true } : {}),
+          client: 'OLD',
+          description: 'OLD JOB',
+          sectionOverrides: overrides,
+        },
+        fields: { s1: `${c.name} body` },
+        customSections: customs,
+        mediaMap: { s1: { images: [{ id: `img-${c.name}`, dataUrl: 'data:image/png;base64,EEEE' }] } },
+        cover: { projectTitle: 'Old site', bannerTitle: 'KEEP' },
+        revisionRows: [{ issue: 'IFR', revision: '0', description: 'Old issue' }],
+        status: 'draft',
+        createdAt: new Date('2026-10-01T00:00:00Z'),
+        updatedAt: new Date('2026-10-01T00:00:00Z'),
+      });
+      const before = snap(c.from);
+      await copyBookToNewNumber({ from: c.from, to: c.to, email: EMAIL });
+      expect(snap(c.from), c.name).toBe(before);
+      const copy = db.rows.get(c.to)!;
+      const ctx = copy.ctx as Record<string, unknown>;
+      expect(ctx.projectType, c.name).toBe(c.projectType);
+      expect(ctx.client, c.name).toBe('');
+      expect(ctx.revision, c.name).toBe('0.1');
+      expect(copy.revisionRows, c.name).toEqual([]);
+      expect(outlineOf(ctx.sectionOverrides), c.name).toEqual(outlineOf(overrides));
+      expect(customsOf(copy.customSections), c.name).toEqual(customsOf(customs));
+      expect(copy.fields, c.name).toEqual({ s1: `${c.name} body` });
+      expect(JSON.stringify(copy.mediaMap), c.name).toContain(`img-${c.name}`);
+      expect(renderedOutline(copy as never), c.name).toEqual(renderedOutline(db.rows.get(c.from)! as never));
+    }
+  });
+
   it('a book whose number and saved division already agree is not retargeted', () => {
     const trt = 'MCI\u2013TRT-0000100\u2013KEEP\u2013WET\u2013OMM\u2013REV0.1';
     const ps = 'MCI\u2013PS-0000100\u2013KEEP\u2013PS\u2013OMM\u2013REV0.1';

@@ -105,14 +105,14 @@ function explicitPsOutline(rawPs: string): boolean {
 /**
  * Which division's built-in sections this book uses.
  *
- * The document number's division is the register row and the print brand. It is not the outline
- * when the book was copied from another division and still carries that outline: the saved
- * projectType plus its template id. A TRT number whose only stored template is a PS id (the
- * create-from-master stamp, projectType TRT and psTemplateId, no wetTemplateId) keeps the PS
- * skeleton too, so those sections are not read against the WET built-in list.
- * PS and FB share that skeleton, so a number in the other of those two does not switch it.
- * A book whose saved division matches its number is unchanged, including a leftover wetTemplateId
- * on a real PS book.
+ * The document number's division is the register row and the print brand. The section skeleton
+ * comes from the stored template ids, never from that number. A stored PS id and no WET id is the
+ * PS skeleton on any number. FB already reads that skeleton and keeps the FB label, so filling in
+ * its default ps-go-by id does not rewrite the book's identity. A real WET book carries a wet
+ * template id, so it stays WET.
+ * A copied book (sourceOutline) keeps its saved division when that division's template is what
+ * was stored. A leftover wet id on a real PS book is unchanged: the PS id is what the skeleton uses
+ * only when no wet id is stored.
  */
 function outlineDivision(
   opts: {
@@ -144,7 +144,10 @@ function outlineDivision(
     }
   }
 
-  if (numberDivision === 'TRT' && !wet && ps) return 'PS';
+  // Stored template ids, not the number. No wet id and a PS id is the PS skeleton.
+  // FB already reads that same skeleton, and its stored division stays FB so opening an FB
+  // book does not rewrite its identity to PS after the default ps-go-by id is filled in.
+  if (!wet && ps) return saved === 'FB' ? 'FB' : 'PS';
   return numberDivision;
 }
 
