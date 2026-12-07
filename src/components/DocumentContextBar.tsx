@@ -15,6 +15,7 @@ import { SessionEmailContext } from '@/lib/session-email-context';
 import { projectTypeFromDocumentNumber } from '@/lib/om-cover-panel-brand';
 import { coverDocTypeCode } from '@/lib/om-cover-project-number';
 import { docTypeNameFor } from '@/lib/om-wsp-detect';
+import { lockSession } from '@/lib/om-division-lock';
 import { syncStoredDivisionFromDocumentNumber } from '@/lib/om-sync-division-storage';
 import { isStaleWetProjectPhrase } from '@/lib/om-replace-wet-leak';
 import { RenameDocumentDialog, saveSameNumberParameters } from './RenameDocumentDialog';
@@ -31,6 +32,11 @@ export type DocCtx = {
   revision: string;
   revisionLabel: string;
   wetTemplateId?: string;
+  psTemplateId?: string;
+  wspTemplateId?: string;
+  blankDocument?: boolean;
+  /** Exact copy: the outline is the source book's, not the number's built-in sections. */
+  sourceOutline?: true;
   /** Label only, for an unnumbered manual. */
   manualStatus?: ManualStatus;
   /** A numbered Master: the number it was given. */
@@ -74,20 +80,33 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
     const type = projectTypeFromDocumentNumber(ctx.documentNumber);
     const kind = coverDocTypeCode(ctx.documentNumber, ctx.docType);
     const current = (ctx.projectType || '').toUpperCase();
-    const staleDesc = type === 'PS' && isStaleWetProjectPhrase(ctx.description);
-    const typeOk = !type || type === current;
+    // Same rule as lockSession: an exact copy keeps the source division and its template ids.
+    // The number's division stays the register row and the print brand, and does not retarget the outline.
+    const locked = lockSession({
+      projectType: ctx.projectType,
+      documentNumber: ctx.documentNumber,
+      docType: kind || ctx.docType,
+      wetTemplateId: ctx.wetTemplateId,
+      psTemplateId: ctx.psTemplateId,
+      wspTemplateId: ctx.wspTemplateId,
+      blankDocument: ctx.blankDocument,
+      sourceOutline: ctx.sourceOutline,
+    });
+    const keepSource = !!type && locked.division !== type;
+    const staleDesc = !keepSource && type === 'PS' && isStaleWetProjectPhrase(ctx.description);
+    const typeOk = keepSource || !type || type === current;
     const kindOk = !kind || String(ctx.docType || '').toUpperCase() === kind;
     if (typeOk && kindOk && !staleDesc) {
       syncStoredDivisionFromDocumentNumber(ctx.documentNumber);
       return;
     }
     const next: DocCtx = { ...ctx };
-    if (type) next.projectType = type;
+    if (type && !keepSource) next.projectType = type;
     if (kind) {
       next.docType = kind;
       next.docTypeName = docTypeNameFor(kind);
     }
-    if (type === 'PS') {
+    if (type === 'PS' && !keepSource) {
       next.wetTemplateId = undefined;
       if (staleDesc) next.description = '';
     }
@@ -272,10 +291,24 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
         }}
         onClose={() => setRenameOpen(false)}
         onRenamed={({ to, ctx: next }) => {
-          const type =
-            projectTypeFromDocumentNumber(to) ||
-            String(next.projectType ?? ctx.projectType);
           const kind = coverDocTypeCode(to, String(next.docType ?? ctx.docType));
+          const numberType = projectTypeFromDocumentNumber(to);
+          // Same rule as open: an exact copy keeps the source division. Any other book takes the
+          // division in the new number (revise and correct both land here).
+          const locked = lockSession({
+            projectType: ctx.projectType,
+            documentNumber: to,
+            docType: kind || String(next.docType ?? ctx.docType),
+            wetTemplateId: ctx.wetTemplateId,
+            psTemplateId: ctx.psTemplateId,
+            wspTemplateId: ctx.wspTemplateId,
+            blankDocument: ctx.blankDocument,
+            sourceOutline: ctx.sourceOutline,
+          });
+          const type =
+            numberType && locked.division !== numberType
+              ? locked.division
+              : numberType || String(next.projectType ?? ctx.projectType);
           // The label comes from the book the server stored under `to`: Assign/correct keeps a Master
           // (marked with its new number); a copy or new revision never has one.
           const numbered: DocCtx = { ...withoutManualStatus({ ...ctx }), ...manualStatusFields(next, to) };

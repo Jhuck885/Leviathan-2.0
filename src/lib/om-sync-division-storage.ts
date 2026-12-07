@@ -21,6 +21,9 @@ export function syncStoredDivisionFromDocumentNumber(documentNumber: string): vo
       psTemplateId: obj.psTemplateId,
       wspTemplateId: obj.wspTemplateId,
       blankDocument: obj.blankDocument,
+      // An exact copy keeps the stored division and template ids. Without this, a TRT number
+      // rewrites a PS outline to the default WET template and leaves sourceOutline sitting on it.
+      sourceOutline: obj.sourceOutline,
     });
     let dirty = false;
     if (obj.projectType !== locked.division) {
