@@ -10,7 +10,7 @@ import {
   isParentBodyDuplicate,
   shownParentByTemplate,
   parentSlotId,
-  displayNumbersHonoringSaved,
+  displaySectionNumbers,
 } from './om-section-numbering';
 import { isSoloPage } from './om-custom-buckets';
 import { fieldIdFromSectionNum } from './om-parent-body';
@@ -55,7 +55,7 @@ function collectRows(model: XrefModel): Row[] {
   const overrides = model.overrides;
   const hiddenIds = overrides.hidden || [];
   const customs = Object.values(model.customSections || {}).flat() as CustomSection[];
-  const healed = displayNumbersHonoringSaved(model.fixed, customs, overrides.numbers || {}, hiddenIds, model.parentHeadings, model.notPrinted);
+  const healed = displaySectionNumbers(model.fixed, customs, overrides.numbers || {}, hiddenIds, model.parentHeadings, model.notPrinted);
   const numbers = healed.numberOverrides;
   const shown = (id: string, fallback: string) => (numbers[id] || '').trim() || fallback;
   const rows: Row[] = [];

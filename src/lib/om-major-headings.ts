@@ -1,7 +1,8 @@
 /**
  * One numbering path for major section headings (body/canvas/print and TOC).
- * A saved number map is reflowed the way it was before #243 (stored order). A book
- * with no saved map still densifies by position. Load never writes the map.
+ * Display densifies via displaySectionNumbers so gapped stored maps (RO-preset,
+ * WSP) paint as contiguous majors — same as historical print heal — while load
+ * and persistence stay pure (stored maps are never written on open).
  */
 import {
   customsForCustomOnlyStep,
@@ -9,7 +10,7 @@ import {
 } from '@/lib/om-custom-buckets';
 import {
   displaySectionNum,
-  displayNumbersHonoringSaved,
+  displaySectionNumbers,
   type NumberOverrides,
 } from '@/lib/om-section-numbering';
 import { majorBodyFieldId, type OmTemplateBundle } from '@/lib/om-template';
@@ -75,8 +76,7 @@ export type DisplayDensified = {
 };
 
 /**
- * Shown numbers for canvas, TOC and nav. A saved map is returned as stored;
- * only a book with no saved map is densified. Does not mutate stored state;
+ * Display-time densify of stored numbers + customs. Does not mutate stored state;
  * callers that persist must keep the raw map.
  */
 export function displayDensifiedFromState(input: MajorHeadingInput): DisplayDensified {
@@ -86,7 +86,7 @@ export function displayDensifiedFromState(input: MajorHeadingInput): DisplayDens
     const bucket = parseInt(k, 10) || 0;
     (list || []).forEach((s) => home.set(s.id, bucket));
   });
-  const healed = displayNumbersHonoringSaved(
+  const healed = displaySectionNumbers(
     tpl.fixed,
     Object.values(customSections || {}).flat(),
     sectionOverrides.numbers || {},

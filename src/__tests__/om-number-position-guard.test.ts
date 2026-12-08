@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * Guard: a book with no saved number map shows numbers that follow position, on the editor canvas, the TOC and print.
- * A book that stored a number map shows that map (and each custom sectionNum) on those surfaces and on cross-references.
- * The editor badge of a section is the number print gives it. Opening, rendering and saving never write numbers.
+ * Guard: every shown section number follows its actual parent and place, on the editor canvas, the TOC and print,
+ * for every builder and template (PRINT_CASES) and for sanitized shapes of broken saved books. The editor badge of a
+ * section is the number print gives it (one display map). Opening, rendering and saving never write numbers.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,7 +21,7 @@ import {
 } from './fixtures/number-surfaces';
 import { builderStateForBook } from '@/lib/drafts-import/open-render';
 import { addCustomShownEdit } from '@/lib/om-builder-edits';
-import { displaySectionNumbers, reflowSectionNumbers, savedNumberMapPresent } from '@/lib/om-section-numbering';
+import { displaySectionNumbers, reflowSectionNumbers } from '@/lib/om-section-numbering';
 import { listXrefTargets, resolveXref, type XrefModel } from '@/lib/om-xref';
 import { notPrintedCustoms } from '@/lib/om-print-repeats';
 import { buildEffectiveToc } from '@/lib/om-section-overrides';
@@ -115,75 +115,16 @@ describe('every builder and template: numbers follow position on editor, TOC and
   }
 });
 
-/** Saved number of a shape, or '' when the book stored no map (position numbering still applies). */
-function savedNumber(d: SavedBook, id: string): string {
-  const so = (d.ctx.sectionOverrides ?? d.sectionOverrides) as { numbers?: Record<string, string> } | undefined;
-  return String(so?.numbers?.[id] || '').trim();
-}
-
-/**
- * A stored map is what every surface shows for those ids. Sections with no saved number are not
- * renumbered into the gap (a child keeps its template number).
- */
-async function expectSavedMapWins(d: SavedBook) {
-  const so = (d.ctx.sectionOverrides ?? d.sectionOverrides) as { numbers?: Record<string, string>; hidden?: string[] };
-  expect(savedNumberMapPresent(so.numbers)).toBe(true);
-  const hidden = new Set(so.hidden || []);
-  const printed = printedNumbers(d);
-  const editor = await editorHeadings(d);
-  const editorNum = new Map(editor.filter((h) => h.id).map((h) => [h.id as string, h.num]));
-  const tocNums = new Set(tocHeadings(printHtml(d)).map((h) => h.num.replace(/\.0$/, '')));
-  const st = builderStateForBook(loadedBook(d) as never, d.documentNumber);
-  const tpl = getOmTemplate(String(st.ctx.projectType), st.ctx as never);
-  const model: XrefModel = {
-    fixed: tpl.fixed,
-    customSections: st.customSections as never,
-    overrides: st.sectionOverrides,
-    parentHeadings: tpl.parentHeadings,
-  };
-  const misses: string[] = [];
-  const bare = (n: string) => n.replace(/\.0$/, '');
-  for (const [id, num] of Object.entries(so.numbers || {})) {
-    const want = bare(String(num || '').trim());
-    if (!want || hidden.has(id)) continue;
-    if (printed.has(id) && printed.get(id) !== want) misses.push(`print ${id}: ${printed.get(id)} want ${want}`);
-    if (!printed.has(id) && tpl.fixed.some(([fid]) => fid === id)) misses.push(`print missing ${id} (${want})`);
-    if (editorNum.has(id) && editorNum.get(id) !== want) misses.push(`canvas ${id}: ${editorNum.get(id)} want ${want}`);
-    if (printed.has(id) && !tocNums.has(want)) misses.push(`toc missing ${id} ${want}`);
-    const xr = resolveXref(id, model);
-    if (xr.state === 'ok' && bare(xr.num) !== want) misses.push(`xref ${id}: ${xr.num} want ${want}`);
-  }
-  for (const s of Object.values(st.customSections).flat() as CustomSection[]) {
-    if (s.box || s.page) continue;
-    const want = bare(s.sectionNum);
-    if (printed.has(s.id) && printed.get(s.id) !== want) misses.push(`print ${s.id}: ${printed.get(s.id)} want ${want}`);
-    if (editorNum.has(s.id) && editorNum.get(s.id) !== want) misses.push(`canvas ${s.id}: ${editorNum.get(s.id)} want ${want}`);
-    const xr = resolveXref(s.id, model);
-    if (xr.state === 'ok' && bare(xr.num) !== want) misses.push(`xref ${s.id}: ${xr.num} want ${want}`);
-  }
-  expect(misses).toEqual([]);
-}
-
 describe('saved broken-number shapes', () => {
   for (const name of Object.keys(shapes)) {
-    const saved = savedNumberMapPresent(
-      ((shapes[name].ctx.sectionOverrides ?? shapes[name].sectionOverrides) as { numbers?: Record<string, string> } | undefined)?.numbers
-    );
-    if (saved) {
-      it(`${name}: saved map wins on print, canvas, TOC and xref`, async () => {
-        await expectSavedMapWins(shapes[name]);
-      });
-    } else {
-      it(`${name}: numbers follow position`, async () => {
-        await expectNumbersFollowPosition(shapes[name]);
-      });
-    }
+    it(`${name}: numbers follow position`, async () => {
+      await expectNumbersFollowPosition(shapes[name]);
+    });
   }
 
-  it('a template L2 saved as 3.2 shows 3.2; a child with no saved number keeps its template number 2.1.1', () => {
+  it('a template L2 saved as 3.2 that paints in Section 2 shows 2.1, and its children 2.1.1 …', () => {
     const printed = printedNumbers(shapes['shape-3.2-2.1.1']);
-    expect(savedNumber(shapes['shape-3.2-2.1.1'], 's2_1')).toBe('3.2');
-    expect(printed.get('s2_1')).toBe('3.2');
+    expect(printed.get('s2_1')).toBe('2.1');
     expect(printed.get('s2_1_1')).toBe('2.1.1');
   });
 

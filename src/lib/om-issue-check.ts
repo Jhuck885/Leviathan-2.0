@@ -13,7 +13,7 @@ import { extractOverrides, migrateCustoms, type LoadedDraft } from './om-builder
 import { isHidden, resolveSectionTitle } from './om-section-overrides';
 import { selectOmTemplate } from './om-template-select';
 import { resolveXref, type XrefModel } from './om-xref';
-import { displayNumbersHonoringSaved, parentSlotId } from './om-section-numbering';
+import { displaySectionNumbers, parentSlotId } from './om-section-numbering';
 import { XREF_TOKEN } from './om-rich-text';
 import { checkImageSrc } from './om-image-src';
 import { cellIndexText, sectionTextBoxes, type MediaMap, type SectionMedia } from './om-media';
@@ -354,7 +354,7 @@ export function checkBook(stored: CheckableBook, opts: CheckOptions = {}): Check
     fields: Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, typeof v === 'string' ? v : ''])),
     mediaMap,
   });
-  const shownNumbers = displayNumbersHonoringSaved(
+  const shownNumbers = displaySectionNumbers(
     tpl.fixed,
     Object.values(customSections || {}).flat() as CustomSection[],
     overrides.numbers || {},
