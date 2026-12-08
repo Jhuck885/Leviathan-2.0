@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { copyNumberExample, copyNumberProblem, copyNumberStart } from '@/lib/om-copy-number';
+import { COPY_FAILED_MESSAGE, copyNumberExample, copyNumberProblem, copyNumberStart } from '@/lib/om-copy-number';
 import { uiDocNumber } from '@/lib/om-unnumbered';
 
 export type CopyOutcome =
@@ -31,11 +31,17 @@ export function OmCopyBookDialog({ open, from, onClose, onSubmit, onDone }: Prop
   const [ask, setAsk] = useState('');
   const [madeTo, setMadeTo] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLFormElement>(null);
+  /** In flight, set before any await, so fast repeat clicks send one request. */
+  const inFlight = useRef(false);
+  const openerRef = useRef<HTMLElement | null>(null);
   const start = copyNumberStart(from);
   const example = copyNumberExample(from);
 
   useEffect(() => {
     if (!open) return;
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    inFlight.current = false;
     setValue(start?.value ?? '');
     setTouched(false);
     setBusy(false);
@@ -48,17 +54,50 @@ export function OmCopyBookDialog({ open, from, onClose, onSubmit, onDone }: Prop
       el.focus();
       if (start) el.setSelectionRange(start.selStart, start.selEnd);
     });
-    return () => window.cancelAnimationFrame(id);
+    return () => {
+      window.cancelAnimationFrame(id);
+      const opener = openerRef.current;
+      // The File menu item that opened it is gone once its menu closes; the File button is what is left.
+      const fileButton = [...document.querySelectorAll<HTMLElement>('button[aria-haspopup="menu"]')].find((b) => (b.textContent || '').trim() === 'File');
+      const back = opener?.isConnected && opener !== document.body ? opener : fileButton;
+      back?.focus();
+    };
     // `start` is derived from `from`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, from]);
 
   // On the document, so Esc works even after a click leaves focus on the (briefly disabled) button.
+  // Tab and Shift+Tab stay inside the dialog (same trap as ChangePasswordDialog).
   const locked = busy || !!madeTo;
   useEffect(() => {
-    if (!open || locked) return;
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (!locked) onClose();
+        return;
+      }
+      if (e.key !== 'Tab' || !panelRef.current) return;
+      const focusables = Array.from(
+        panelRef.current.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')
+      );
+      if (!focusables.length) {
+        e.preventDefault();
+        panelRef.current.focus();
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      if (!panelRef.current.contains(active)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      } else if (e.shiftKey && active === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -72,22 +111,30 @@ export function OmCopyBookDialog({ open, from, onClose, onSubmit, onDone }: Prop
 
   async function submit(e?: FormEvent) {
     e?.preventDefault();
-    if (busy || madeTo) return;
+    if (inFlight.current || madeTo) return;
     setTouched(true);
     if (problem) return;
+    inFlight.current = true;
     setBusy(true);
     setServerError('');
-    const out = await onSubmit(value, !!ask);
-    if (out.kind === 'done') {
-      setMadeTo(out.to);
-      onDone(out.to);
-      return;
-    }
-    setBusy(false);
-    if (out.kind === 'ask') setAsk(out.question);
-    else {
+    try {
+      const out = await onSubmit(value, !!ask);
+      if (out.kind === 'done') {
+        setMadeTo(out.to);
+        onDone(out.to);
+        return;
+      }
+      if (out.kind === 'ask') setAsk(out.question);
+      else {
+        setAsk('');
+        setServerError(out.message);
+      }
+    } catch {
       setAsk('');
-      setServerError(out.message);
+      setServerError(COPY_FAILED_MESSAGE);
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
     }
   }
 
@@ -101,6 +148,8 @@ export function OmCopyBookDialog({ open, from, onClose, onSubmit, onDone }: Prop
       className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4 print:hidden"
     >
       <form
+        ref={panelRef}
+        tabIndex={-1}
         onSubmit={(e) => void submit(e)}
         className="w-full max-w-lg rounded-lg bg-white shadow-xl border border-gray-200 p-5"
       >

@@ -81,6 +81,7 @@ afterEach(() => {
   act(() => root?.unmount());
   root = null;
   if (answer) window.removeEventListener('mci-om-save-draft-now', answer);
+  vi.unstubAllGlobals();
   answer = null;
   document.body.innerHTML = '';
   vi.restoreAllMocks();
@@ -230,7 +231,6 @@ describe('Copy to new number', () => {
     const input = document.getElementById('copy-book-number') as HTMLInputElement;
     await typeInto(input, 'MCI-TRT-9999998-NEW-DESC-OMM-REV0.1');
     await click(button(document.body, 'Make copy')!);
-    vi.unstubAllGlobals();
     return { fetchMock, prompt, confirm, dialog: document.querySelector('[role=dialog]') };
   };
 
@@ -263,6 +263,60 @@ describe('Copy to new number', () => {
     expect(r.confirm).not.toHaveBeenCalled();
   });
 
+  it('two clicks fired together send one save and one copy request', async () => {
+    const saves = builderAnswers({ kind: 'saved', drive: false });
+    const fetchMock = vi.fn(
+      () => new Promise((resolve) => setTimeout(() => resolve({ ok: true, status: 200, json: async () => ({ to: 'MCI\u2013TRT-9999998\u2013NEW\u2013DESC\u2013OMM\u2013REV0.1' }) }), 30))
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const host = await mount(createElement(OmCopyBookButton, { documentNumber: FROM }));
+    await click(button(host, 'Copy to new number')!);
+    await typeInto(document.getElementById('copy-book-number') as HTMLInputElement, 'MCI-TRT-9999998-NEW-DESC-OMM-REV0.1');
+    const make = button(document.body, 'Make copy')!;
+    act(() => {
+      make.click();
+      make.click();
+      make.click();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 5));
+    });
+    expect(button(document.body, 'Copying…')?.disabled).toBe(true);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 120));
+    });
+    vi.unstubAllGlobals();
+    expect(saves.n).toBe(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('Tab and Shift+Tab stay in the dialog, and focus returns to the opener on close', async () => {
+    const host = await mount(createElement(OmCopyBookButton, { documentNumber: FROM }));
+    const opener = button(host, 'Copy to new number')!;
+    opener.focus();
+    await click(opener);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 40));
+    });
+    const input = document.getElementById('copy-book-number') as HTMLInputElement;
+    expect(document.activeElement).toBe(input);
+    const tab = async (shift = false) =>
+      act(async () => {
+        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: shift, bubbles: true, cancelable: true }));
+      });
+    const cancel = button(document.body, 'Cancel')!;
+    cancel.focus();
+    await tab();
+    expect(document.activeElement).toBe(input);
+    await tab(true);
+    expect(document.activeElement).toBe(cancel);
+    await tab(true);
+    expect(document.activeElement).toBe(button(document.body, 'Cancel'));
+    await click(button(document.body, 'Cancel')!);
+    expect(document.querySelector('[role=dialog]')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
   it('keeps the dialog open and shows a refused number in red', async () => {
     const r = await run({ kind: 'saved', drive: false }, { ok: false, status: 409, body: { error: 'X already has a book. Open that number or pick a different one.' } });
     expect(r.dialog!.textContent).toContain('That number already has a book.');
@@ -286,7 +340,10 @@ describe('Copy to new number', () => {
     expect(r.fetchMock).not.toHaveBeenCalled();
     expect(r.confirm).not.toHaveBeenCalled();
     expect(r.dialog!.textContent).toContain('Copy anyway?');
-    expect(button(document.body, 'Copy anyway')).toBeDefined();
+    const anyway = button(document.body, 'Copy anyway')!;
+    expect(anyway).toBeDefined();
+    await click(anyway);
+    expect(r.fetchMock).toHaveBeenCalledTimes(1);
   });
 });
 
