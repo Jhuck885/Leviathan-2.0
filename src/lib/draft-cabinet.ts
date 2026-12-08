@@ -425,9 +425,9 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
   // browser had last (new book, Register & Open, Save As, a revision's first save, import).
   // An exact copy is the exception: its outline is the source book's, including when the new
   // number is another division.
-  if ((opts.createOnly || !(await storedBook())) && !opts.keepSourceOutline) {
+  if (opts.createOnly || !(await storedBook())) {
     const ctx = body.ctx && typeof body.ctx === 'object' && !Array.isArray(body.ctx) ? (body.ctx as Record<string, unknown>) : {};
-    const own = withOwnDivision(ctx, documentNumber, register.entry?.projectType);
+    const own = withOwnDivision(ctx, documentNumber, register.entry?.projectType, opts.keepSourceOutline === true);
     if (own !== ctx) body = { ...body, ctx: own };
   }
   // The stored book's template identity (division, kind, template ids, blank) is the book's: a save
@@ -1051,7 +1051,7 @@ export async function copyBookForward(opts: {
     const shown = revisionHistoryTable(Array.isArray(current.revisionRows) ? (current.revisionRows as RevisionRow[]) : [], cover);
     body.cover = withRevisionTable(cover, appendRevisionRows(shown, [issued], cover));
   }
-  const saved = await saveBook(opts.email, body);
+  const saved = await saveBook(opts.email, body, { keepSourceOutline: prevCtx.sourceOutline === true });
   // The number the source book is saved under (Drive can load it from another spelling).
   const sourceNumber = String(current.documentNumber ?? '').trim() || from;
   return { ...saved, ctx: nextCtx, sourceNumber };
