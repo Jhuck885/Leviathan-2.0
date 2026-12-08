@@ -53,6 +53,17 @@ export function OmCopyBookDialog({ open, from, onClose, onSubmit, onDone }: Prop
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, from]);
 
+  // On the document, so Esc works even after a click leaves focus on the (briefly disabled) button.
+  const locked = busy || !!madeTo;
+  useEffect(() => {
+    if (!open || locked) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, locked, onClose]);
+
   if (!open) return null;
 
   const problem = copyNumberProblem(from, value);
@@ -88,9 +99,6 @@ export function OmCopyBookDialog({ open, from, onClose, onSubmit, onDone }: Prop
       aria-modal="true"
       aria-labelledby="copy-book-title"
       className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4 print:hidden"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape' && !busy && !madeTo) onClose();
-      }}
     >
       <form
         onSubmit={(e) => void submit(e)}

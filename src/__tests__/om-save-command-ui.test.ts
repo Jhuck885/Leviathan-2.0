@@ -246,6 +246,12 @@ describe('Copy to new number', () => {
     expect(button(document.body, 'Make copy')!.disabled).toBe(true);
     await click(button(document.body, 'Cancel')!);
     expect(document.querySelector('[role=dialog]')).toBeNull();
+    await click(button(host, 'Copy to new number')!);
+    expect(document.querySelector('[role=dialog]')).not.toBeNull();
+    await act(async () => {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(document.querySelector('[role=dialog]')).toBeNull();
   });
 
   it('saves, then sends the number with en dashes, and uses no browser box', async () => {
