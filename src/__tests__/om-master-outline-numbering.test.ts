@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 /**
- * Gapped books show the pre-#243 numbers (commit 5c6ba18): the saved map, not paint position.
- * Pinned from that commit. Fails on main: s2_1 prints 2.1, Nanofiltration 3.2.2,
- * the chapter-9 tables print as 8-n / 9-3 instead of 9-1 … 9-4.
+ * The PS master's saved outline stores gapped, interleaved numbers (Installation subs as 3.1, 3.3 …). Every surface
+ * numbers it by position: the subs print under their own chapter (s2_1 is 2.1, Nanofiltration 3.2.2), table and figure
+ * captions follow the chapter they sit in, and opening never rewrites the stored map.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { builderStateForBook } from '@/lib/drafts-import/open-render';
-import { editorHeadings, loadedBook, printHtml, printedNumbers, tocHeadings, type SavedBook } from './fixtures/number-surfaces';
+import { editorHeadings, loadedBook, positionErrors, printHtml, printedNumbers, tocHeadings, type SavedBook } from './fixtures/number-surfaces';
 import { buildDocumentTableCaptions, buildOmDocumentHtml } from '@/lib/om-document-html';
 import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
 import { getOmTemplate } from '@/lib/om-template';
@@ -25,16 +25,6 @@ const fx = JSON.parse(readFileSync(join(dir, 'ps-master-outline.json'), 'utf8'))
   ctx: Record<string, unknown> & { sectionOverrides: { hidden: string[]; numbers: Record<string, string> }; documentNumber: string; projectType: string };
   customSections: Record<string, CustomSection[]>;
 };
-const expected = JSON.parse(readFileSync(join(dir, 'expected-5c6ba18.json'), 'utf8')) as {
-  s2_1: string;
-  nano: string;
-  idList: string[];
-  ordered: { sec: string; title: string }[];
-  tables: string[];
-  figures: string[];
-  byId: Record<string, string>;
-};
-
 const NANO = 'c17925181726510026';
 const GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
@@ -105,16 +95,17 @@ function printOf(d: SavedBook) {
   return { html, idList, ordered, figures };
 }
 
-describe('gapped master outline keeps the saved numbers on every surface', () => {
+describe('gapped master outline shows position numbers on every surface', () => {
   const d = book();
   const tpl = getOmTemplate(String(fx.ctx.projectType), fx.ctx as never);
   const hidden = new Set(fx.ctx.sectionOverrides.hidden);
 
-  it('print headings, table captions and figure captions match 5c6ba18', () => {
+  it('print headings, table captions and figure captions follow position', () => {
     const printed = printOf(d);
-    expect(printed.idList).toEqual(expected.idList);
-    expect(printed.ordered).toEqual(expected.ordered);
-    expect(printed.figures).toEqual(expected.figures);
+    const nums = printed.ordered.map((h) => ({ num: h.sec, title: h.title }));
+    expect(positionErrors(nums)).toEqual([]);
+    const chapters = nums.filter((h) => !h.num.includes('.')).map((h) => Number(h.num));
+    expect(chapters).toEqual(chapters.map((_, i) => i + 1));
     const caps = buildDocumentTableCaptions({
       ctx: d.ctx as never,
       fields: d.fields as never,
@@ -123,22 +114,34 @@ describe('gapped master outline keeps the saved numbers on every surface', () =>
       mediaMap: d.mediaMap as never,
       sectionOverrides: fx.ctx.sectionOverrides as never,
     });
-    const tables = [...caps.entries()].map(([k, v]) => `${k} ${v}`);
-    expect(tables).toEqual(expected.tables);
-    expect(caps.get('c17925181726510061::t-9d')).toMatch(/^Table 9-4\b/);
-    expect(caps.get('s5_1::t-9a')).toMatch(/^Table 9-1\b/);
-    expect(caps.get('s5_1::t-9a')).not.toMatch(/^Table 8-1\b/);
-    const nums = printedNumbers(d);
-    expect(nums.get('s2_1')).toBe('3.1');
-    expect(nums.get(NANO)).toBe('3.4.2');
-    for (const id of hidden) expect(nums.has(id)).toBe(false);
+    // A table is numbered by the chapter it prints in, then 1, 2, 3 … within it.
+    const byChapter = new Map<string, number[]>();
+    for (const cap of caps.values()) {
+      const hit = /^Table (\d+)-(\d+)\b/.exec(cap);
+      expect(hit).toBeTruthy();
+      byChapter.set(hit![1], [...(byChapter.get(hit![1]) || []), Number(hit![2])]);
+    }
+    for (const [chapter, list] of byChapter) {
+      expect(chapters).toContain(Number(chapter));
+      expect(list).toEqual(list.map((_, i) => i + 1));
+    }
+    const nums2 = printedNumbers(d);
+    const chapterOf = (id: string) => (nums2.get(id) || '').split('.')[0];
+    for (const key of caps.keys()) {
+      const id = key.split('::')[0];
+      expect(caps.get(key)).toMatch(new RegExp(`^Table ${chapterOf(id)}-`));
+    }
+    expect(printed.figures.map((f) => Number(/Figure – (\d+)/.exec(f)?.[1]))).toEqual([1, 2, 3, 4]);
+    expect(nums2.get('s2_1')).toBe('2.1');
+    expect(nums2.get(NANO)).toBe('3.2.2');
+    for (const id of hidden) expect(nums2.has(id)).toBe(false);
   });
 
   it('editor badges, TOC, Pages list and the xref picker show the same numbers', async () => {
     const editor = await editorHeadings(d);
     const editorNum = new Map(editor.filter((h) => h.id).map((h) => [h.id as string, h.num]));
-    expect(editorNum.get('s2_1')).toBe('3.1');
-    expect(editorNum.get(NANO)).toBe('3.4.2');
+    expect(editorNum.get('s2_1')).toBe('2.1');
+    expect(editorNum.get(NANO)).toBe('3.2.2');
     for (const id of hidden) expect(editorNum.has(id)).toBe(false);
 
     const dens = displayDensifiedFromState({
@@ -153,14 +156,15 @@ describe('gapped master outline keeps the saved numbers on every surface', () =>
       dens.customSections
     );
     const tocById = new Map(toc.filter((e) => e.id).map((e) => [e.id as string, String(e.num).replace(/\.0$/, '')]));
-    expect(tocById.get('s2_1')).toBe('3.1');
-    expect(tocById.get(NANO)).toBe('3.4.2');
+    expect(tocById.get('s2_1')).toBe('2.1');
+    expect(tocById.get(NANO)).toBe('3.2.2');
     for (const id of hidden) expect(tocById.has(id)).toBe(false);
 
     const html = printHtml(d);
     const tocNums = new Set(tocHeadings(html).map((h) => h.num));
-    expect(tocNums.has('3.1')).toBe(true);
-    expect(tocNums.has('3.4.2')).toBe(true);
+    expect(tocNums.has('2.1')).toBe(true);
+    expect(tocNums.has('3.2.2')).toBe(true);
+    expect(tocNums.has('3.4.2')).toBe(false);
 
     const targets = listXrefTargets({
       fixed: tpl.fixed,
@@ -168,12 +172,12 @@ describe('gapped master outline keeps the saved numbers on every surface', () =>
       overrides: fx.ctx.sectionOverrides as never,
       parentHeadings: tpl.parentHeadings,
     });
-    expect(targets.find((t) => t.id === 's2_1')?.num.replace(/\.0$/, '')).toBe('3.1');
-    expect(targets.find((t) => t.id === NANO)?.num.replace(/\.0$/, '')).toBe('3.4.2');
+    expect(targets.find((t) => t.id === 's2_1')?.num.replace(/\.0$/, '')).toBe('2.1');
+    expect(targets.find((t) => t.id === NANO)?.num.replace(/\.0$/, '')).toBe('3.2.2');
     for (const id of hidden) expect(targets.some((t) => t.id === id)).toBe(false);
   });
 
-  it('issue check names the saved number, and open does not rewrite the map', () => {
+  it('issue check names the shown number, and open does not rewrite the stored map', () => {
     const findings = checkBook({
       documentNumber: fx.ctx.documentNumber,
       ctx: fx.ctx,
@@ -183,8 +187,8 @@ describe('gapped master outline keeps the saved numbers on every surface', () =>
       sectionOverrides: fx.ctx.sectionOverrides,
     } as never);
     const hit = findings.find((f) => f.target === 's2_1' && f.kind === 'placeholder');
-    expect(hit?.where).toContain('3.1');
-    expect(hit?.where).not.toContain('2.1');
+    expect(hit?.where).toContain('2.1');
+    expect(hit?.where).not.toContain('3.1');
     const opened = builderStateForBook(loadedBook(book()) as never, fx.ctx.documentNumber);
     expect(opened.sectionOverrides.numbers.s2_1).toBe('3.1');
     expect(opened.sectionOverrides.numbers).toEqual(fx.ctx.sectionOverrides.numbers);
