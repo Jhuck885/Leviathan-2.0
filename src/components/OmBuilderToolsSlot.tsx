@@ -358,6 +358,7 @@ export function OmBuilderToolsSlot({
           </div>
         </div>
       ) : null}
+      {copy.dialog}
       {showSaveCopyAsMaster ? (
         <SaveCopyAsMasterDialog
           open={saveCopyOpen}
