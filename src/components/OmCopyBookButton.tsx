@@ -1,23 +1,17 @@
 'use client';
 
 import { useState } from 'react';
+import { OmCopyBookDialog, type CopyOutcome } from './OmCopyBookDialog';
+import { COPY_OFFLINE_MESSAGE, copyServerError, normalizeCopyNumber } from '@/lib/om-copy-number';
 import { OM_CMD_BTN } from '@/lib/om-command-btn';
 import { omBuilderHref } from '@/lib/om-draft-boot';
 import { resetJobDetailsForCopy } from '@/lib/om-copy-reset';
 import { requestSave } from '@/lib/om-open-book-save';
 import { copyActionFor } from '@/lib/om-save-command';
-import { uiDocNumber } from '@/lib/om-unnumbered';
 
 type Props = {
   documentNumber: string;
 };
-
-function suggestCopyNumber(from: string): string {
-  const parts = from.split(/[\u2013\u2014]/);
-  if (parts.length < 4 || parts[0].toUpperCase() !== 'MCI') return '';
-  parts[1] = parts[1].replace(/^((?:PS|CP|TRT|FB|ENG)-).+$/i, '$1TEMPLATE');
-  return parts.join('\u2013');
-}
 
 function retargetLocal(prefix: string, from: string, to: string, ctx?: Record<string, unknown>) {
   const raw = localStorage.getItem(prefix + from);
@@ -48,41 +42,31 @@ function retargetLocal(prefix: string, from: string, to: string, ctx?: Record<st
 
 /** Copy to new number: the button below and the bar's File menu run this same action. */
 export function useCopyBook(documentNumber: string) {
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
-  const [failed, setFailed] = useState(false);
 
-  const onClick = async () => {
-    const suggested = suggestCopyNumber(documentNumber);
-    const to = window.prompt(
-      'New document number for the copy. ' + uiDocNumber(documentNumber) + ' stays Current and is not renamed. The new number is added to the register as Current with the copy.',
-      suggested
-    );
-    if (!to || !to.trim() || to.trim() === documentNumber) return;
+  const submit = async (typed: string, allowTextOnly: boolean): Promise<CopyOutcome> => {
+    const to = normalizeCopyNumber(typed);
     setBusy(true);
-    setFailed(false);
-    setMsg('Saving this book, then copying…');
-    // The one save command; it copies the stored server book, so only a full save goes ahead.
-    const action = copyActionFor(await requestSave());
-    if (action.kind === 'stop' || (action.kind === 'ask' && !window.confirm(action.question))) {
-      setBusy(false);
-      setMsg(action.kind === 'stop' ? action.message : 'No copy was made.');
-      return;
-    }
     try {
-      const res = await fetch('/api/drafts/copy', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from: documentNumber, to: to.trim() }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setBusy(false);
-        setFailed(true);
-        setMsg(data.error || 'Could not copy the book.');
-        return;
+      // The one save command; it copies the stored server book, so only a full save goes ahead.
+      const action = copyActionFor(await requestSave());
+      if (action.kind === 'stop') return { kind: 'error', message: action.message };
+      if (action.kind === 'ask' && !allowTextOnly) return { kind: 'ask', question: action.question };
+      let res: Response;
+      try {
+        res = await fetch('/api/drafts/copy', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ from: documentNumber, to }),
+        });
+      } catch {
+        return { kind: 'error', message: COPY_OFFLINE_MESSAGE };
       }
-      const next = String(data.to || to.trim());
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return { kind: 'error', message: copyServerError(res.status, data.error, documentNumber) };
+      const next = String(data.to || to);
       try {
         const ctx =
           data.ctx && typeof data.ctx === 'object'
@@ -98,19 +82,28 @@ export function useCopyBook(documentNumber: string) {
       } catch {
         
       }
-      window.location.href = omBuilderHref(next);
-    } catch {
+      setMsg('Copy made: ' + next);
+      return { kind: 'done', to: next };
+    } finally {
       setBusy(false);
-      setFailed(true);
-      setMsg('Could not reach the server.');
     }
   };
 
-  return { busy, msg, failed, run: onClick };
+  const dialog = (
+    <OmCopyBookDialog
+      open={open}
+      from={documentNumber}
+      onClose={() => setOpen(false)}
+      onSubmit={submit}
+      onDone={(next) => window.setTimeout(() => (window.location.href = omBuilderHref(next)), 900)}
+    />
+  );
+
+  return { busy, msg, failed: false, run: () => setOpen(true), dialog };
 }
 
 export function OmCopyBookButton({ documentNumber }: Props) {
-  const { busy, msg, run: onClick } = useCopyBook(documentNumber);
+  const { busy, msg, run: onClick, dialog } = useCopyBook(documentNumber);
 
   return (
     <span className="inline-flex items-center gap-2">
@@ -118,6 +111,7 @@ export function OmCopyBookButton({ documentNumber }: Props) {
         {busy ? 'Copying…' : 'Copy to new number'}
       </button>
       {msg ? <span className="text-[10px] text-green-800 max-w-[240px]">{msg}</span> : null}
+      {dialog}
     </span>
   );
 }
