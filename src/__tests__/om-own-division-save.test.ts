@@ -130,9 +130,10 @@ vi.mock('@/repositories/implementations/prisma-document-register-repository', ()
 }));
 
 import { POST as SAVE } from '@/app/api/drafts/route';
+import { POST as OPEN_NEW } from '@/app/api/drafts/open-new/route';
 import { POST as REVISE } from '@/app/api/drafts/revise/route';
 import { parseDocumentNumber } from '@/domain/document-number';
-import { copyBookToNewNumber, renameBook } from '@/lib/draft-cabinet';
+import { copyBookToNewNumber, loadBook, renameBook } from '@/lib/draft-cabinet';
 import { withOwnDivision } from '@/lib/om-book-identity';
 import { normalizeContext } from '@/lib/om-builder-model';
 import { displayDensifiedFromState } from '@/lib/om-major-headings';
@@ -235,9 +236,13 @@ const SITE_NOTES = { id: 'c-site', level: 3, title: 'Site Notes', sectionNum: '1
 const HIDDEN_DISCLAIMER = { hidden: ['s1_2'], titles: {}, numbers: {}, landscape: ['s1_4'], removedAfter: {}, pages: {} };
 
 /** What reopening the stored row paints: section titles on that book's skeleton. */
-function reopenedOutline(stored: { documentNumber: string; ctx?: Record<string, unknown>; customSections?: unknown }) {
-  const raw: Record<string, unknown> = { ...(stored.ctx || {}), documentNumber: stored.documentNumber };
-  const ctx = normalizeContext(raw);
+function reopenedOutline(stored: {
+  documentNumber: string;
+  ctx?: Record<string, unknown>;
+  customSections?: unknown;
+  sectionOverrides?: unknown;
+}) {
+  const ctx = normalizeContext({ ...(stored.ctx || {}), documentNumber: stored.documentNumber });
   if (!ctx) throw new Error('unreadable book');
   const tpl = getOmTemplate(ctx.projectType, {
     wetTemplateId: ctx.wetTemplateId,
@@ -250,7 +255,7 @@ function reopenedOutline(stored: { documentNumber: string; ctx?: Record<string, 
   const dens = displayDensifiedFromState({
     tpl,
     customSections: (stored.customSections || {}) as never,
-    sectionOverrides: (raw.sectionOverrides || { hidden: [], titles: {}, numbers: {} }) as never,
+    sectionOverrides: (stored.sectionOverrides || { hidden: [], titles: {}, numbers: {} }) as never,
   });
   const safety = tpl.fixed.find(([id]) => id === 's1_3_1');
   const custom = Object.values(dens.customSections).flat().find((s) => s.id === 'c-site');
@@ -290,11 +295,59 @@ describe('issuing the next revision keeps an exact copy\'s outline', () => {
     expect(stored?.templateId).toBe('ps-go-by');
     expect(stored?.ctx).toMatchObject({ projectType: 'PS', psTemplateId: 'ps-go-by', sourceOutline: true });
     expect(stored?.ctx?.wetTemplateId).toBeUndefined();
-    expect(reopenedOutline(stored as never)).toEqual({
+    const opened = await loadBook(TRT_NEXT);
+    if (!opened) throw new Error('revision was not stored');
+    expect(reopenedOutline({ ...opened, templateId: stored?.templateId } as never)).toEqual({
       safety: '1.2.1 Safety Apparel',
       custom: '1.6.3 Site Notes',
       templateId: 'ps-go-by',
     });
+  });
+
+  it('a first save and Register & Open ignore a sourceOutline flag and store the number\'s division', async () => {
+    const flag = { psTemplateId: 'ps-go-by', docType: 'OMM', projectType: 'PS' };
+    const cases: { doc: string; division: string; sourceOutline: unknown; wet?: string }[] = [
+      { doc: 'MCI-TRT-9999901-NEWFLG-OMM-REV0', division: 'TRT', sourceOutline: true },
+      { doc: 'MCI-TRT-9999902-NEWFLG-OMM-REV0', division: 'TRT', sourceOutline: 'true' },
+      { doc: 'MCI-PS-9999903-NEWFLG-OMM-REV0', division: 'PS', sourceOutline: true, wet: 'plh-goby' },
+      { doc: 'MCI-PS-9999904-NEWFLG-OMM-REV0', division: 'PS', sourceOutline: 'true', wet: 'plh-goby' },
+    ];
+    for (const c of cases) {
+      const id = parseDocumentNumber(c.doc);
+      register(c.doc, c.division, id?.baseKey || '');
+      const ctx = {
+        ...(c.wet ? { projectType: 'TRT', wetTemplateId: c.wet, docType: 'OMM' } : flag),
+        documentNumber: c.doc,
+        sourceOutline: c.sourceOutline,
+      };
+      expect((await save({ documentNumber: c.doc, ctx, fields: { s1: 'x' } })).status, c.doc).toBe(200);
+      const stored = row(c.doc)?.ctx;
+      expect(stored?.projectType, c.doc).toBe(c.division);
+      if (c.division === 'TRT') expect(stored?.psTemplateId, c.doc).toBeUndefined();
+      if (c.division === 'PS') expect(stored?.wetTemplateId, c.doc).toBeUndefined();
+    }
+
+    const openTrt = 'MCI-TRT-9999905-OPENFLG-OMM-REV0';
+    const openPs = 'MCI-PS-9999906-OPENFLG-OMM-REV0';
+    const open = async (doc: string, ctx: Record<string, unknown>) => {
+      const res = await OPEN_NEW(req('http://localhost/api/drafts/open-new', { documentNumber: doc, ctx, fields: { s1: 'x' } }));
+      expect(res.status, doc).toBe(200);
+      return row(doc)?.ctx;
+    };
+    const openedTrt = await open(openTrt, { ...flag, documentNumber: openTrt, sourceOutline: true });
+    expect(openedTrt?.projectType).toBe('TRT');
+    expect(openedTrt?.psTemplateId).toBeUndefined();
+    expect(reg.entries.find((e) => e.documentNumber === openTrt)?.projectType).toBe('TRT');
+    const openedMirror = await open(openPs, {
+      documentNumber: openPs,
+      projectType: 'TRT',
+      wetTemplateId: 'plh-goby',
+      docType: 'OMM',
+      sourceOutline: 'true',
+    });
+    expect(openedMirror?.projectType).toBe('PS');
+    expect(openedMirror?.wetTemplateId).toBeUndefined();
+    expect(reg.entries.find((e) => e.documentNumber === openPs)?.projectType).toBe('PS');
   });
 
   it('a plain TRT book and a plain PS book revise on their own outline', async () => {

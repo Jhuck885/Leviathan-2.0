@@ -471,4 +471,35 @@ describe('renaming or revising a book that is not an exact copy still follows th
   it('a leaked PS id is replaced by the TRT number on revise', async () => {
     await change('revise');
   }, 30000);
+
+  it.each(['FB', 'CP', 'ENG'])('assigning onto a %s number keeps the wet template id', async (division) => {
+    const from = `MCI-${division}-9999997-WETLEAK-OMM-REV0`;
+    const to = `MCI-${division}-9999997-WETLEAK2-OMM-REV0`;
+    const onCtxChange = vi.fn();
+    await renderBar(
+      JSON.stringify({
+        documentNumber: from,
+        projectType: 'TRT',
+        wetTemplateId: 'plh-goby',
+        docType: 'OMM',
+      }),
+      onCtxChange
+    );
+    onCtxChange.mockClear();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await clickButton('Change number');
+    await clickButton('Correct this draft');
+    const input = document.querySelector('input[aria-label="Corrected document number"]') as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(input, to);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const before = onCtxChange.mock.calls.length;
+    await clickButton('Save corrected number');
+    await waitUntil(() => onCtxChange.mock.calls.length > before, 'rename did not update the context');
+    const next = onCtxChange.mock.calls.at(-1)?.[0] as DocCtx;
+    expect(next.projectType).toBe(division);
+    expect(next.wetTemplateId).toBe('plh-goby');
+  }, 30000);
 });

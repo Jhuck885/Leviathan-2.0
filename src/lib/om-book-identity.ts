@@ -193,13 +193,54 @@ export function contextForNumber(opts: {
  * skeleton. With neither naming a division (unnumbered books, a revision whose row is written
  * after its book), the context is kept: a revision's context is its parent book's, copied on the server.
  */
-export function withOwnDivision(ctx: Ctx, documentNumber: string, registerDivision?: unknown): Ctx {
-  // An exact copy keeps its stored division and template ids. The number stays the register row.
-  if (ctx.sourceOutline === true || ctx.sourceOutline === 'true' || ctx.sourceOutline === 1) return ctx;
-  const division =
+function numberDivisionOf(documentNumber: string, registerDivision?: unknown): string {
+  return (
     brandDivision(projectTypeFromDocumentNumber(documentNumber)) ||
     registerDivisionOf(documentNumber) ||
-    brandDivision(registerDivision);
+    brandDivision(registerDivision)
+  );
+}
+
+/**
+ * Template ids lockSession keeps for an exact copy. A copy whose template would not stay on this
+ * number is left as it was (the outline already follows the number when it is opened).
+ */
+function keptSourceOutline(ctx: Ctx, documentNumber: string, registerDivision?: unknown): Ctx | null {
+  const numberDivision = numberDivisionOf(documentNumber, registerDivision);
+  const locked = lockSession({
+    projectType: String(ctx.projectType || ctx.proj || ''),
+    documentNumber,
+    docType: String(ctx.docType || ctx.type || ''),
+    wetTemplateId: ctx.wetTemplateId ? String(ctx.wetTemplateId) : undefined,
+    psTemplateId: ctx.psTemplateId ? String(ctx.psTemplateId) : undefined,
+    wspTemplateId: ctx.wspTemplateId ? String(ctx.wspTemplateId) : undefined,
+    blankDocument: ctx.blankDocument,
+    sourceOutline: true,
+  });
+  if (!numberDivision || locked.division === numberDivision) return null;
+  const next: Ctx = { ...ctx, projectType: locked.division, sourceOutline: true };
+  if (locked.wetTemplateId) next.wetTemplateId = locked.wetTemplateId;
+  else delete next.wetTemplateId;
+  if (locked.psTemplateId) next.psTemplateId = locked.psTemplateId;
+  else delete next.psTemplateId;
+  if (locked.wspTemplateId) next.wspTemplateId = locked.wspTemplateId;
+  else delete next.wspTemplateId;
+  return next;
+}
+
+export function withOwnDivision(
+  ctx: Ctx,
+  documentNumber: string,
+  registerDivision?: unknown,
+  keepSourceOutline = false
+): Ctx {
+  // Only the server sets this, from a book it loaded. A flag on the request body is not one.
+  if (keepSourceOutline) {
+    const kept = keptSourceOutline(ctx, documentNumber, registerDivision);
+    if (kept) return kept;
+    return ctx;
+  }
+  const division = numberDivisionOf(documentNumber, registerDivision);
   if (!division) return ctx;
   const next: Ctx = { ...ctx, projectType: division };
   if (division !== 'TRT') delete next.wetTemplateId;
