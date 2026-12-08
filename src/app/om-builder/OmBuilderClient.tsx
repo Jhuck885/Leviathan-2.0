@@ -13,6 +13,7 @@ import {
   createEditRevision,
   hasOwedServerSave,
   leaveActionFor,
+  OM_CONTENT_EDITED_EVENT,
   OM_DISCARD_LOCAL_EVENT,
   OM_NEWER_COPY_EVENT,
   OM_REQUEST_LEAVE_EVENT,
@@ -52,11 +53,11 @@ export default function OmBuilderClient() {
     return () => window.removeEventListener(OM_NEWER_COPY_EVENT, on);
   }, []);
   const dirtyRef = useRef(false);
+  dirtyRef.current = dirty;
   const editRevRef = useRef(createEditRevision());
-
-  useEffect(() => {
-    dirtyRef.current = dirty;
-  }, [dirty]);
+  // The fingerprint event. Null baseline counts as edited. The unsaved flag is read with it:
+  // a Blank document not saved yet, and a save still owed, leave the screen unchanged.
+  const contentEditedRef = useRef(false);
 
   useEffect(() => {
     const sync = () => setMasterOpen(document.documentElement.dataset.omBookRole === 'master');
@@ -151,8 +152,25 @@ export default function OmBuilderClient() {
   }, []);
 
   useEffect(() => {
+    const onEdited = (e: Event) => {
+      contentEditedRef.current = !!(e as CustomEvent<boolean>).detail;
+    };
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!contentEditedRef.current && !dirtyRef.current) return;
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener(OM_CONTENT_EDITED_EVENT, onEdited);
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => {
+      window.removeEventListener(OM_CONTENT_EDITED_EVENT, onEdited);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+    };
+  }, []);
+
+  useEffect(() => {
     const onClick = (e: MouseEvent) => {
-      if (!dirtyRef.current) return;
+      if (!contentEditedRef.current && !dirtyRef.current) return;
       const el = e.target as HTMLElement | null;
       if (!el) return;
       const a = el.closest('a');

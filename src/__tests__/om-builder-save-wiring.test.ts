@@ -105,6 +105,19 @@ const flush = async (ms = 0) => {
     await new Promise((r) => setTimeout(r, ms));
   });
 };
+async function addAPage() {
+  const click = async (match: (label: string) => boolean) => {
+    const button = [...document.querySelectorAll('button')].find((b) => match((b.textContent || '').trim())) as HTMLButtonElement | undefined;
+    if (!button) throw new Error('missing button');
+    await act(async () => {
+      button.click();
+    });
+    await flush(30);
+  };
+  await click((label) => label.includes('+ Add Section'));
+  await click((label) => label === 'Page');
+  await click((label) => label === 'Add page');
+}
 const until = async (cond: () => boolean, what: string, ms = 4000) => {
   const end = Date.now() + ms;
   while (!cond()) {
@@ -1251,7 +1264,7 @@ describe('real OmBuilder: save status colour and the save overlay (spec rev1 + a
 
   it('AutoSave that lands: "AutoSaved" in green, and no save overlay', async () => {
     await open(X);
-    document.dispatchEvent(new Event('om-builder-edited'));
+    await addAPage();
     localStorage.setItem('mci_carta_autosave', '1');
     await act(async () => {
       window.dispatchEvent(new Event(OM_AUTOSAVE_EVENT));
@@ -1280,7 +1293,7 @@ describe('real OmBuilder: save status colour and the save overlay (spec rev1 + a
 
   it("an earlier save's clear timer does not wipe a newer \"Couldn't save.\"", async () => {
     await open(X);
-    document.dispatchEvent(new Event('om-builder-edited'));
+    await addAPage();
     localStorage.setItem('mci_carta_autosave', '1');
     await act(async () => {
       window.dispatchEvent(new Event(OM_AUTOSAVE_EVENT)); // AutoSaved, cleared after 4 s
@@ -1391,7 +1404,7 @@ describe('the newer-copy notice takes focus only after a save the person or the 
   it('a refused AutoSave: role=alert, the caret stays in the editor, and typing there is kept here', async () => {
     await open(X);
     const ed = editor();
-    document.dispatchEvent(new Event('om-builder-edited'));
+    await addAPage();
     localStorage.setItem('mci_carta_autosave', '1');
     postReplies = [STALE];
     await act(async () => {

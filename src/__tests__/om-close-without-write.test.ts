@@ -11,10 +11,17 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/om-builder',
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
-vi.mock('@/components/AppNav', () => ({ AppNav: () => null }));
+vi.mock('@/components/AppNav', async () => {
+  const { createElement: h } = await import('react');
+  return { AppNav: () => h('header', null, h('a', { href: '/dashboard' }, 'Dashboard')) };
+});
 
 import { OmBuilder } from '@/components/OmBuilder';
 import OmBuilderClient from '@/app/om-builder/OmBuilderClient';
+import { OM_AUTOSAVE_EVENT } from '@/lib/om-builder-autosave';
+import { BLANK_UNSAVED_PREFIX } from '@/lib/om-local-book-cache';
+import { owedServerSaveKey } from '@/lib/om-save-command';
+import { blankBookPayload } from '@/lib/om-start-blank';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -33,14 +40,16 @@ let posts: string[] = [];
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 let draftPatch: Record<string, unknown> = {};
+let postStatus = 200;
 
 const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(input);
   const method = (init?.method || 'GET').toUpperCase();
   if (method === 'POST' && url === '/api/drafts') {
     posts.push('POST /api/drafts');
-    return new Response(JSON.stringify({ ok: true, source: 'db', savedAt: '2026-12-07T00:00:00.000Z', updatedAt: '2026-12-07T00:00:00.000Z' }), {
-      status: 200,
+    const ok = postStatus === 200;
+    return new Response(JSON.stringify(ok ? { ok: true, source: 'db', savedAt: '2026-12-07T00:00:00.000Z', updatedAt: '2026-12-07T00:00:00.000Z' } : { ok: false, error: 'busy' }), {
+      status: postStatus,
       headers: { 'Content-Type': 'application/json' },
     });
   }
@@ -71,7 +80,9 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
 async function open(doc: string, client = false) {
   window.history.replaceState({}, '', '/om-builder?doc=' + encodeURIComponent(doc));
   localStorage.setItem('mci_om_load_from_server', doc);
-  localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: doc, num: doc, projectType: BOOKS.find((b) => b.doc === doc)?.ctx.projectType || '' }));
+  if (!localStorage.getItem('mci_om_context')) {
+    localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: doc, num: doc, projectType: BOOKS.find((b) => b.doc === doc)?.ctx.projectType || '' }));
+  }
   const el = document.createElement('div');
   host = el;
   document.body.appendChild(el);
@@ -129,24 +140,53 @@ async function pick(label: string) {
   });
 }
 
-beforeEach(() => {
+let releaseClicks: (() => void) | null = null;
+
+// A header link the guard does not cancel is followed by jsdom on a timer. That timer still
+// runs after this file, and a leaked fake clock makes the open wait hang. Both show up only
+// when this file runs beside the rest of the suite.
+function holdClicks() {
+  const onClick = (e: Event) => {
+    const el = e.target instanceof Element ? e.target : null;
+    if (el?.closest('a')) e.preventDefault();
+  };
+  document.addEventListener('click', onClick, true);
+  return () => document.removeEventListener('click', onClick, true);
+}
+
+function resetPage() {
+  vi.useRealTimers();
+  document.body.replaceChildren();
+  delete document.documentElement.dataset.omBookRole;
   localStorage.clear();
   sessionStorage.clear();
+  window.history.replaceState({}, '', '/');
+}
+
+beforeEach(() => {
+  resetPage();
+  vi.unstubAllGlobals();
+  releaseClicks?.();
+  releaseClicks = holdClicks();
   localStorage.setItem('mci_carta_autosave', '1');
   posts = [];
   draftPatch = {};
+  postStatus = 200;
   nav.close.mockClear();
-  vi.stubGlobal('fetch', fetchMock);
   fetchMock.mockClear();
+  vi.stubGlobal('fetch', fetchMock);
 });
 
 afterEach(async () => {
-  await act(async () => root?.unmount());
+  await act(async () => {
+    root?.unmount();
+  });
   root = null;
-  host?.remove();
   host = null;
+  releaseClicks?.();
+  releaseClicks = null;
   vi.unstubAllGlobals();
-  window.history.replaceState({}, '', '/');
+  resetPage();
 });
 
 describe('open then leave with no edits writes nothing', () => {
@@ -238,5 +278,189 @@ describe('button edits are not dropped on close', () => {
     });
     await pick('Save & close');
     await waitForPost();
+  }, 30000);
+});
+
+async function clickHeader() {
+  const link = document.querySelector('header a[href="/dashboard"]') as HTMLAnchorElement | null;
+  if (!link) throw new Error('no header link');
+  await act(async () => {
+    link.click();
+  });
+}
+
+describe('leaving the page uses the loaded fingerprint', () => {
+  it('deleting a page by button then a header link asks, and beforeunload asks', async () => {
+    draftPatch = {
+      customSections: {
+        0: [{ id: 'pg-test', level: 1, title: 'Extra page', sectionNum: '0', page: true, insertAfter: 'front' }],
+      },
+    };
+    await open(PS, true);
+    await clickNamed('Remove page');
+    const leaving = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(true);
+    await clickHeader();
+    expect(document.querySelector('#leave-save-title')?.textContent).toBe('Save your progress?');
+    expect(posts).toEqual([]);
+  }, 30000);
+
+  it('an unedited book does not ask on a header link or beforeunload', async () => {
+    await open(PS, true);
+    const leaving = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(false);
+    await clickHeader();
+    expect(document.querySelector('#leave-save-title')).toBeNull();
+    expect(posts).toEqual([]);
+  }, 30000);
+
+  it('turning AutoSave on saves a button edit and does not save an unedited book', async () => {
+    draftPatch = {
+      customSections: {
+        0: [{ id: 'pg-test', level: 1, title: 'Extra page', sectionNum: '0', page: true, insertAfter: 'front' }],
+      },
+    };
+    await open(PS);
+    await act(async () => {
+      window.dispatchEvent(new Event(OM_AUTOSAVE_EVENT));
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(posts).toEqual([]);
+    await clickNamed('Remove page');
+    await act(async () => {
+      window.dispatchEvent(new Event(OM_AUTOSAVE_EVENT));
+    });
+    await waitForPost();
+  }, 30000);
+
+  it('adding a text box by button makes Close ask', async () => {
+    await open(PS, true);
+    await clickNamed('+ Add Section', 'includes');
+    await clickNamed('Text box');
+    await clickNamed('Add text box');
+    await pick('Close');
+    expect(nav.close).not.toHaveBeenCalled();
+    expect(document.querySelector('#leave-save-title')?.textContent).toBe('Save your progress?');
+  }, 30000);
+
+  it('renaming a section makes Close ask', async () => {
+    await open(PS, true);
+    const menu = document.querySelector('button[aria-label^="More actions for section"]') as HTMLButtonElement | null;
+    if (!menu) throw new Error('no section menu');
+    await act(async () => {
+      menu.click();
+    });
+    await clickNamed('Rename');
+    const title = document.querySelector('input[aria-label^="New title for section"]') as HTMLInputElement | null;
+    if (!title) throw new Error('no rename field');
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+      set?.call(title, 'Renamed section');
+      title.dispatchEvent(new Event('input', { bubbles: true }));
+      title.blur();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    await pick('Close');
+    expect(nav.close).not.toHaveBeenCalled();
+    expect(document.querySelector('#leave-save-title')?.textContent).toBe('Save your progress?');
+  }, 30000);
+
+  it('reordering a section makes Close ask', async () => {
+    draftPatch = {
+      customSections: {
+        1: [
+          { id: 'c-alpha', level: 2, title: 'Alpha', sectionNum: '1.1', insertAfter: '1' },
+          { id: 'c-beta', level: 2, title: 'Beta', sectionNum: '1.2', insertAfter: '1.1' },
+        ],
+      },
+    };
+    await open(PS, true);
+    const down = [...document.querySelectorAll('button')].find(
+      (b) => b.getAttribute('aria-label') === 'Move down' && !(b as HTMLButtonElement).disabled
+    ) as HTMLButtonElement | undefined;
+    if (!down) throw new Error('no Move down');
+    await act(async () => {
+      down.click();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    await pick('Close');
+    expect(nav.close).not.toHaveBeenCalled();
+    expect(document.querySelector('#leave-save-title')?.textContent).toBe('Save your progress?');
+  }, 30000);
+
+  it('a blank book not saved yet asks on a header link, beforeunload, and Close', async () => {
+    const ctx = { documentNumber: PS, num: PS, projectType: 'PS', docType: 'OMM', psTemplateId: 'blank', blankDocument: true };
+    const draft = blankBookPayload(PS, ctx);
+    draft.savedAt = '2026-12-01T00:00:00.000Z';
+    localStorage.setItem('mci_om_draft_' + PS, JSON.stringify(draft));
+    localStorage.setItem(BLANK_UNSAVED_PREFIX + PS, '1');
+    localStorage.setItem('mci_om_context', JSON.stringify(ctx));
+    await open(PS, true);
+    expect(document.querySelector('[data-testid="om-unsaved-strip"]')).not.toBeNull();
+    const leaving = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(true);
+    await clickHeader();
+    expect(document.querySelector('#leave-save-title')?.textContent).toBe('Save your progress?');
+    expect(nav.close).not.toHaveBeenCalled();
+    expect(posts).toEqual([]);
+    await pick('Close');
+    expect(nav.close).not.toHaveBeenCalled();
+    expect(document.querySelector('#leave-save-title')?.textContent).toBe('Save your progress?');
+  }, 30000);
+
+  it('a save still owed to the server asks on a header link and Close', async () => {
+    postStatus = 500;
+    localStorage.setItem(owedServerSaveKey(PS), '1');
+    await open(PS, true);
+    const end = Date.now() + 8000;
+    while (!posts.includes('POST /api/drafts')) {
+      if (Date.now() > end) throw new Error('owed save did not run');
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 30));
+      });
+    }
+    expect(document.querySelector('[data-testid="om-unsaved-strip"]')).not.toBeNull();
+    await clickHeader();
+    expect(document.querySelector('#leave-save-title')?.textContent).toBe('Save your progress?');
+    expect(nav.close).not.toHaveBeenCalled();
+    await pick('Close');
+    expect(nav.close).not.toHaveBeenCalled();
+    expect(document.querySelector('#leave-save-title')?.textContent).toBe('Save your progress?');
+  }, 30000);
+
+  it('Ctrl+S after a button edit clears the leave prompt', async () => {
+    draftPatch = {
+      customSections: {
+        0: [{ id: 'pg-test', level: 1, title: 'Extra page', sectionNum: '0', page: true, insertAfter: 'front' }],
+      },
+    };
+    await open(PS, true);
+    await clickNamed('Remove page');
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }));
+    });
+    await waitForPost();
+    const end = Date.now() + 8000;
+    while (document.querySelector('[data-testid="om-unsaved-strip"]') || document.querySelector('#leave-save-title')) {
+      if (Date.now() > end) break;
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 30));
+      });
+    }
+    const leaving = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(false);
+    await clickHeader();
+    expect(document.querySelector('#leave-save-title')).toBeNull();
+    expect(nav.close).not.toHaveBeenCalled();
   }, 30000);
 });

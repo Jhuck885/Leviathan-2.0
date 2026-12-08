@@ -12,6 +12,7 @@ import {
   LEGACY_PENDING_SERVER_SAVE_KEY,
   markOwedServerSave,
   MISSING_ON_SERVER_MESSAGE,
+  OM_CONTENT_EDITED_EVENT,
   OM_REQUEST_LEAVE_EVENT,
   OM_SAVE_RESULT_EVENT,
   OM_SAVE_START_EVENT,
@@ -280,6 +281,8 @@ describe('builder page: Ctrl+S, unsaved banner, Leave dialog', () => {
       await new Promise((r) => setTimeout(r, 5));
     });
   const leave = async (host: HTMLElement) => {
+    // The stand-in builder does not compute a fingerprint. A real edit sends this.
+    window.dispatchEvent(new CustomEvent(OM_CONTENT_EDITED_EVENT, { detail: true }));
     await click(host.querySelector('header a')!);
     expect(document.querySelector('[role=dialog]')).not.toBeNull();
     await click(button(document, 'Save draft')!);

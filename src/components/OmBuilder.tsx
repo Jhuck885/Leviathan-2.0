@@ -100,6 +100,7 @@ import { createSaveOverlayStore, saveOverlayOutcome } from '@/lib/om-save-overla
 import { createSaveToneController, SAVE_FAILED_STATUS, type SaveTone } from '@/lib/om-save-status-tone';
 import { OmSaveOverlayHost } from './OmSaveOverlay';
 import {
+  OM_CONTENT_EDITED_EVENT,
   OM_DISCARD_LOCAL_EVENT,
   OM_NEWER_COPY_EVENT,
   OM_SAVE_RESULT_EVENT,
@@ -121,7 +122,7 @@ import {
 } from '@/lib/om-save-command';
 import { useSignedInEmail } from '@/lib/om-signed-in';
 import { forgetRemovedCustoms, recordRemoved, recordRemovedUnder, removedItems, restoreRemoved, restoredEdit, restoreUndoAfterSave, restoreUndoStillValid, withRemovedAfter, withRemovedUnder, type RestoreUndoMark } from '@/lib/om-restore-removed';
-import { markBuilderEdited, OM_BUILDER_EDITED } from '@/lib/om-builder-edited';
+import { markBuilderEdited } from '@/lib/om-builder-edited';
 import { persistableDraftFingerprint } from '@/lib/om-persist-baseline';
 import {
   decideLocalCopy,
@@ -234,12 +235,6 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   // When this tab first kept a save in this browser during the hold (0: none).
   const heldSinceRef = useRef(0);
   const skipLocalOnLeaveRef = useRef(false);
-  // True only after an edit on this page (or a Blank document not saved yet). Open-time filling
-  // does not set it, so closing and leaving write nothing back.
-  const unsavedRef = useRef(unsaved);
-  unsavedRef.current = unsaved;
-  // An edit on this page (button or field). Open-time filling does not set it.
-  const editedRef = useRef(false);
   // The owed mark whose held work is on this screen: this tab's own held save, or the mark this
   // browser's copy carried when the book loaded from it. A landed save of this screen sent that work,
   // whoever's it is (see clearOwedServerSave). Each copy kept here records it (recordOwedCarried).
@@ -853,11 +848,17 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         })
       : '';
   currentFingerprintRef.current = () => fingerprintOf(mediaMapRef.current || mediaMap);
-  // Save & Close and Close use the screen, not the DOM dirty flag: button edits (page, image)
-  // change this fingerprint and never fire input. A null baseline fails safe and is treated as edited.
-  // The render's media state is the screen; the ref can still be the previous one until its effect.
+  // The screen versus the loaded book. Button edits change this and never fire input.
+  // A null baseline fails safe and is treated as edited. The render's media state is the
+  // screen; the ref can still be the previous one until its effect.
   const loadedBaseline = loadedBaselineRef.current;
   const contentEdited = loadedBaseline == null || fingerprintOf(mediaMap) !== loadedBaseline;
+  // Leaving also covers work the fingerprint does not: a Blank document not saved yet, and a
+  // save still owed to the server. Those set the page's unsaved flag with the screen unchanged.
+  const leaveUnsaved = contentEdited || unsaved;
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent(OM_CONTENT_EDITED_EVENT, { detail: leaveUnsaved }));
+  }, [leaveUnsaved]);
   // True while the screen is still exactly the version Keep my version put back: nothing automatic
   // (AutoSave timer, AutoSave toggle, an owed save) sends it. The person's own Save, or a further edit, does.
   const keptHeldBackRef = useRef<() => boolean>(() => false);
@@ -1129,10 +1130,6 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   }, [serverHold, openDocNumber, markMissing]);
 
   useEffect(() => {
-    const onEdit = () => {
-      editedRef.current = true;
-    };
-    document.addEventListener(OM_BUILDER_EDITED, onEdit);
     const onHide = () => {
       if (!skipLocalOnLeaveRef.current) persistLocalNow();
     };
@@ -1145,13 +1142,13 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     const onToggle = () => {
       if (!isOmAutosaveOn() || serverHoldRef.current || newerElsewhereRef.current || blankPendingRef.current) return;
       if (keptHeldBackRef.current()) return;
-      // Turning AutoSave on does not write a book nobody edited.
-      if (!unsavedRef.current && !editedRef.current && !blankPendingRef.current) return;
+      // Turning AutoSave on writes only when the screen differs from the loaded book.
+      const baseline = loadedBaselineRef.current;
+      if (baseline != null && currentFingerprintRef.current() === baseline) return;
       void postDraft(true);
     };
     window.addEventListener(OM_AUTOSAVE_EVENT, onToggle);
     return () => {
-      document.removeEventListener(OM_BUILDER_EDITED, onEdit);
       window.removeEventListener('beforeunload', onHide);
       window.removeEventListener('pagehide', onHide);
       document.removeEventListener('visibilitychange', onVis);
@@ -2063,7 +2060,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       draftStatus={draftStatus}
       draftTone={saveTone}
       draftAlert={supersededMsg}
-      dirty={contentEdited}
+      dirty={leaveUnsaved}
       savedAt={() => serverSavedAtRef.current}
       onOpenedWorking={(n) => {
         try {
