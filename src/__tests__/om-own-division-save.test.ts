@@ -131,8 +131,13 @@ vi.mock('@/repositories/implementations/prisma-document-register-repository', ()
 
 import { POST as SAVE } from '@/app/api/drafts/route';
 import { POST as REVISE } from '@/app/api/drafts/revise/route';
+import { parseDocumentNumber } from '@/domain/document-number';
 import { copyBookToNewNumber, renameBook } from '@/lib/draft-cabinet';
 import { withOwnDivision } from '@/lib/om-book-identity';
+import { normalizeContext } from '@/lib/om-builder-model';
+import { displayDensifiedFromState } from '@/lib/om-major-headings';
+import { displaySectionNum } from '@/lib/om-section-numbering';
+import { getOmTemplate } from '@/lib/om-template';
 
 const PS = 'MCI\u2013PS-9999997\u2013E2E OWN DIV\u2013PLANT\u2013OMM\u2013REV0.1';
 const PS_NEXT = 'MCI\u2013PS-9999997\u2013E2E OWN DIV\u2013PLANT\u2013OMM\u2013REV0.2';
@@ -223,5 +228,97 @@ describe('a new book never takes the last-opened division', () => {
     expect(row(PS_COPY)?.ctx?.projectType).toBe('PS');
     expect(row(PS_COPY)?.ctx?.psTemplateId).toBe('ps-go-by');
     expect(row(PS_COPY)?.ctx?.wetTemplateId).toBeUndefined();
+  });
+});
+
+const SITE_NOTES = { id: 'c-site', level: 3, title: 'Site Notes', sectionNum: '1.7.3', insertAfter: '1.7.2' };
+const HIDDEN_DISCLAIMER = { hidden: ['s1_2'], titles: {}, numbers: {}, landscape: ['s1_4'], removedAfter: {}, pages: {} };
+
+/** What reopening the stored row paints: section titles on that book's skeleton. */
+function reopenedOutline(stored: { documentNumber: string; ctx?: Record<string, unknown>; customSections?: unknown }) {
+  const raw: Record<string, unknown> = { ...(stored.ctx || {}), documentNumber: stored.documentNumber };
+  const ctx = normalizeContext(raw);
+  if (!ctx) throw new Error('unreadable book');
+  const tpl = getOmTemplate(ctx.projectType, {
+    wetTemplateId: ctx.wetTemplateId,
+    psTemplateId: ctx.psTemplateId,
+    docType: ctx.docType,
+    documentNumber: ctx.documentNumber,
+    blankDocument: ctx.blankDocument,
+    sourceOutline: ctx.sourceOutline,
+  });
+  const dens = displayDensifiedFromState({
+    tpl,
+    customSections: (stored.customSections || {}) as never,
+    sectionOverrides: (raw.sectionOverrides || { hidden: [], titles: {}, numbers: {} }) as never,
+  });
+  const safety = tpl.fixed.find(([id]) => id === 's1_3_1');
+  const custom = Object.values(dens.customSections).flat().find((s) => s.id === 'c-site');
+  return {
+    safety: safety ? `${displaySectionNum(dens.numbers[safety[0]] || safety[2])} ${safety[3]}` : '',
+    custom: custom ? `${displaySectionNum(custom.sectionNum)} ${custom.title}` : '',
+    templateId: (stored as { templateId?: string }).templateId,
+  };
+}
+
+describe('issuing the next revision keeps an exact copy\'s outline', () => {
+  const PS_BOOK = 'MCI-PS-9999997-REVSRC-OMM-REV0.1';
+  const TRT_COPY = 'MCI-TRT-9999997-REVSRC-OMM-REV0.1';
+  const TRT_NEXT = 'MCI-TRT-9999997-REVSRC-OMM-REV0.2';
+  const TRT_PLAIN = 'MCI-TRT-9999997-REVPLN-OMM-REV0.1';
+  const TRT_PLAIN_NEXT = 'MCI-TRT-9999997-REVPLN-OMM-REV0.2';
+
+  it('a PS copy on a TRT number revises as PS / ps-go-by and reopens on the PS outline', async () => {
+    const psId = parseDocumentNumber(PS_BOOK);
+    register(PS_BOOK, 'PS', psId?.baseKey || 'PS|9999997|OMM');
+    expect((await save({
+      documentNumber: PS_BOOK,
+      ctx: {
+        documentNumber: PS_BOOK,
+        projectType: 'PS',
+        psTemplateId: 'ps-go-by',
+        docType: 'OMM',
+        sectionOverrides: HIDDEN_DISCLAIMER,
+      },
+      customSections: { 1: [SITE_NOTES] },
+      fields: { s1: 'PS text' },
+    })).status).toBe(200);
+    await copyBookToNewNumber({ from: PS_BOOK, to: TRT_COPY, email: who.email });
+    const res = await REVISE(req('http://localhost/api/drafts/revise', { from: TRT_COPY, revision: '0.2', ctx: {} }));
+    expect(res.status).toBe(200);
+    const stored = row(TRT_NEXT);
+    expect(stored?.templateId).toBe('ps-go-by');
+    expect(stored?.ctx).toMatchObject({ projectType: 'PS', psTemplateId: 'ps-go-by', sourceOutline: true });
+    expect(stored?.ctx?.wetTemplateId).toBeUndefined();
+    expect(reopenedOutline(stored as never)).toEqual({
+      safety: '1.2.1 Safety Apparel',
+      custom: '1.6.3 Site Notes',
+      templateId: 'ps-go-by',
+    });
+  });
+
+  it('a plain TRT book and a plain PS book revise on their own outline', async () => {
+    const trtId = parseDocumentNumber(TRT_PLAIN);
+    register(TRT_PLAIN, 'TRT', trtId?.baseKey || 'TRT|9999997|OMM');
+    expect((await save({
+      documentNumber: TRT_PLAIN,
+      ctx: { documentNumber: TRT_PLAIN, projectType: 'TRT', wetTemplateId: 'plh-goby', docType: 'OMM' },
+      fields: { s1: 'WET text' },
+    })).status).toBe(200);
+    expect((await REVISE(req('http://localhost/api/drafts/revise', { from: TRT_PLAIN, revision: '0.2', ctx: {} }))).status).toBe(200);
+    const wet = row(TRT_PLAIN_NEXT);
+    expect(wet?.ctx).toMatchObject({ projectType: 'TRT', wetTemplateId: 'plh-goby' });
+    expect(wet?.ctx?.psTemplateId).toBeUndefined();
+    expect(wet?.ctx?.sourceOutline).toBeUndefined();
+    expect(reopenedOutline(wet as never).safety).toBe('1.3.1 Safety Instructions');
+
+    expect(row(PS_NEXT)?.ctx).toBeUndefined();
+    register(PS, 'PS', 'PS|9999997|OMM');
+    expect((await save({ documentNumber: PS, ctx: { documentNumber: PS, projectType: 'PS', psTemplateId: 'ps-go-by', docType: 'OMM' }, fields: { s1: 'PS text' } })).status).toBe(200);
+    expect((await REVISE(req('http://localhost/api/drafts/revise', { from: PS, revision: '0.2', ctx: { ...lastOpenedWet } }))).status).toBe(200);
+    const ps = row(PS_NEXT);
+    expect(ps?.ctx).toMatchObject({ projectType: 'PS', psTemplateId: 'ps-go-by' });
+    expect(ps?.ctx?.wetTemplateId).toBeUndefined();
+    expect(reopenedOutline(ps as never).safety).toBe('1.3.1 Safety Apparel');
   });
 });

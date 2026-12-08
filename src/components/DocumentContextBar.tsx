@@ -323,7 +323,7 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
             revisionLabel: String(next.revisionLabel ?? ctx.revisionLabel),
             docType: kind || String(next.docType ?? ctx.docType),
             docTypeName: kind ? docTypeNameFor(kind) : String(next.docTypeName ?? ctx.docTypeName),
-            wetTemplateId: type === 'PS' ? undefined : ctx.wetTemplateId,
+            wetTemplateId: locked.wetTemplateId ? ctx.wetTemplateId : undefined,
           });
         }}
       />

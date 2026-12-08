@@ -194,6 +194,8 @@ export function contextForNumber(opts: {
  * after its book), the context is kept: a revision's context is its parent book's, copied on the server.
  */
 export function withOwnDivision(ctx: Ctx, documentNumber: string, registerDivision?: unknown): Ctx {
+  // An exact copy keeps its stored division and template ids. The number stays the register row.
+  if (ctx.sourceOutline === true || ctx.sourceOutline === 'true' || ctx.sourceOutline === 1) return ctx;
   const division =
     brandDivision(projectTypeFromDocumentNumber(documentNumber)) ||
     registerDivisionOf(documentNumber) ||
