@@ -140,25 +140,53 @@ async function pick(label: string) {
   });
 }
 
-beforeEach(() => {
+let releaseClicks: (() => void) | null = null;
+
+// A header link the guard does not cancel is followed by jsdom on a timer. That timer still
+// runs after this file, and a leaked fake clock makes the open wait hang. Both show up only
+// when this file runs beside the rest of the suite.
+function holdClicks() {
+  const onClick = (e: Event) => {
+    const el = e.target instanceof Element ? e.target : null;
+    if (el?.closest('a')) e.preventDefault();
+  };
+  document.addEventListener('click', onClick, true);
+  return () => document.removeEventListener('click', onClick, true);
+}
+
+function resetPage() {
+  vi.useRealTimers();
+  document.body.replaceChildren();
+  delete document.documentElement.dataset.omBookRole;
   localStorage.clear();
   sessionStorage.clear();
+  window.history.replaceState({}, '', '/');
+}
+
+beforeEach(() => {
+  resetPage();
+  vi.unstubAllGlobals();
+  releaseClicks?.();
+  releaseClicks = holdClicks();
   localStorage.setItem('mci_carta_autosave', '1');
   posts = [];
   draftPatch = {};
   postStatus = 200;
   nav.close.mockClear();
-  vi.stubGlobal('fetch', fetchMock);
   fetchMock.mockClear();
+  vi.stubGlobal('fetch', fetchMock);
 });
 
 afterEach(async () => {
-  await act(async () => root?.unmount());
+  await act(async () => {
+    root?.unmount();
+  });
   root = null;
-  host?.remove();
   host = null;
+  releaseClicks?.();
+  releaseClicks = null;
   vi.unstubAllGlobals();
-  window.history.replaceState({}, '', '/');
+  resetPage();
 });
 
 describe('open then leave with no edits writes nothing', () => {
