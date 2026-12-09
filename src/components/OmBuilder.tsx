@@ -45,7 +45,7 @@ import { canMoveCustomSibling } from '@/lib/om-section-numbering';
 import { rebucketCustomSections, builderExtraMajors, isSoloPage } from '@/lib/om-custom-buckets';
 import {
   addCustomShownEdit,
-  changeLevelEdit,
+  changeLevelShownEdit,
   deleteCustomEdit,
   hideSectionsEdit,
   moveCustomEdit,
@@ -1708,10 +1708,11 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
 
   const handleChangeLevel = useCallback(
     (major: number, id: string, level: SectionLevel) => {
-      const all = Object.values(customSections).flat();
+      const state = { tpl, customSections, sectionOverrides };
+      const all = displayDensifiedFromState(state).customs;
       const target = all.find((s) => s.id === id);
       if (!target || target.level === level) return;
-      const e = changeLevelEdit(tpl.fixed, builderEditState(customSections, { numbers: sectionOverrides.numbers, hidden: sectionOverrides.hidden }), { major, id, level });
+      const e = changeLevelShownEdit(state, { major, id, level });
       if (!e) return;
       if ('refused' in e) {
         window.alert(e.refused);
@@ -1724,7 +1725,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       // The user's level wins: a restore no longer takes this section (or its subsections) back.
       setSectionOverrides((prev) => forgetRemovedCustoms({ ...prev, numbers: e.numbers }, [id, ...kids.map((s) => s.id)]));
     },
-    [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden]
+    [tpl, customSections, sectionOverrides]
   );
 
   const handleDeleteCustom = useCallback(

@@ -125,8 +125,9 @@ function previousShownNum(
  * its new number. Going down, it becomes the last part of the section printed above it, so the text
  * keeps its place in the manual — including a level-1 section, which stays in the chapter it sits
  * after and never moves into the next major. An L3 is only placed under an L2 in that chapter;
- * otherwise the demote is capped at L2. A level-1 with no section printed before it in the book is refused. The change is also refused (with the subsection count) when a
- * subsection would go below level 4, when a section with subsections would become (or stop being) a
+ * otherwise the demote is capped at L2. A level-1 with no section printed before it in the book is refused. A level-1 takes its
+ * subsections down with it. The change is also refused (with the subsection count) when a
+ * subsection would go below level 4, when a section with subsections would become a
  * level-1 major, or when there is no section above to put it under.
  */
 export function changeCustomLevel(opts: {
@@ -157,14 +158,15 @@ export function changeCustomLevel(opts: {
   const label = `${oldNum} "${target.title}"`;
 
   if (kids.length) {
-    if (curDepth === 1 || nextLevel === 1) {
+    if (nextLevel === 1) {
       return unchanged(
         `Can't change ${label} to Level ${nextLevel}: ${subsectionRefuseClause(kids.length, 'level-1')}`
       );
     }
+    // A level-1 takes its subsections down with it; its depth check runs once the placed level is known.
     const delta = nextLevel - curDepth;
     const deepest = Math.max(...kids.map((s) => depthOf(s.sectionNum)));
-    if (deepest + delta > 4) {
+    if (curDepth > 1 && deepest + delta > 4) {
       return unchanged(
         `Can't change ${label} to Level ${nextLevel}: ${subsectionRefuseClause(kids.length, 'too-deep')}`
       );
@@ -203,6 +205,11 @@ export function changeCustomLevel(opts: {
       }
       while (placeLevel > 2 && depthOf(prev) < placeLevel - 1) placeLevel -= 1;
       contextNum = prev;
+      if (kids.length && Math.max(...kids.map((s) => depthOf(s.sectionNum))) + placeLevel - 1 > 4) {
+        return unchanged(
+          `Can't change ${label} to Level ${placeLevel}: ${subsectionRefuseClause(kids.length, 'too-deep')}`
+        );
+      }
     }
   }
 
@@ -220,7 +227,8 @@ export function changeCustomLevel(opts: {
     major: opts.major,
     idToDelete: opts.id,
     fixed: opts.fixed,
-    customs: opts.customs.filter((s) => !boxIds.has(s.id)),
+    // The subsections go too: deleting a level-1 leaves them in the book, and they are re-added below under the new number.
+    customs: opts.customs.filter((s) => !boxIds.has(s.id) && !kidIds.has(s.id)),
     numberOverrides: opts.numberOverrides,
     hiddenIds,
   });

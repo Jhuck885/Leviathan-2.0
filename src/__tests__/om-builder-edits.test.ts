@@ -106,7 +106,7 @@ describe('OmBuilder wiring', () => {
     ['deleteSection', 'hideSectionsEdit'],
     ['hideIds', 'hideSectionsEdit'],
     ['handleAddSection', 'addCustomShownEdit'],
-    ['handleChangeLevel', 'changeLevelEdit'],
+    ['handleChangeLevel', 'changeLevelShownEdit'],
     ['handleDeleteCustom', 'deleteCustomEdit'],
     ['handleMoveCustom', 'moveCustomEdit'],
   ])('%s runs %s and zipBuilderEdit', (name, edit) => {

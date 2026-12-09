@@ -124,6 +124,20 @@ export function changeLevelEdit(
   };
 }
 
+/**
+ * Change a custom section's level in the numbering the canvas and nav show: "under the section above"
+ * means above in nav order. Plans on the renumbered copy, like addCustomShownEdit, so stored numbers
+ * with gaps (the RO template saves 9, 11, 13) can't send the section to the wrong chapter.
+ */
+export function changeLevelShownEdit(
+  state: MajorHeadingInput,
+  opts: { major: number; id: string; level: SectionLevel }
+): LevelBuilderEdit | { refused: string } | null {
+  const shown = displayDensifiedFromState(state);
+  const st = builderEditState(shown.customSections, { numbers: shown.numbers, hidden: state.sectionOverrides.hidden });
+  return changeLevelEdit(state.tpl.fixed, st, opts);
+}
+
 /** Delete a custom section (not a page). */
 export function deleteCustomEdit(fixed: FixedSection[], st: BuilderEditState, opts: { major: number; id: string }): BuilderEdit {
   const result = deleteCustomAndResequence({
