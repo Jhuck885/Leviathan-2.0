@@ -192,8 +192,8 @@ const MAIN_TEXT_PDF: Record<string, string> = {
   ps: '0c15a3f30e128f32c51b49685eb491edcb4d93c4e52ecc29ca446be109d3947a',
 };
 const MAIN_PRINT_SHELL: Record<string, string> = {
-  trt: '64a74f957fd2d9b5be8e8894a2c5f80cf2447b4f358f7167001df3133ceec2fc',
-  ps: '35e6f63160d9c3996bc020c7f183073507790bc7bec733b70d48027d4dbb9be8',
+  trt: 'd84571bf8b0418176b7623ab507e9cf43c6e023af6677b66f9fb8e95387d670b',
+  ps: '1e0c37c2ddd0a6f7f077e0dd05149f72a2a58fa627e8d902643f15139d2db42e',
 };
 describe('books without pages of their own print as on main', () => {
   for (const [brand, ctx] of Object.entries(CTX)) {

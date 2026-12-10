@@ -42,12 +42,12 @@ const MAIN_HASHES: Record<string, string> = {
   // Re-baselined 2026-12-04 for DANGER at the top of the legend (DANGER, WARNING, CAUTION, NOTE) and VERT's new default definitions; with the old order and wording the earlier hashes return.
   // Alert label column is 96px (was 158px); with SAFETY_LABEL_COL_PX at 158 the earlier hashes return.
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-  psStock: '50bdd49e28fecd07f86fe694ab5d163e18e647747f0d852d0cc7669521f149a4',
+  psStock: 'c663742de4804d650ff3303d818737337c0708511aa2d6788b9c107bf2cc0466',
   // Custom Six repeats a stock text and does not print, so it takes no number: Custom Six One prints 3.5.1, not 3.6.1.
-  psRich: 'c1e7ca8f45e748afc9b5e9d546e94de00a61d22b1aec9bd0b6bb419e5ada8d2e',
-  trtStock: '6e33d626931345bd89676a470449f7462adedbd70984841b2360696f7a7123af',
-  trtCustom11OverHidden11: '54390572cd69ca3f83693de759feb926d31abfc0880ae6321e7bb050af6e8a17',
-  wsp: '3452d70927356fc118311b995034af8de23627be0951f6460aa3bef4d9816e31', // empty majors print (WSP densify; phantom 7 still skipped when empty),
+  psRich: '54499170d0b94289327bf446be29c0ebc8c524fb1b44c631720f361de7eacbbf',
+  trtStock: 'eac29ffb266a830d4a0a2bceecf2f567de682813229c668bf68777adc52a73a6',
+  trtCustom11OverHidden11: '6d3577131e1823bc0c2ed60958a079499b4b3769970d51deed5ce29df9822f31',
+  wsp: 'aed8bd2d06de5fb599b0970011b88aaad34bf0eea9f0fb91715933328c2bc04b', // empty majors print (WSP densify; phantom 7 still skipped when empty),
   richFormat: '41a31363308015d70c1e6ca949a98f940bfefaf80ec7ee3e728ac364d599aa26',
   richDisplay: '6c41775e671a0a57aff386dfb2be288bf90a8c038cdf30709d5268cf3f243416',
 };

@@ -109,23 +109,23 @@ const h2Colors = (html: string) => colorsOf(html, /<h2 [^>]*class="om-major-head
 // Re-baselined 2026-12-04 for the legend (DANGER, WARNING, CAUTION, NOTE) and VERT's new default definitions; with the old legend defaults the earlier hashes return.
 const MAIN: Record<'ftx' | 'mci' | 'floboy', Record<'css' | 'header' | 'html' | 'pdf', string>> = {
   ftx: {
-    css: 'd289432e4791c4ad79e7b9fedfde979971049729aa735fbaabdf9060bb834fda',
-    header: '27203aeeee6d0eb475af372b5160850ba1044373c84ac26ffb9c95d5b5e30062',
+    css: '0b8f44e669b4f88f268992945d19f1b7d448b78b45f30403a128e978ff2b76dc',
+    header: '524f4a628867dea371013ec3446fa500d79bdc742c1ae65173ef499341dd64dc',
     // Rebaselined for OM_BODY_TYPO body 13px (+2 from 11).
-    html: 'a48ef7b68223ee83fa7dfd36925edf35299ac1f60cd2a669b4341d4d09dfdec7',
+    html: '20a94a352f023794e2865f54795ec4d5e3820944f528840815a3b4807d9bd059',
     pdf: '09efbdb23431b2674026473c566e2fb10904ce3c53a6fe90eabac6bc322490e4',
   },
   mci: {
-    css: 'f3a73565d321cc5e7c1fb6845913c85a8ce23542ff15c26a68be3b9f14e30d71',
-    header: 'c6bc6c265c8d663e53765d60f23f578c0fd2e027cee2e5458224bcce00869362',
-    html: '50eab1fa625633719cf9506a1f1a8b7135632ab27beae3f546e370d3a8d8ca7e', // OM_BODY_TYPO body 13px
+    css: 'bdfcc61838d9c2ca23eea87b79e3ba0a52ec6933191c91f874f480152f2f44ce',
+    header: '5df5c96e0d43371356efbddc43bd63d714a3e47807a41fce651d8aa764e38b6a',
+    html: 'd3fe5bf0183d3c1f67d15c677fdb1f2069f6564e68c4b503542fce68947c0959', // OM_BODY_TYPO body 13px
     pdf: '41b9b31908fdbbe791d79d451c01b2fb6ba8f492e97b0674d9d26f060fc784ae',
   },
   floboy: {
     // Rebaselined for OM_BODY_TYPO body 13px (+2 from 11). FloBoy accents/logo unchanged.
-    css: 'd289432e4791c4ad79e7b9fedfde979971049729aa735fbaabdf9060bb834fda',
-    header: 'de7383e51d701bf3e02e4fc39c2308b726d40b8733aabc7559cc43c778c580f0',
-    html: '5efe22d7747c23007b93e52830bdd5605296477e1b323f6077261cd672500810',
+    css: '0b8f44e669b4f88f268992945d19f1b7d448b78b45f30403a128e978ff2b76dc',
+    header: 'b91ae26d9143281fd8e9271ac6373ac0295ddc8b2a513c842868eea709184a36',
+    html: '29dcf24aeaad89a5661b98a9e989176e4faccf7f9c5b488cbe344d2fbf1a1141',
     pdf: '8c21f742de9ec4615588d9bd85a09788af79aa59fa3d8f00b1b899b6c639adf1',
   },
 };

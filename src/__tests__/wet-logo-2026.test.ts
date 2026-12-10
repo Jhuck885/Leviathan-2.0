@@ -254,9 +254,9 @@ describe('WET logo 2026', () => {
 const MAIN_PRINT_HTML: Record<string, string> = {
   // Re-baselined 2026-12-04 for the legend (DANGER, WARNING, CAUTION, NOTE) and VERT's new default definitions; with the old legend defaults the earlier hashes return.
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-  ps: '88d2910480db31264076c2bf75af7d238bc033fd05c4764169e817007bd37b53',
-  cp: 'f489349c023c354c063f31ffb87040a067ac04caf05b29e9075e252aa2d25b2e', // OM_BODY_TYPO body 13px
-  fb: 'a4b11ff8cb6fa114290084b79ed1e6817ee8319b2db63ef5a1480d104f7f8826',
+  ps: 'b68cb49d83a06616ffeb631b1f33856916661d4ea2611b0d15bd03a24729df22',
+  cp: '61e20a34b373a640e1cf59cb3c9c61292348b0390a7e1f2b17dd356c1045a0a7', // OM_BODY_TYPO body 13px
+  fb: '6ed455f53779b62afb98ce03154ec4866d73c38f7e09da18a8d94327bdcc2d14',
 };
 const MAIN_TEXT_PDF: Record<string, string> = {
   ps: '8547bfc3e4fc46cd3e4d27bc66c9789871c7c809f2e97613bef2a36281ea122c',
@@ -282,7 +282,7 @@ describe('Flowtronex, MCI and FloBoy output is unchanged', () => {
     expect(sha(asMainWetStyle(html.split(HEADER_WET).join(OLD_WET).split(NEW_WET).join(OLD_WET)))).toBe(MAIN_TRT_PRINT_HTML);
   });
 });
-const MAIN_TRT_PRINT_HTML = '9cac7d89fe2691ef00fad273ec53125e8d9a5a4f84f898f5fd5bf3e7a12fb5f8';
+const MAIN_TRT_PRINT_HTML = '98ce3ef45256844babce5e4119afe48c6bef2421a7c77b853bef333f52335ce9';
 // Taken from 0125505 (the first round of this change).
 const R1_WET_COVER_HTML = 'bb0febacfcfd6a9a235e400380c853e55fe7d8bf7e9a800a5c3f5ac87c0c411c';
 const R1_WET_COVER_TEXT_PDF = '33064ee9d3e3b3264f08281ef84081d1256cd0b05703cbd2a01cb4fb29b44941';

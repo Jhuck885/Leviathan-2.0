@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Header document number is 11 pt in every O&M builder and book type:
+// Header document number is 10 pt in every O&M builder and book type:
 // the builder HTML (pageHeaderHtml) and the print CSS used by the print
 // dialog and server Publish (running thead header + revision/TOC header).
 import { describe, expect, it } from 'vitest';
@@ -53,13 +53,13 @@ function ruleFontSize(css: string, marker: string): string | undefined {
 }
 
 describe('header document number size', () => {
-  it('is the shared 11 pt token', () => {
-    expect(HEADER_DOC_NUMBER_PT).toBe(11);
-    expect(SIZE).toBe('11pt');
+  it('is the shared 10 pt token', () => {
+    expect(HEADER_DOC_NUMBER_PT).toBe(10);
+    expect(SIZE).toBe('10pt');
   });
 
   for (const t of TYPES) {
-    it(`${t.name}: builder header, print CSS, and revision/TOC header are 11pt`, () => {
+    it(`${t.name}: builder header, print CSS, and revision/TOC header are 10pt`, () => {
       const header = pageHeaderHtml(t.projectType, t.documentNumber, t.wetTemplateId);
       expect(inlineDocNumberSize(header)).toBe(SIZE);
       expect(header).toContain(`font-size:${SIZE}`);
