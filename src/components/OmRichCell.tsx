@@ -3,13 +3,14 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   cellEditorHtml,
+  cellLinkText,
   domPosAt,
   rawOffsetAt,
   readCellEditor,
   RICH_CELL_KEY,
   type RichCellHandle,
 } from '@/lib/om-cell-rich';
-import { splitFieldLineAt, toggleFieldStyle } from '@/lib/om-rich-text';
+import { safeLinkHref, splitFieldLineAt, toggleFieldStyle } from '@/lib/om-rich-text';
 
 type Snap = { raw: string; start: number; end: number };
 
@@ -128,6 +129,29 @@ export function OmRichCell({
     write(raw.slice(0, start) + text + raw.slice(end), start + text.length, start + text.length);
   }
 
+  // A link in the cell shows as its label: Ctrl+click opens it, double-click edits its address and text.
+  function linkAt(target: EventTarget | null): HTMLAnchorElement | null {
+    const a = (target as HTMLElement | null)?.closest?.('a[data-om-url]') as HTMLAnchorElement | null;
+    return a && ref.current?.contains(a) ? a : null;
+  }
+
+  function editLink(a: HTMLAnchorElement) {
+    const root = ref.current;
+    const span = root && readCellEditor(root).spans.get(a);
+    if (!span) return;
+    const url = window.prompt('Link URL (https://\u2026, mailto:\u2026 or tel:\u2026)', a.dataset.omUrl || '');
+    if (url === null) return;
+    const label = window.prompt('Link text (what the reader sees)', a.textContent || '');
+    if (label === null) return;
+    const link = cellLinkText(label, url);
+    if (!link) {
+      window.alert('Use an http://, https://, mailto: or tel: address and plain link text.');
+      return;
+    }
+    const raw = current();
+    write(raw.slice(0, span.start) + link + raw.slice(span.end), span.start + link.length, span.start + link.length);
+  }
+
   useLayoutEffect(() => {
     if (plain) return;
     const el = ref.current as (HTMLDivElement & { [RICH_CELL_KEY]?: RichCellHandle }) | null;
@@ -150,6 +174,17 @@ export function OmRichCell({
       style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', minHeight: '1.6em', ...style }}
       onKeyUp={() => selection()}
       onMouseUp={() => selection()}
+      onClick={(e) => {
+        const a = linkAt(e.target);
+        if (!a) return;
+        e.preventDefault();
+        const href = (e.ctrlKey || e.metaKey) && safeLinkHref(a.dataset.omUrl || '');
+        if (href) window.open(href, '_blank', 'noopener,noreferrer');
+      }}
+      onDoubleClick={(e) => {
+        const a = linkAt(e.target);
+        if (a) editLink(a);
+      }}
       onBeforeInput={(e) => {
         const kind = (e.nativeEvent as InputEvent).inputType;
         if (kind === 'historyUndo' || kind === 'historyRedo') {
