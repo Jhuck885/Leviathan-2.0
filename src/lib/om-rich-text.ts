@@ -87,7 +87,7 @@ export function isSafeLinkUrl(url: string): boolean {
   return safeLinkHref(url) !== null;
 }
 
-function markerHref(href: string): string {
+export function markerHref(href: string): string {
   return href.replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/\{/g, '%7B').replace(/\}/g, '%7D');
 }
 
