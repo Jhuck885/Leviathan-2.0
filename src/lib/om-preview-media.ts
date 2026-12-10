@@ -35,6 +35,7 @@ import { MAJOR_SECTION_COUNT } from './om-template';
 import { renderSafetyAlertHtml, renderSafetyLegendHtml } from './om-safety';
 import { escHtml, visibleRichText, formatRichText, formatInlineMarks, formatScriptMarks } from './om-rich-text';
 import { buildTableCaptionMap, stripTableNumberPrefix } from './om-table-numbering';
+import { compareSectionNums } from './om-section-numbering';
 import { resolvedTableWidth } from './om-table-col-widths';
 import { tableMergeLayout } from './om-table-merge';
 
@@ -447,12 +448,16 @@ export function orderedMediaKeys(
   const maxShown = Math.max(MAJOR_SECTION_COUNT, ...shownMajors, 1);
   for (let shown = 1; shown <= maxShown; shown++) {
     fixedIds.filter((id) => shownOfFixed(id) === shown).forEach(pushKey);
+    // Print sorts a major's customs by section number; the saved list is only the order they were stored in.
+    const customs: { id: string; sectionNum?: string }[] = [];
     Object.entries(customByMajor).forEach(([k, list]) => {
       const bucket = parseInt(k, 10) || 0;
       (list || []).forEach((s) => {
-        if (customShown(s as { id: string; sectionNum?: string }, bucket) === shown) pushKey(s.id);
+        const c = s as { id: string; sectionNum?: string };
+        if (customShown(c, bucket) === shown) customs.push(c);
       });
     });
+    customs.sort((a, b) => compareSectionNums(a.sectionNum || '', b.sectionNum || '')).forEach((s) => pushKey(s.id));
   }
   return keys;
 }
