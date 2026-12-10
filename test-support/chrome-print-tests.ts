@@ -16,6 +16,7 @@ export const CHROME_PRINT_TESTS = [
   'src/__tests__/om-cell-alert-icon-line1-chrome.test.ts',
   'src/__tests__/om-cell-alert-row-break-chrome.test.ts',
   'src/__tests__/om-chromium-publish-gate.test.ts',
+  'src/__tests__/header-doc-number-10pt-rendered-chrome.test.ts',
   'src/__tests__/om-inert-html-chrome.test.ts',
   'src/__tests__/om-landscape-canvas-chrome.test.ts',
   'src/__tests__/om-nav-docked-chrome.test.ts',

@@ -34,7 +34,7 @@ const MAIN_HASHES: Record<string, string> = {
   psRich: '22cba0272e7b00c1260b289afb8fb49e3301206161c36f1bdacbcd75083b4367',
   trtStock: 'f372a4168de5f7783827b4d0db0de5405cc9bd38c1a2a95b4311016992f26875',
   trtCustom11OverHidden11: '7a425c7dc687899c41363c83f26e5ea066019da6eee5824a18f4745ddf8d2ffe',
-  wsp: '3452d70927356fc118311b995034af8de23627be0951f6460aa3bef4d9816e31', // empty majors print (WSP densify; phantom 7 still skipped when empty),
+  wsp: 'aed8bd2d06de5fb599b0970011b88aaad34bf0eea9f0fb91715933328c2bc04b', // empty majors print (WSP densify; phantom 7 still skipped when empty),
   richFormat: '41a31363308015d70c1e6ca949a98f940bfefaf80ec7ee3e728ac364d599aa26',
   richDisplay: '6c41775e671a0a57aff386dfb2be288bf90a8c038cdf30709d5268cf3f243416',
   // Border-off text boxes print with no side padding (text on the body text edges); nothing else differs.

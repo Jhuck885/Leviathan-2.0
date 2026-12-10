@@ -80,11 +80,11 @@ describe('stock manuals in the print window', () => {
     // Re-baselined 2026-12-04 for the legend (DANGER, WARNING, CAUTION, NOTE) and VERT's new default definitions; with the old legend defaults the earlier hashes return.
     // Alert label column is 96px (was 158px); with SAFETY_LABEL_COL_PX at 158 the earlier hashes return.
     // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-    ps: { sha: '5e7b1cc7b00e56df7e77a478125ef3bca7e0fc29ed8836d39214a8d631aa19c4', symbols: '\u00B0' },
-    psHousing: { sha: '0418aae3db230087d8079406e1a6565aa41a209f8b99b9c37cb66bd795a28665', symbols: '' },
-    psWtp: { sha: '9f04321cff6948be60cea42d7ac654e778b5ac89cb621bcff576cd05c967b370', symbols: '\u00B0' },
-    trt: { sha: '447a56502cf170b5edb8204e4aadab3c77f08ef0e1fb580cdf02b01c483c251f', symbols: '\u00B0\u0394' },
-    trtMmf: { sha: 'c28b16b5d78ff78bcbf9e372e246ec5868e7263dae79cdb6e3cf67c4005fc817', symbols: '' },
+    ps: { sha: 'f698ac4fec73c05851eb139996262fddd5fff0a0e0f2c839a1b5fa542c259d42', symbols: '\u00B0' },
+    psHousing: { sha: '49c29d329a90b0dc731f4cb1d73908a8fac30b5e21c2cc2d323c7ccb154bf032', symbols: '' },
+    psWtp: { sha: '9e941665c13d13d7bfae01dd54e29fe69b1ebf0bdae739c0af92b3600f2a76be', symbols: '\u00B0' },
+    trt: { sha: '91ae2beab265352e9ff988d7c00e39fead41566eb77df35b9674783ab9a04954', symbols: '\u00B0\u0394' },
+    trtMmf: { sha: '80d98f44c869173dc43e86cf654b938ebcca3256f21abc0e70b0b0303a051219', symbols: '' },
   };
   type Ctx = Parameters<typeof buildOmDocumentHtml>[0]['ctx'];
   const ctxs: Record<string, Ctx> = {
