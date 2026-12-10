@@ -3,7 +3,7 @@ import type { FixedSection, SectionLevel } from './om-template';
 import { changeCustomLevel } from './om-change-level';
 import { zipCustomSections } from './om-custom-buckets';
 import { idsForSectionHide, mergeHidden } from './om-hide-sections';
-import { displayDensifiedFromState, type MajorHeadingInput } from './om-major-headings';
+import { displayDensifiedFromState, notPrintedCustomIds, type DisplayDensified, type MajorHeadingInput } from './om-major-headings';
 import { deleteCustomAndResequence, insertCustomAfter, moveCustomSibling, reflowSectionNumbers } from './om-section-numbering';
 
 /** The builder's sections as an edit starts: every custom section, the shown numbers and the hidden ids. */
@@ -82,6 +82,25 @@ export function addCustomEdit(
 }
 
 /**
+ * Plans run on stored order, where a Not-printed section still holds a number; the canvas skips it. `plain` is
+ * that planning view, `view` what the canvas shows (state.notPrinted, or the book's text, say which sections skip).
+ */
+function planViews(state: MajorHeadingInput): { plain: DisplayDensified; view: DisplayDensified } {
+  return { plain: displayDensifiedFromState({ ...state, notPrinted: new Set() }), view: displayDensifiedFromState(state) };
+}
+
+const numberOf = (d: DisplayDensified, id: string): string | undefined =>
+  d.customs.find((s) => s.id === id)?.sectionNum ?? d.numbers[id];
+
+/** The planner's number for the section the canvas shows as `num`. */
+function plannerNum(num: string, plain: DisplayDensified, view: DisplayDensified): string {
+  const id =
+    view.customs.find((s) => !view.unnumbered.has(s.id) && s.sectionNum === num)?.id ??
+    Object.keys(view.numbers).find((k) => view.numbers[k] === num);
+  return (id && numberOf(plain, id)) || num;
+}
+
+/**
  * Add a custom section in the numbering the canvas and nav show: "after X" means after X in nav order.
  * Plans on the renumbered copy, then the edit writes the reflowed numbers back like every insert.
  */
@@ -89,9 +108,9 @@ export function addCustomShownEdit(
   state: MajorHeadingInput,
   opts: { major: number; contextNum: string; level: SectionLevel; title: string; content?: string }
 ): BuilderEdit | { refused: string } {
-  const shown = displayDensifiedFromState(state);
-  const st = builderEditState(shown.customSections, { numbers: shown.numbers, hidden: state.sectionOverrides.hidden });
-  return addCustomEdit(state.tpl.fixed, st, opts);
+  const { plain, view } = planViews(state);
+  const st = builderEditState(plain.customSections, { numbers: plain.numbers, hidden: state.sectionOverrides.hidden });
+  return addCustomEdit(state.tpl.fixed, st, { ...opts, contextNum: plannerNum(opts.contextNum, plain, view) });
 }
 
 /** A level-change edit, including the level and number actually placed (may be capped). */
@@ -127,15 +146,24 @@ export function changeLevelEdit(
 /**
  * Change a custom section's level in the numbering the canvas and nav show: "under the section above"
  * means above in nav order. Plans on the renumbered copy, like addCustomShownEdit, so stored numbers
- * with gaps (the RO template saves 9, 11, 13) can't send the section to the wrong chapter.
+ * with gaps (the RO template saves 9, 11, 13) can't send the section to the wrong chapter. The placed
+ * number is the one the canvas shows after the edit.
  */
 export function changeLevelShownEdit(
   state: MajorHeadingInput,
   opts: { major: number; id: string; level: SectionLevel }
 ): LevelBuilderEdit | { refused: string } | null {
-  const shown = displayDensifiedFromState(state);
-  const st = builderEditState(shown.customSections, { numbers: shown.numbers, hidden: state.sectionOverrides.hidden });
-  return changeLevelEdit(state.tpl.fixed, st, opts);
+  const { plain } = planViews(state);
+  const st = builderEditState(plain.customSections, { numbers: plain.numbers, hidden: state.sectionOverrides.hidden });
+  const e = changeLevelEdit(state.tpl.fixed, st, opts);
+  if (!e || 'refused' in e) return e;
+  const after = displayDensifiedFromState({
+    ...state,
+    customSections: zipBuilderEdit(state.customSections, e, state.tpl.fixed),
+    sectionOverrides: { ...state.sectionOverrides, numbers: e.numbers, hidden: e.hidden },
+    notPrinted: notPrintedCustomIds(state),
+  });
+  return after.unnumbered.has(opts.id) ? e : { ...e, placedNum: numberOf(after, opts.id) || e.placedNum };
 }
 
 /** Delete a custom section (not a page). */
