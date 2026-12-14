@@ -64,6 +64,8 @@ interface Props {
   sectionTitle?: string;
   onRename?: (title: string) => void;
   onDelete?: () => void;
+  /** A template section: ⋯ Make movable turns it into an added section. */
+  onUnlock?: () => void;
   /** Prints on landscape pages (with its subsections); shown as a toggle with Rename and Delete. */
   landscape?: boolean;
   onToggleLandscape?: () => void;
@@ -213,6 +215,7 @@ export function OmFieldBlock({
   sectionTitle,
   onRename,
   onDelete,
+  onUnlock,
   isFixed = false,
   rowInBar = false,
   landscape = false,
@@ -320,6 +323,7 @@ export function OmFieldBlock({
             levels={{ current: fixedLevel, reason: FIXED_LEVEL_REASON }}
             landscape={onToggleLandscape ? { own: !!landscape, from: landscape ? null : landscapeFrom ?? null, onToggle: onToggleLandscape } : undefined}
             onRename={onRename ? (t) => t && onRename(t) : undefined}
+            onUnlock={onUnlock}
             onDelete={onDelete ? handleDelete : undefined}
           />
         )

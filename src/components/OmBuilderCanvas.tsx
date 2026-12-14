@@ -319,6 +319,7 @@ export function OmBuilderCanvas(props: {
   hideIds: (ids: string[]) => void;
   renameSection: (id: string, title: string) => void;
   deleteSection: (id: string) => void;
+  unlockSection: (id: string) => void;
   removedItems?: RemovedItem[];
   restoreSections?: (ids: string[], all?: boolean) => void;
   restoredAll?: { count: number; onUndo: () => void };
@@ -346,7 +347,7 @@ export function OmBuilderCanvas(props: {
     cover, setCover, revisionRows, createdAt, setRevisionRows, sectionOverrides, setSectionOverrides, setCtx,
     handleAddSection, handleDeleteCustom, handleMoveCustom, handleChangeLevel,
     canMove, extraMajors, openMajors, openSubs, setOpenMajors, setOpenSubs,
-    toggleMajor, toggleSub, hideIds, renameSection, deleteSection, removedItems, restoreSections, restoredAll,
+    toggleMajor, toggleSub, hideIds, renameSection, deleteSection, unlockSection, removedItems, restoreSections, restoredAll,
     showPreview, previewRef, buildPreviewHTML, generatePreview, generatePdf, saveDraft,
     saveBusy, pdfBusy, draftStatus, draftTone, draftAlert, checkPanel,
     dirty, savedAt, onOpenedWorking, onPublished,
@@ -994,6 +995,7 @@ export function OmBuilderCanvas(props: {
                   legendSlot={legendSlot}
                   sectionTitle={title}
                   onRename={(t) => renameSection(id, t)}
+                  onUnlock={() => unlockSection(id)}
                   onDelete={() => deleteSection(id)}
                   landscape={isLandscape(id, sectionOverrides)}
                   onToggleLandscape={() => toggleLandscape(id)}

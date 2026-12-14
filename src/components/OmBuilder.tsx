@@ -85,6 +85,7 @@ import {
 import { applyLocalMediaMirror, saveLocalMediaMirror } from '@/lib/om-local-media';
 import { applyMediaChangeMaterializingGaps } from '@/lib/om-outline-gap-media';
 import { displayDensifiedFromState, notPrintedCustomIds } from '@/lib/om-major-headings';
+import { unlockTemplateSection } from '@/lib/om-unlock-template-section';
 import {
   persistOmDraftLocal,
   isOmAutosaveOn,
@@ -1562,6 +1563,25 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     );
     markBuilderEdited();
   }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.numbers, sectionOverrides.removedAfter, sectionOverrides.removedUnder]);
+  const unlockSection = useCallback(
+    (id: string) => {
+      const next = unlockTemplateSection(
+        { tpl, customSections, sectionOverrides, fields, mediaMap },
+        id,
+        () => 'c' + Date.now() + Math.floor(Math.random() * 1000000)
+      );
+      if (!next) return;
+      markBuilderEdited();
+      setHiddenSectionIds(next.sectionOverrides.hidden);
+      setFields(next.fields);
+      mediaMapRef.current = next.mediaMap;
+      setMediaMap(next.mediaMap);
+      setCustomSections(next.customSections);
+      setSectionOverrides(next.sectionOverrides);
+    },
+    [tpl, customSections, sectionOverrides, fields, mediaMap]
+  );
+
   const hideIds = useCallback((ids: string[]) => {
     const st = builderEditState(customSections, { numbers: sectionOverrides.numbers, hidden: sectionOverrides.hidden });
     const e = hideSectionsEdit(tpl, st, ids);
@@ -2047,6 +2067,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       hideIds={hideIds}
       renameSection={renameSection}
       deleteSection={deleteSection}
+      unlockSection={unlockSection}
       removedItems={removedSectionItems}
       restoreSections={restoreSections}
       restoredAll={restoreAllUndo ? { count: restoreAllUndo.count, onUndo: undoRestoreAll } : undefined}
