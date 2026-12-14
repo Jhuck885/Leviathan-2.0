@@ -9,6 +9,7 @@ import {
   displaySectionNum,
   isParentBodyDuplicate,
   shownParentByTemplate,
+  parentHasKids,
   parentSlotId,
   displaySectionNumbers,
 } from './om-section-numbering';
@@ -60,6 +61,7 @@ function collectRows(model: XrefModel): Row[] {
   const shown = (id: string, fallback: string) => (numbers[id] || '').trim() || fallback;
   const rows: Row[] = [];
   const fixedNums = new Set(model.fixed.map(([, , n]) => n));
+  const unlockedFrom = new Map(customs.filter((c) => c.unlockedFrom).map((c) => [c.id, c.unlockedFrom as string]));
 
   model.fixed.forEach(([id, level, templateNum, title]) => {
     const major = majorOf(templateNum);
@@ -79,6 +81,7 @@ function collectRows(model: XrefModel): Row[] {
     const kids = model.fixed.filter(([, , n]) => n.startsWith(templateNum + '.'));
     if (!kids.length) return;
     const visible = kids.filter(([kid]) => !isHidden(kid, overrides));
+    const held = parentHasKids(templateNum, model.fixed, new Set(hiddenIds), customs, numbers);
     const first = visible[0];
     const num = first
       ? shown(first[0], first[2]).split('.').slice(0, 2).join('.')
@@ -88,7 +91,7 @@ function collectRows(model: XrefModel): Row[] {
       num,
       level: 2,
       title: resolveSectionTitle(fieldIdFromSectionNum(templateNum), title, overrides),
-      hidden: !visible.length || isHidden('s' + majorOf(templateNum), overrides),
+      hidden: !held || isHidden('s' + majorOf(templateNum), overrides),
       source: 'parent',
     });
   });
@@ -107,6 +110,12 @@ function collectRows(model: XrefModel): Row[] {
       source: 'custom',
     });
   });
+  // A template section made movable answers to its own id through its added copy.
+  rows.forEach((r, i) => {
+    if (r.source !== 'fixed' || !isHidden(r.id, overrides)) return;
+    const copy = rows.find((c) => c.source === 'custom' && unlockedFrom.get(c.id) === r.id);
+    if (copy) rows[i] = { ...copy, id: r.id, source: 'fixed' };
+  });
   return rows;
 }
 
@@ -118,14 +127,18 @@ export function templateParentForDisplay(
   displayNum: string,
   fixed: FixedSection[],
   overrides: SectionOverrides,
-  parentHeadings: Record<string, string>
+  parentHeadings: Record<string, string>,
+  customs: { unlockedFrom?: string; sectionNum: string }[] = []
 ): string | null {
   const fixedNums = new Set(fixed.map(([, , n]) => n));
   for (const templateNum of Object.keys(parentHeadings || {})) {
     if (fixedNums.has(templateNum) || isHidden('s' + majorOf(templateNum), overrides)) continue;
     const first = fixed.find(([kid, , n]) => n.startsWith(templateNum + '.') && !isHidden(kid, overrides));
-    if (!first) continue;
-    const shown = ((overrides.numbers?.[first[0]] || '').trim() || first[2]).split('.').slice(0, 2).join('.');
+    const shown = first
+      ? ((overrides.numbers?.[first[0]] || '').trim() || first[2]).split('.').slice(0, 2).join('.')
+      : parentHasKids(templateNum, fixed, new Set(overrides.hidden || []), customs, overrides.numbers)
+        ? (overrides.numbers?.[parentSlotId(templateNum)] || '').trim() || templateNum
+        : null;
     if (shown === displayNum) return templateNum;
   }
   return null;
@@ -138,6 +151,10 @@ export function templateParentForDisplay(
 export function xrefCanvasSpot(id: string, model: XrefModel): { keys: string[]; major: number } | null {
   if (!isXrefId(id)) return null;
   const fixed = model.fixed.find(([fid]) => fid === id);
+  const copy = fixed && isHidden(id, model.overrides)
+    ? (Object.values(model.customSections || {}).flat() as CustomSection[]).find((c) => c.unlockedFrom === id)
+    : undefined;
+  if (copy) return xrefCanvasSpot(copy.id, model);
   if (fixed) return { keys: [id], major: majorOf(fixed[2]) };
   if (id.startsWith('parent:')) {
     const templateNum = id.slice('parent:'.length);

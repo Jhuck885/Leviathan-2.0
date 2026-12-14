@@ -446,18 +446,26 @@ export function orderedMediaKeys(
     });
   });
   const maxShown = Math.max(MAJOR_SECTION_COUNT, ...shownMajors, 1);
+  const fixedNum = (id: string) => (numberOverrides?.[id] || '').trim() || id.slice(1).replace(/_/g, '.');
   for (let shown = 1; shown <= maxShown; shown++) {
-    fixedIds.filter((id) => shownOfFixed(id) === shown).forEach(pushKey);
     // Print sorts a major's customs by section number; the saved list is only the order they were stored in.
-    const customs: { id: string; sectionNum?: string }[] = [];
+    const customs: { id: string; sectionNum?: string; unlockedFrom?: string }[] = [];
     Object.entries(customByMajor).forEach(([k, list]) => {
       const bucket = parseInt(k, 10) || 0;
       (list || []).forEach((s) => {
-        const c = s as { id: string; sectionNum?: string };
+        const c = s as { id: string; sectionNum?: string; unlockedFrom?: string };
         if (customShown(c, bucket) === shown) customs.push(c);
       });
     });
-    customs.sort((a, b) => compareSectionNums(a.sectionNum || '', b.sectionNum || '')).forEach((s) => pushKey(s.id));
+    customs.sort((a, b) => compareSectionNums(a.sectionNum || '', b.sectionNum || ''));
+    // A template section made movable keeps its place among the template sections, by number.
+    const fixedHere = fixedIds.filter((id) => shownOfFixed(id) === shown);
+    customs.filter((c) => c.unlockedFrom).forEach((c) => {
+      const at = fixedHere.findIndex((id) => id.startsWith('s') && compareSectionNums(fixedNum(id), c.sectionNum || '') > 0);
+      fixedHere.splice(at < 0 ? fixedHere.length : at, 0, c.id);
+    });
+    fixedHere.forEach(pushKey);
+    customs.filter((c) => !c.unlockedFrom).forEach((s) => pushKey(s.id));
   }
   return keys;
 }

@@ -28,6 +28,7 @@ import { useNavPaneFlag } from '@/lib/om-nav-pane-state';
 import { OmStripToIntro } from './OmStripToIntro';
 import { OmRestoreRemoved } from './OmRestoreRemoved';
 import { removedSectionCount, type RemovedItem } from '@/lib/om-restore-removed';
+import { unlockedTemplateIds } from '@/lib/om-unlock-template-section';
 import { OmTocPanel } from './OmTocPanel';
 import {
   type MediaMap,
@@ -724,7 +725,7 @@ export function OmBuilderCanvas(props: {
         />
 
         <OmStripToIntro
-          hiddenCount={removedSectionCount(tpl.fixed, sectionOverrides.hidden)}
+          hiddenCount={removedSectionCount(tpl.fixed, sectionOverrides.hidden.filter((h) => !unlockedTemplateIds(customSections).has(h)))}
           onKeepIntro={() => hideIds(idsExceptIntroduction(tpl.fixed))}
           onRemoveAll={() => hideIds(idsForAllSections(tpl.fixed, tpl.majorSectionCount))}
           hiddenIds={sectionOverrides.hidden}

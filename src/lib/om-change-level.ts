@@ -7,6 +7,7 @@ import {
   depthOf,
   inferReservedParents,
   insertCustomAfter,
+  parentHasKids,
   parentSlotId,
   reflowSectionNumbers,
   resolveFixedNum,
@@ -104,7 +105,7 @@ function previousShownNum(
   });
   inferReservedParents(fixed).forEach((templateNum) => {
     const kids = fixed.filter(([, , n]) => n.startsWith(templateNum + '.'));
-    if (!kids.length || kids.every(([id]) => hidden.has(id))) return;
+    if (!kids.length || !parentHasKids(templateNum, fixed, hidden, customs, numberOverrides)) return;
     nums.push(resolveFixedNum(parentSlotId(templateNum), templateNum, numberOverrides));
   });
   customs.forEach((s) => {

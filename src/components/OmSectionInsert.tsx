@@ -28,6 +28,8 @@ export interface CustomSection {
   titleRich?: string;
   /** Part of that title is set regular: only its bold marks are bold. */
   titleBoldMarks?: boolean;
+  /** Made from this template section by Make movable; the template section stays hidden while this copy exists. */
+  unlockedFrom?: string;
 }
 
 export type AddSectionPayload = Omit<CustomSection, 'id' | 'content'> & {

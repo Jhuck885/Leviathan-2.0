@@ -3,6 +3,7 @@
 import { PARENT_HEADINGS, type FixedSection, type SectionLevel, type TocEntry } from './om-template';
 import {
   compareSectionNums,
+  parentHasKids,
   parentOf,
   parentSlotId,
   underDeletedMajorTest,
@@ -221,7 +222,7 @@ export function buildEffectiveToc(
   overrides: SectionOverrides,
   customSections: Record<
     number,
-    { id?: string; sectionNum: string; title: string; level: SectionLevel; box?: boolean; page?: boolean }[]
+    { id?: string; sectionNum: string; title: string; level: SectionLevel; box?: boolean; page?: boolean; unlockedFrom?: string }[]
   >,
   /** Template parent titles; when the stored fixed list is from another bundle, still label synthetic parents. */
   parentHeadings?: Record<string, string>,
@@ -229,6 +230,7 @@ export function buildEffectiveToc(
   unnumbered?: ReadonlySet<string>
 ): TocEntry[] {
   const safe = normalizeSectionOverrides(overrides);
+  const allCustoms = Object.values(customSections || {}).flat();
   // Same rule as the numbering: nothing under a deleted template major is listed.
   const underDeletedMajor = underDeletedMajorTest(fixed, safe.hidden || []);
 
@@ -270,7 +272,7 @@ export function buildEffectiveToc(
           .filter(([, , num]) => num.startsWith(prefix))
           .map(([cid]) => cid);
         if (!childIds.length) continue;
-        if (childIds.every((cid) => isHidden(cid, safe))) continue;
+        if (!parentHasKids(entry.num, fixed, new Set(safe.hidden), allCustoms, safe.numbers)) continue;
       }
     }
 

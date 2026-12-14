@@ -136,6 +136,25 @@ export function parentSlotId(templateNum: string): string {
   return 'parent:' + templateNum;
 }
 
+/**
+ * Whether reserved parent heading `templateNum` still has something under it: a template section shown
+ * there, or the added copy of one made movable (unlockedFrom) still numbered under the heading.
+ */
+export function parentHasKids(
+  templateNum: string,
+  fixed: FixedSection[],
+  hidden: { has(id: string): boolean },
+  customs: Iterable<{ unlockedFrom?: string; sectionNum: string }>,
+  numberOverrides: NumberOverrides = {}
+): boolean {
+  const prefix = templateNum + '.';
+  const kids = fixed.filter(([, , n]) => n.startsWith(prefix)).map(([id]) => id);
+  if (kids.some((id) => !hidden.has(id))) return true;
+  const under = resolveFixedNum(parentSlotId(templateNum), templateNum, numberOverrides) + '.';
+  for (const c of customs) if (c.unlockedFrom && kids.includes(c.unlockedFrom) && c.sectionNum.startsWith(under)) return true;
+  return false;
+}
+
 export function inferReservedParents(fixed: FixedSection[]): string[] {
   const nums = new Set(fixed.map(([, , n]) => n));
   const reserved = new Set<string>();
@@ -203,7 +222,7 @@ function collectSiblings(
     if (!templateNum) return;
     const prefix = templateNum + '.';
     const kids = fixed.filter(([, , num]) => num.startsWith(prefix));
-    if (kids.length > 0 && kids.every(([id]) => hidden.has(id))) return;
+    if (kids.length > 0 && !parentHasKids(templateNum, fixed, hidden, customs, numberOverrides)) return;
     const slot = parentSlotId(templateNum);
     if (seen.has('f:' + slot) || seen.has('p:' + templateNum)) return;
     if (items.some((it) => it.kind === 'fixed' && it.templateNum === templateNum)) return;
@@ -240,11 +259,13 @@ function collectSiblings(
  * `shownParentByTemplate` maps template parent num → displayed num (e.g. { '1.7': '1.8' }).
  */
 export function isParentBodyDuplicate(
-  section: { id: string; title?: string; level?: number; sectionNum: string },
+  section: { id: string; title?: string; level?: number; sectionNum: string; unlockedFrom?: string },
   parentTitles: Record<string, string>,
   shownParentByTemplate?: Record<string, string>
 ): boolean {
   if (section.id === 'c_gap_5_11') return true;
+  // A template section made movable is its own section, even when it shares a parent heading's title.
+  if (section.unlockedFrom) return false;
   const title = (section.title || '').replace(/^\d+(?:\.\d+)*\s+/, '').trim().toLowerCase();
   if (!title) return false;
   if ((section.level || depthOf(section.sectionNum)) === 1) return false;
@@ -400,11 +421,11 @@ export function sectionRowsInOrder(
   resolveReserved(fixed).forEach((templateNum) => {
     const prefix = templateNum + '.';
     const kids = fixed.filter(([id, , num]) => num.startsWith(prefix) && !hiddenSet.has(id));
-    if (!kids.length || underDeletedMajor(templateNum)) return;
+    if (!parentHasKids(templateNum, fixed, hiddenSet, customs, prior) || underDeletedMajor(templateNum)) return;
     const slot = parentSlotId(templateNum);
     // A reserved parent heading has no body of its own: it sits where its first shown child sits.
     const first = [...kids].sort((a, b) => compareSectionNums(a[2], b[2]))[0];
-    const firstOwn = (prior[first[0]] || '').trim();
+    const firstOwn = first ? (prior[first[0]] || '').trim() : '';
     const fromChild =
       firstOwn && depthOf(firstOwn) === depthOf(first[2]) ? formatSectionNum(parseSectionNum(firstOwn).slice(0, depthOf(templateNum))) : '';
     const raw = (placement === 'structure' && fromChild) || shown(slot, templateNum);

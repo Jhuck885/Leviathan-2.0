@@ -85,7 +85,7 @@ import {
 import { applyLocalMediaMirror, saveLocalMediaMirror } from '@/lib/om-local-media';
 import { applyMediaChangeMaterializingGaps } from '@/lib/om-outline-gap-media';
 import { displayDensifiedFromState, notPrintedCustomIds } from '@/lib/om-major-headings';
-import { unlockTemplateSection } from '@/lib/om-unlock-template-section';
+import { handBackUnlocked, unlockConfirmText, unlockedTemplateIds, unlockTemplateSection } from '@/lib/om-unlock-template-section';
 import {
   persistOmDraftLocal,
   isOmAutosaveOn,
@@ -1563,23 +1563,34 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     );
     markBuilderEdited();
   }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.numbers, sectionOverrides.removedAfter, sectionOverrides.removedUnder]);
+  /** Media map change outside the editor (Make movable, deleting a made-movable copy): state, ref and local mirror. */
+  const replaceMediaMap = useCallback((next: MediaMap) => {
+    mediaMapRef.current = next;
+    setMediaMap(next);
+    try {
+      if (openDocNumber) saveLocalMediaMirror(openDocNumber, next);
+    } catch {
+      // The mirror is a convenience; the draft save still carries the media.
+    }
+  }, [openDocNumber]);
   const unlockSection = useCallback(
     (id: string) => {
-      const next = unlockTemplateSection(
-        { tpl, customSections, sectionOverrides, fields, mediaMap },
-        id,
-        () => 'c' + Date.now() + Math.floor(Math.random() * 1000000)
-      );
-      if (!next) return;
+      const row = tpl.fixed.find(([fid]) => fid === id);
+      const title = row ? resolveSectionTitle(id, row[3], sectionOverrides) : id;
+      if (!window.confirm(unlockConfirmText(title))) return;
+      const stamp = Date.now().toString(36);
+      const next = unlockTemplateSection({ tpl, customSections, sectionOverrides, fields, mediaMap }, id, (fid) => `c${stamp}${fid}`);
+      if ('refused' in next) {
+        window.alert(`Can't make "${title}" movable: ${next.refused}`);
+        return;
+      }
       markBuilderEdited();
       setHiddenSectionIds(next.sectionOverrides.hidden);
-      setFields(next.fields);
-      mediaMapRef.current = next.mediaMap;
-      setMediaMap(next.mediaMap);
+      replaceMediaMap(next.mediaMap);
       setCustomSections(next.customSections);
       setSectionOverrides(next.sectionOverrides);
     },
-    [tpl, customSections, sectionOverrides, fields, mediaMap]
+    [tpl, customSections, sectionOverrides, fields, mediaMap, replaceMediaMap]
   );
 
   const hideIds = useCallback((ids: string[]) => {
@@ -1640,8 +1651,9 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       const num = id.startsWith('parent:') ? id.slice(7) : id.replace(/^s/, '').replace(/_/g, '.');
       return resolveSectionTitle(id, tpl.parentHeadings[num] || `Section ${num}`, named);
     };
-    return removedItems(tpl.fixed, sectionOverrides.hidden, titleOf);
-  }, [tpl, sectionOverrides.hidden, sectionOverrides.titles]);
+    const unlocked = unlockedTemplateIds(customSections);
+    return removedItems(tpl.fixed, sectionOverrides.hidden.filter((h) => !unlocked.has(h)), titleOf);
+  }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.titles]);
   const toggleMajor = (n: number) => setOpenMajors((prev) => ({ ...prev, [n]: !prev[n] }));
   const toggleSub = (key: string) => setOpenSubs((prev) => ({ ...prev, [key]: !prev[key] }));
 
@@ -1766,9 +1778,15 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       const e = deleteCustomEdit(tpl.fixed, builderEditState(customSections, { numbers: sectionOverrides.numbers, hidden: sectionOverrides.hidden }), { major, id });
       markBuilderEdited();
       setCustomSections((prev) => zipBuilderEdit(prev, e, tpl.fixed));
-      setSectionOverrides((prev) => ({ ...prev, numbers: e.numbers }));
+      // A made-movable copy hands its text, title and pictures back to its template section, which Restore removed brings back.
+      const back = hit?.unlockedFrom ? handBackUnlocked(hit, { fields, mediaMap, titles: sectionOverrides.titles }) : null;
+      if (back) {
+        setFields(back.fields);
+        replaceMediaMap(back.mediaMap);
+      }
+      setSectionOverrides((prev) => ({ ...prev, numbers: e.numbers, ...(back ? { titles: back.titles } : {}) }));
     },
-    [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden]
+    [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden, sectionOverrides.titles, fields, mediaMap, replaceMediaMap]
   );
 
   const handleMoveCustom = useCallback(

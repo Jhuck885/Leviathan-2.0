@@ -196,7 +196,9 @@ export function restoreRemoved(
   restored: string[];
 } {
   const { fixed, customs, numberOverrides, parentTitles } = layout;
-  const restored = restoreClosure(ids, hiddenIds, fixed);
+  // A template section made movable is in the book as its added copy: nothing to restore.
+  const unlocked = new Set(customs.flatMap((c) => (c.unlockedFrom ? [c.unlockedFrom] : [])));
+  const restored = restoreClosure(ids, hiddenIds.filter((h) => !unlocked.has(h)), fixed);
   const restoredSet = new Set(restored);
   const hidden = hiddenIds.filter((id) => !restoredSet.has(id));
   const current = sectionRowsInOrder(fixed, customs, numberOverrides, hiddenIds, parentTitles);
