@@ -10,7 +10,7 @@ import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { notPrintedCustomIds } from '@/lib/om-major-headings';
 import { removedItems, restoreRemoved, restoredEdit } from '@/lib/om-restore-removed';
 import { getOmTemplate } from '@/lib/om-template';
-import { handBackUnlocked, unlockedTemplateIds, unlockTemplateSection, type UnlockInput } from '@/lib/om-unlock-template-section';
+import { handBackDeletedUnlocked, handBackUnlocked, unlockedTemplateIds, unlockTemplateSection, type UnlockInput } from '@/lib/om-unlock-template-section';
 import { PRINT_CASES, printBook, type PrintBook } from './fixtures/builder-print-cases';
 import { printHeadings, loadedBook, type SavedBook } from './fixtures/number-surfaces';
 import { atRevisionDate } from './fixtures/revision-date';
@@ -242,4 +242,52 @@ describe('Make movable refuses', () => {
     expect(why(open(madeMovable(d, 's1_1')), 's1_1_3')).toMatch(/movable already/);
     expect(why(st, 'nope')).toMatch(/not a template section/);
   });
+});
+
+describe('Deleting a made-movable parent copy with its movable subsections', () => {
+  const tbl = (n: string) => ({ images: [], tables: [{ id: 't' + n, headers: ['H' + n, 'B'], rows: [['r' + n, '2']] }], alerts: [], pdfs: [], hmiPlates: [] }) as never;
+  const tables = (d: SavedBook) => [...html(d).matchAll(/>(H\d+)</g)].map((m) => m[1]);
+  const withTables = () => {
+    const d = book();
+    return { ...d, mediaMap: { s1_1_2: tbl('112'), s1_1_3: tbl('113') } } as SavedBook;
+  };
+  // Same steps as the builder: delete removes the subtree, then every deleted copy hands back.
+  const deleteCopy = (d: SavedBook, id: string) => {
+    const st = open(d);
+    const e = deleteCustomEdit(st.tpl.fixed, builderEditState(st.customSections, st.sectionOverrides), { major: 1, id });
+    const back = handBackDeletedUnlocked(Object.values(st.customSections).flat(), e.customs, { fields: st.fields, mediaMap: st.mediaMap, titles: st.sectionOverrides.titles });
+    return save(d, { customSections: zipBuilderEdit(st.customSections, e, st.tpl.fixed), ...(back ? { fields: back.fields, mediaMap: back.mediaMap } : {}), sectionOverrides: { ...st.sectionOverrides, numbers: e.numbers, ...(back ? { titles: back.titles } : {}) } });
+  };
+  const restore = (d: SavedBook, ids: string[]) => {
+    const st = open(d);
+    const res = restoreRemoved(
+      { fixed: st.tpl.fixed, customs: Object.values(st.customSections).flat(), numberOverrides: st.sectionOverrides.numbers, parentTitles: st.tpl.parentHeadings },
+      st.sectionOverrides.hidden, ids
+    );
+    const e = restoredEdit({ numbers: st.sectionOverrides.numbers, hidden: st.sectionOverrides.hidden }, res);
+    return save(d, { customSections: zipBuilderEdit(st.customSections, e, st.tpl.fixed), sectionOverrides: { ...st.sectionOverrides, hidden: res.hidden, numbers: res.numberOverrides } });
+  };
+
+  it('hands back the subsections\' tables and edited text, so Restore prints the base again', () => {
+    const d = withTables();
+    expect(tables(d)).toEqual(['H112', 'H113']);
+    const u = madeMovable(d, 's1_1');
+    const st = open(u);
+    const edited = save(u, {
+      customSections: Object.fromEntries(Object.entries(st.customSections).map(([k, l]) => [k, l.map((c) => (c.id === 'us1_1_2' ? { ...c, content: 'Edited child text, long enough to be its own paragraph.' } : c))])),
+    });
+    const deleted = deleteCopy(edited, 'us1_1');
+    const ds = open(deleted);
+    expect(Object.keys(ds.mediaMap).filter((k) => k.startsWith('u'))).toEqual([]);
+    expect(ds.mediaMap.s1_1_2).toMatchObject({ tables: [{ id: 't112' }] });
+    expect(ds.mediaMap.s1_1_3).toMatchObject({ tables: [{ id: 't113' }] });
+    expect(ds.fields.s1_1_2).toBe('Edited child text, long enough to be its own paragraph.');
+    const restored = restore(deleted, ['s1_1']);
+    // The same round trip with nothing edited prints exactly the base.
+    expect(html(restore(deleteCopy(u, 'us1_1'), ['s1_1']))).toBe(html(d));
+    expect(tables(restored)).toEqual(['H112', 'H113']);
+    expect(html(restored)).toContain('Edited child text');
+    expect(outline(restored)).toEqual(outline(d));
+  });
+
 });

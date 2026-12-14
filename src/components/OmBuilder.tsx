@@ -85,7 +85,7 @@ import {
 import { applyLocalMediaMirror, saveLocalMediaMirror } from '@/lib/om-local-media';
 import { applyMediaChangeMaterializingGaps } from '@/lib/om-outline-gap-media';
 import { displayDensifiedFromState, notPrintedCustomIds } from '@/lib/om-major-headings';
-import { handBackUnlocked, unlockConfirmText, unlockedTemplateIds, unlockTemplateSection } from '@/lib/om-unlock-template-section';
+import { handBackDeletedUnlocked, unlockConfirmText, unlockedTemplateIds, unlockTemplateSection } from '@/lib/om-unlock-template-section';
 import {
   persistOmDraftLocal,
   isOmAutosaveOn,
@@ -1779,7 +1779,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       markBuilderEdited();
       setCustomSections((prev) => zipBuilderEdit(prev, e, tpl.fixed));
       // A made-movable copy hands its text, title and pictures back to its template section, which Restore removed brings back.
-      const back = hit?.unlockedFrom ? handBackUnlocked(hit, { fields, mediaMap, titles: sectionOverrides.titles }) : null;
+      const back = handBackDeletedUnlocked(Object.values(customSections).flat(), e.customs, { fields, mediaMap, titles: sectionOverrides.titles });
       if (back) {
         setFields(back.fields);
         replaceMediaMap(back.mediaMap);

@@ -114,3 +114,21 @@ export function handBackUnlocked(
     titles: { ...state.titles, [to]: copy.title },
   };
 }
+
+/**
+ * Deleting a section removes every added section under it too. Each made-movable copy that went hands its text,
+ * title and pictures back to its template section, so Restore removed brings the whole subtree back as it was last.
+ */
+export function handBackDeletedUnlocked(
+  before: CustomSection[],
+  after: CustomSection[],
+  state: { fields: Record<string, string>; mediaMap: MediaMap; titles: Record<string, string> }
+): { fields: Record<string, string>; mediaMap: MediaMap; titles: Record<string, string> } | null {
+  const kept = new Set(after.map((s) => s.id));
+  let next: typeof state | null = null;
+  before.forEach((s) => {
+    if (!s.unlockedFrom || kept.has(s.id)) return;
+    next = handBackUnlocked(s, next || state) || next;
+  });
+  return next;
+}
