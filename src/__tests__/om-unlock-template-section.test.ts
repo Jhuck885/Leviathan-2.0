@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CustomSection } from '@/components/OmSectionInsert';
 import { builderStateForBook, renderLoadedBook } from '@/lib/drafts-import/open-render';
-import { addCustomShownEdit, changeLevelShownEdit, moveCustomEdit, builderEditState, deleteCustomEdit, zipBuilderEdit } from '@/lib/om-builder-edits';
+import { addCustomShownEdit, changeLevelShownEdit, hideSectionsEdit, moveCustomEdit, builderEditState, deleteCustomEdit, zipBuilderEdit } from '@/lib/om-builder-edits';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { notPrintedCustomIds } from '@/lib/om-major-headings';
 import { removedItems, restoreRemoved, restoredEdit } from '@/lib/om-restore-removed';
@@ -15,6 +15,7 @@ import { PRINT_CASES, printBook, type PrintBook } from './fixtures/builder-print
 import { printHeadings, loadedBook, type SavedBook } from './fixtures/number-surfaces';
 import { atRevisionDate } from './fixtures/revision-date';
 import { resolveXref, xrefCanvasSpot } from '@/lib/om-xref';
+import { deletedWithSection, deleteSectionConfirmText } from '@/lib/om-change-level';
 
 const mk = (fid: string) => 'u' + fid;
 const tplOf = (ctx: Record<string, unknown>) =>
@@ -290,4 +291,113 @@ describe('Deleting a made-movable parent copy with its movable subsections', () 
     expect(outline(restored)).toEqual(outline(d));
   });
 
+});
+
+describe('Deleting a made-movable copy keeps the sections the user added under it', () => {
+  const MINE = 'My own safety notices, written by the user, long enough to be a paragraph.';
+  const DEEP = 'My deep added section, level four, long enough to be a paragraph.';
+  const tbl = (n: string) => ({ images: [], tables: [{ id: 't' + n, headers: ['H' + n, 'B'], rows: [['r' + n, '2']] }], alerts: [], pdfs: [], hmiPlates: [] }) as never;
+  const base = (): SavedBook => ({ ...book(), fields: { ...book().fields, s3_2: TEXT('s3_2'), s3_2_1: TEXT('s3_2_1') } });
+  const add = (d: SavedBook, contextNum: string, level: 2 | 3 | 4, title: string, content: string): SavedBook => {
+    const st = open(d);
+    const e = addCustomShownEdit(st, { major: parseInt(contextNum, 10), contextNum, level, title, content });
+    if ('refused' in e) throw new Error(e.refused);
+    return save(d, { customSections: zipBuilderEdit(st.customSections, e, st.tpl.fixed), sectionOverrides: { ...st.sectionOverrides, numbers: e.numbers, hidden: e.hidden } });
+  };
+  const hideTemplate = (d: SavedBook, id: string): SavedBook => {
+    const st = open(d);
+    const e = hideSectionsEdit(st.tpl, builderEditState(st.customSections, st.sectionOverrides), [id]);
+    return save(d, { customSections: zipBuilderEdit(st.customSections, e, st.tpl.fixed), sectionOverrides: { ...st.sectionOverrides, numbers: e.numbers, hidden: e.hidden } });
+  };
+  // The builder's delete: the edit, then every deleted copy hands back.
+  const deleteCopy = (d: SavedBook, id: string) => {
+    const st = open(d);
+    const e = deleteCustomEdit(st.tpl.fixed, builderEditState(st.customSections, st.sectionOverrides), { major: 1, id });
+    const back = handBackDeletedUnlocked(Object.values(st.customSections).flat(), e.customs, { fields: st.fields, mediaMap: st.mediaMap, titles: st.sectionOverrides.titles });
+    return save(d, { customSections: zipBuilderEdit(st.customSections, e, st.tpl.fixed), ...(back ? { fields: back.fields, mediaMap: back.mediaMap } : {}), sectionOverrides: { ...st.sectionOverrides, numbers: e.numbers, ...(back ? { titles: back.titles } : {}) } });
+  };
+  const restore = (d: SavedBook, ids: string[]) => {
+    const st = open(d);
+    const res = restoreRemoved(
+      { fixed: st.tpl.fixed, customs: Object.values(st.customSections).flat(), numberOverrides: st.sectionOverrides.numbers, parentTitles: st.tpl.parentHeadings },
+      st.sectionOverrides.hidden, ids, st.sectionOverrides.removedAfter, st.sectionOverrides.removedUnder
+    );
+    const e = restoredEdit({ numbers: st.sectionOverrides.numbers, hidden: st.sectionOverrides.hidden }, res);
+    return save(d, { customSections: zipBuilderEdit(st.customSections, e, st.tpl.fixed), sectionOverrides: { ...st.sectionOverrides, hidden: res.hidden, numbers: res.numberOverrides } });
+  };
+  const idOf = (d: SavedBook, f: (c: CustomSection) => boolean) => copies(d).find(f)?.id as string;
+  const mine = (d: SavedBook, title: string) => copies(d).find((c) => c.title === title && !c.unlockedFrom);
+  const numbersOk = (d: SavedBook) => {
+    const nums = printHeadings(html(d)).map((h) => h.num).filter((n) => !n.endsWith('.0'));
+    expect(new Set(nums).size).toBe(nums.length);
+  };
+
+  // VERT's VTMS book: the template Safety & Information Notifications removed and his own section put in its place,
+  // plus an added copy of the Required Safety Apparel text that print leaves out as a repeat.
+  const vtmsStyle = () => {
+    let d = hideTemplate(base(), 's1_1_2');
+    d = add(d, '1.1.1', 3, 'My Safety Notices', MINE);
+    d = add(d, '1.1.3', 3, 'Required Safety Apparel', TEXT('s1_1_3'));
+    return { ...d, mediaMap: { ...d.mediaMap, s1_1_3: tbl('113') } } as SavedBook;
+  };
+
+  it('VTMS style: the user\'s section, its text and the Not-printed repeat stay when the Purpose copy is deleted, and after Restore', () => {
+    const d = vtmsStyle();
+    const repeat = mine(d, 'Required Safety Apparel')!.id;
+    expect(notPrintedCustomIds(open(d))).toEqual(new Set([repeat]));
+    const u = madeMovable(d, 's1_1');
+    expect(html(u)).toBe(html(d));
+    const gone = deleteCopy(u, idOf(u, (c) => c.unlockedFrom === 's1_1'));
+    expect(copies(gone).filter((c) => c.unlockedFrom)).toEqual([]);
+    expect(mine(gone, 'My Safety Notices')).toMatchObject({ content: MINE });
+    expect(mine(gone, 'Required Safety Apparel')).toMatchObject({ id: repeat, content: TEXT('s1_1_3') });
+    expect(html(gone)).toContain(MINE);
+    numbersOk(gone);
+    const restored = restore(gone, ['s1_1']);
+    expect(mine(restored, 'My Safety Notices')).toMatchObject({ content: MINE });
+    expect(mine(restored, 'Required Safety Apparel')?.id).toBe(repeat);
+    expect(html(restored)).toContain(MINE);
+    expect(notPrintedCustomIds(open(restored))).toEqual(new Set([repeat]));
+    expect(open(restored).mediaMap.s1_1_3).toMatchObject({ tables: [{ id: 't113' }] });
+    expect(Object.keys(open(restored).mediaMap).filter((k) => k.startsWith('u'))).toEqual([]);
+    numbersOk(restored);
+  });
+
+  it('VTMS style: deleting the copy is the same as deleting the template section for the user\'s sections', () => {
+    const d = vtmsStyle();
+    const viaCopy = deleteCopy(madeMovable(d, 's1_1'), idOf(madeMovable(d, 's1_1'), (c) => c.unlockedFrom === 's1_1'));
+    const viaTemplate = ['s1_1', 's1_1_1', 's1_1_3', 's1_1_4'].reduce((x, id) => hideTemplate(x, id), d);
+    const own = (x: SavedBook) => copies(x).filter((c) => !c.unlockedFrom).map((c) => `${c.sectionNum} ${c.title}`);
+    expect(own(viaCopy)).toEqual(own(viaTemplate));
+    expect(outline(viaCopy)).toEqual(outline(viaTemplate));
+  });
+
+  it('level 4: an added section under a mid-level copy stays when the mid copy, or its parent copy, is deleted', () => {
+    const d0 = base();
+    const u = madeMovable(d0, 's3_2');
+    const withDeep = add(u, copies(u).find((c) => c.unlockedFrom === 's3_2_1')!.sectionNum + '.1', 4, 'Deep Added', DEEP);
+    expect(mine(withDeep, 'Deep Added')?.level).toBe(4);
+    for (const [from, restoreIds] of [['s3_2_1', ['s3_2_1']], ['s3_2', ['s3_2']]] as const) {
+      const gone = deleteCopy(withDeep, idOf(withDeep, (c) => c.unlockedFrom === from));
+      expect(mine(gone, 'Deep Added'), from).toMatchObject({ content: DEEP });
+      expect(html(gone), from).toContain(DEEP);
+      numbersOk(gone);
+      const restored = restore(gone, [...restoreIds]);
+      expect(mine(restored, 'Deep Added'), from).toMatchObject({ content: DEEP });
+      expect(html(restored), from).toContain(DEEP);
+      numbersOk(restored);
+    }
+  });
+
+  it('the delete confirm counts only what goes and says how many of the user\'s sections stay', () => {
+    expect(deleteSectionConfirmText('1.2', 'Purpose', 4, 2)).toBe('Delete section 1.2 "Purpose" and 4 subsections? TOC and numbering will update. The 2 sections you added under it stay.');
+    expect(deleteSectionConfirmText('1.2', 'Purpose', 1, 1)).toContain('The section you added under it stays.');
+    expect(deleteSectionConfirmText('1.2', 'Purpose', 0)).toBe('Delete section 1.2 "Purpose"? TOC and numbering will update.');
+    const u = madeMovable(vtmsStyle(), 's1_1');
+    const all = copies(u);
+    const parent = all.find((c) => c.unlockedFrom === 's1_1')!;
+    const gone = deletedWithSection(parent, all);
+    expect(gone.every((c) => c.unlockedFrom)).toBe(true);
+    expect(gone).toHaveLength(3);
+  });
 });

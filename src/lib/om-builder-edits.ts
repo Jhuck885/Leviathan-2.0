@@ -1,6 +1,6 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
 import type { FixedSection, SectionLevel } from './om-template';
-import { changeCustomLevel } from './om-change-level';
+import { changeCustomLevel, deletedWithSection } from './om-change-level';
 import { zipCustomSections } from './om-custom-buckets';
 import { idsForSectionHide, mergeHidden } from './om-hide-sections';
 import { displayDensifiedFromState, type MajorHeadingInput } from './om-major-headings';
@@ -138,8 +138,17 @@ export function changeLevelShownEdit(
   return changeLevelEdit(state.tpl.fixed, st, opts);
 }
 
-/** Delete a custom section (not a page). */
+/**
+ * Delete a custom section (not a page). Deleting a made-movable copy is deleting its template section: the copies
+ * under it go and the sections the user added stay, renumbered under the section above like a template Delete.
+ */
 export function deleteCustomEdit(fixed: FixedSection[], st: BuilderEditState, opts: { major: number; id: string }): BuilderEdit {
+  const target = st.customs.find((s) => s.id === opts.id);
+  if (target?.unlockedFrom) {
+    const gone = new Set([target.id, ...deletedWithSection(target, st.customs).map((s) => s.id)]);
+    const flowed = reflowSectionNumbers(fixed, st.customs.filter((s) => !gone.has(s.id)), st.numbers, st.hidden);
+    return edit(st, flowed.customs, flowed.numberOverrides);
+  }
   const result = deleteCustomAndResequence({
     major: opts.major,
     idToDelete: opts.id,
