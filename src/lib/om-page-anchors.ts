@@ -1,7 +1,7 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
 import type { FixedSection } from './om-template';
 import { isSoloPage } from './om-solo-page';
-import { compareSectionNums, inferReservedParents, parentSlotId } from './om-section-numbering';
+import { compareSectionNums, inferReservedParents, parentHasKids, parentSlotId } from './om-section-numbering';
 
 /**
  * A section a page can be placed before or after. key is the number a page stores for it: the
@@ -37,7 +37,7 @@ export function pageAnchorSlots(
   inferReservedParents(fixed).forEach((templateNum) => {
     const prefix = templateNum + '.';
     const kids = fixed.filter(([, , n]) => n.startsWith(prefix));
-    if (!kids.length || kids.every(([id]) => hidden.has(id))) return;
+    if (!kids.length || !parentHasKids(templateNum, fixed, hidden, customs, numbers)) return;
     const slot = parentSlotId(templateNum);
     const at = shown(slot, templateNum);
     rows.push({ id: slot, key: at, num: at, parent: true });

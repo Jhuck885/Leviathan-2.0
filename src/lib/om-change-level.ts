@@ -7,6 +7,7 @@ import {
   depthOf,
   inferReservedParents,
   insertCustomAfter,
+  parentHasKids,
   parentSlotId,
   reflowSectionNumbers,
   resolveFixedNum,
@@ -56,10 +57,11 @@ export function subsectionRefuseClause(count: number, kind: 'level-1' | 'too-dee
   return `it has ${count} subsections, and the deepest would go below Level 4. Move or delete those subsections first.`;
 }
 
-export function deleteSectionConfirmText(num: string, title: string, childCount: number): string {
-  if (childCount <= 0) return `Delete section ${num} "${title}"? TOC and numbering will update.`;
-  if (childCount === 1) return `Delete section ${num} "${title}" and its subsection? TOC and numbering will update.`;
-  return `Delete section ${num} "${title}" and ${childCount} subsections? TOC and numbering will update.`;
+export function deleteSectionConfirmText(num: string, title: string, childCount: number, keptCount = 0): string {
+  const kept = keptCount > 0 ? ` ${keptCount === 1 ? 'Its subsection stays' : `Its ${keptCount} subsections stay`}.` : '';
+  if (childCount <= 0) return `Delete section ${num} "${title}"? TOC and numbering will update.${kept}`;
+  if (childCount === 1) return `Delete section ${num} "${title}" and its subsection? TOC and numbering will update.${kept}`;
+  return `Delete section ${num} "${title}" and ${childCount} subsections? TOC and numbering will update.${kept}`;
 }
 
 /**
@@ -104,7 +106,7 @@ function previousShownNum(
   });
   inferReservedParents(fixed).forEach((templateNum) => {
     const kids = fixed.filter(([, , n]) => n.startsWith(templateNum + '.'));
-    if (!kids.length || kids.every(([id]) => hidden.has(id))) return;
+    if (!kids.length || !parentHasKids(templateNum, fixed, hidden, customs, numberOverrides)) return;
     nums.push(resolveFixedNum(parentSlotId(templateNum), templateNum, numberOverrides));
   });
   customs.forEach((s) => {

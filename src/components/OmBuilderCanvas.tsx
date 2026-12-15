@@ -28,6 +28,7 @@ import { useNavPaneFlag } from '@/lib/om-nav-pane-state';
 import { OmStripToIntro } from './OmStripToIntro';
 import { OmRestoreRemoved } from './OmRestoreRemoved';
 import { removedSectionCount, type RemovedItem } from '@/lib/om-restore-removed';
+import { unlockedTemplateIds } from '@/lib/om-unlock-template-section';
 import { OmTocPanel } from './OmTocPanel';
 import {
   type MediaMap,
@@ -319,6 +320,7 @@ export function OmBuilderCanvas(props: {
   hideIds: (ids: string[]) => void;
   renameSection: (id: string, title: string) => void;
   deleteSection: (id: string) => void;
+  unlockSection: (id: string) => void;
   removedItems?: RemovedItem[];
   restoreSections?: (ids: string[], all?: boolean) => void;
   restoredAll?: { count: number; onUndo: () => void };
@@ -346,7 +348,7 @@ export function OmBuilderCanvas(props: {
     cover, setCover, revisionRows, createdAt, setRevisionRows, sectionOverrides, setSectionOverrides, setCtx,
     handleAddSection, handleDeleteCustom, handleMoveCustom, handleChangeLevel,
     canMove, extraMajors, openMajors, openSubs, setOpenMajors, setOpenSubs,
-    toggleMajor, toggleSub, hideIds, renameSection, deleteSection, removedItems, restoreSections, restoredAll,
+    toggleMajor, toggleSub, hideIds, renameSection, deleteSection, unlockSection, removedItems, restoreSections, restoredAll,
     showPreview, previewRef, buildPreviewHTML, generatePreview, generatePdf, saveDraft,
     saveBusy, pdfBusy, draftStatus, draftTone, draftAlert, checkPanel,
     dirty, savedAt, onOpenedWorking, onPublished,
@@ -723,7 +725,7 @@ export function OmBuilderCanvas(props: {
         />
 
         <OmStripToIntro
-          hiddenCount={removedSectionCount(tpl.fixed, sectionOverrides.hidden)}
+          hiddenCount={removedSectionCount(tpl.fixed, sectionOverrides.hidden.filter((h) => !unlockedTemplateIds(customSections).has(h)))}
           onKeepIntro={() => hideIds(idsExceptIntroduction(tpl.fixed))}
           onRemoveAll={() => hideIds(idsForAllSections(tpl.fixed, tpl.majorSectionCount))}
           hiddenIds={sectionOverrides.hidden}
@@ -994,6 +996,7 @@ export function OmBuilderCanvas(props: {
                   legendSlot={legendSlot}
                   sectionTitle={title}
                   onRename={(t) => renameSection(id, t)}
+                  onUnlock={() => unlockSection(id)}
                   onDelete={() => deleteSection(id)}
                   landscape={isLandscape(id, sectionOverrides)}
                   onToggleLandscape={() => toggleLandscape(id)}

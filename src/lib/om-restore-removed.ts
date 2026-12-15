@@ -115,6 +115,22 @@ export function recordRemoved(
 }
 
 /**
+ * The removedAfter record after deleting a made-movable copy: its template section is already hidden, so it
+ * records the row printed just before the copy, and Restore puts the section back there, not at its template place.
+ */
+export function recordRemovedCopy(
+  layout: RestoreLayout,
+  hidden: string[],
+  copy: { id: string; unlockedFrom?: string },
+  prev?: RemovedAfter
+): RemovedAfter | undefined {
+  if (!copy.unlockedFrom) return prev;
+  const rows = sectionRowsInOrder(layout.fixed, layout.customs, layout.numberOverrides, hidden, layout.parentTitles);
+  const i = rows.findIndex((r) => r.id === copy.id);
+  return { ...(prev || {}), [copy.unlockedFrom]: i > 0 ? rows[i - 1].id : '' };
+}
+
+/**
  * The removedUnder record after hiding more sections: each custom section under a row that leaves the
  * page (and under no row that stays) is recorded with the deepest such row. A custom already recorded
  * with a section still removed keeps that record. Returns undefined when nothing is recorded.
@@ -196,7 +212,9 @@ export function restoreRemoved(
   restored: string[];
 } {
   const { fixed, customs, numberOverrides, parentTitles } = layout;
-  const restored = restoreClosure(ids, hiddenIds, fixed);
+  // A template section made movable is in the book as its added copy: nothing to restore.
+  const unlocked = new Set(customs.flatMap((c) => (c.unlockedFrom ? [c.unlockedFrom] : [])));
+  const restored = restoreClosure(ids, hiddenIds.filter((h) => !unlocked.has(h)), fixed);
   const restoredSet = new Set(restored);
   const hidden = hiddenIds.filter((id) => !restoredSet.has(id));
   const current = sectionRowsInOrder(fixed, customs, numberOverrides, hiddenIds, parentTitles);

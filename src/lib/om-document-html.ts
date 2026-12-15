@@ -96,6 +96,7 @@ export interface CustomSec {
   border?: boolean;
   titleRich?: string;
   titleBoldMarks?: boolean;
+  unlockedFrom?: string;
 }
 
 function esc(s: string): string {
@@ -576,7 +577,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     if (s.box || isSoloPage(s)) return;
     noteCovered(s.id);
     printsHere.add(s.id);
-    if (!skipHeading) addHeading(s.level, s.sectionNum, s.title, [s.id]);
+    if (!skipHeading) addHeading(s.level, s.sectionNum, s.title, s.unlockedFrom ? [s.id, s.unlockedFrom] : [s.id]);
     html += renderFiguresHtml(s.id, mediaMap, figureNums, 'before', priorNums);
     if (s.content.trim()) html += bodyPara(s.content, undefined, bodyAlignOf(s.id));
     emitTextBox(s.id);
@@ -937,7 +938,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
         const parts = s.sectionNum.split('.');
         if (s.level !== 1 && parts.length >= 3) {
           const parentNum = parts.slice(0, 2).join('.');
-          const templateParent = templateParentForDisplay(parentNum, baseFixed, overrides, tpl.parentHeadings);
+          const templateParent = templateParentForDisplay(parentNum, baseFixed, overrides, tpl.parentHeadings, Object.values(customSections).flat() as CustomSec[]);
           // The display number names a parent only through its template number, which carries
           // the title, the legend and the parent body. Unrenumbered, the two are the same.
           // Title from the same TOC section list when parentHeadings lacks the key (mismatched outline).

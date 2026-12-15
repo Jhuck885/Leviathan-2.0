@@ -1,6 +1,6 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
 import type { FixedSection, SectionLevel } from './om-template';
-import { changeCustomLevel } from './om-change-level';
+import { changeCustomLevel, customSubsections } from './om-change-level';
 import { zipCustomSections } from './om-custom-buckets';
 import { idsForSectionHide, mergeHidden } from './om-hide-sections';
 import { displayDensifiedFromState, type MajorHeadingInput } from './om-major-headings';
@@ -138,8 +138,28 @@ export function changeLevelShownEdit(
   return changeLevelEdit(state.tpl.fixed, st, opts);
 }
 
-/** Delete a custom section (not a page). */
-export function deleteCustomEdit(fixed: FixedSection[], st: BuilderEditState, opts: { major: number; id: string }): BuilderEdit {
+/**
+ * Delete a custom section (not a page). Deleting a made-movable copy is a template Delete of its row: only that
+ * row goes. The copies under it go back to being template sections (shown, at the numbers they had) under the
+ * parent heading, and the sections the user added stay.
+ */
+export function deleteCustomEdit(
+  fixed: FixedSection[],
+  st: BuilderEditState,
+  opts: { major: number; id: string; parentTitles?: Record<string, string> }
+): BuilderEdit {
+  const target = st.customs.find((s) => s.id === opts.id);
+  if (target?.unlockedFrom) {
+    const back = customSubsections(target, st.customs).filter(
+      (c) => c.unlockedFrom && fixed.find(([id]) => id === c.unlockedFrom)?.[1] === c.level
+    );
+    const gone = new Set([target.id, ...back.map((c) => c.id)]);
+    const shown = new Set(back.map((c) => c.unlockedFrom));
+    const numbers = { ...st.numbers, ...Object.fromEntries(back.map((c) => [c.unlockedFrom as string, c.sectionNum])) };
+    const hidden = st.hidden.filter((id) => !shown.has(id));
+    const flowed = reflowSectionNumbers(fixed, st.customs.filter((s) => !gone.has(s.id)), numbers, hidden, opts.parentTitles);
+    return edit(st, flowed.customs, flowed.numberOverrides, hidden);
+  }
   const result = deleteCustomAndResequence({
     major: opts.major,
     idToDelete: opts.id,

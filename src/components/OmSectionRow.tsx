@@ -44,6 +44,7 @@ export function OmSectionRow({
   showLevel4 = false,
   landscape,
   onRename,
+  onUnlock,
   onDelete,
   deleteLabel = 'Delete section\u2026',
   trailing,
@@ -63,6 +64,8 @@ export function OmSectionRow({
   landscape?: { own: boolean; from: string | null; onToggle: () => void };
   /** The trimmed new title (may be ''; the caller decides what an empty title means). */
   onRename?: (title: string) => void;
+  /** A template section only: turns it into an added section that can move and change level. */
+  onUnlock?: () => void;
   onDelete?: () => void;
   deleteLabel?: string;
   /** After the controls (a major's collapse chevron). */
@@ -105,6 +108,7 @@ export function OmSectionRow({
     onRename
       ? { label: 'Rename', onSelect: startRename }
       : { label: 'Rename', onSelect: () => undefined, disabled: true, reason: 'This section has no title to rename' },
+    ...(onUnlock ? [{ label: 'Make movable', onSelect: onUnlock, title: 'Lets you move this section and change its level' }] : []),
     onDelete
       ? { label: deleteLabel, onSelect: onDelete, danger: true }
       : { label: deleteLabel, onSelect: () => undefined, disabled: true, reason: 'This section can\u2019t be deleted' },

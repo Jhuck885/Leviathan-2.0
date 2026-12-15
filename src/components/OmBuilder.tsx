@@ -85,6 +85,7 @@ import {
 import { applyLocalMediaMirror, saveLocalMediaMirror } from '@/lib/om-local-media';
 import { applyMediaChangeMaterializingGaps } from '@/lib/om-outline-gap-media';
 import { displayDensifiedFromState, notPrintedCustomIds } from '@/lib/om-major-headings';
+import { handBackDeletedUnlocked, unlockConfirmText, unlockedTemplateIds, unlockTemplateSection } from '@/lib/om-unlock-template-section';
 import {
   persistOmDraftLocal,
   isOmAutosaveOn,
@@ -121,7 +122,7 @@ import {
   type SaveResult,
 } from '@/lib/om-save-command';
 import { useSignedInEmail } from '@/lib/om-signed-in';
-import { forgetRemovedCustoms, recordRemoved, recordRemovedUnder, removedItems, restoreRemoved, restoredEdit, restoreUndoAfterSave, restoreUndoStillValid, withRemovedAfter, withRemovedUnder, type RestoreUndoMark } from '@/lib/om-restore-removed';
+import { forgetRemovedCustoms, recordRemoved, recordRemovedCopy, recordRemovedUnder, removedItems, restoreRemoved, restoredEdit, restoreUndoAfterSave, restoreUndoStillValid, withRemovedAfter, withRemovedUnder, type RestoreUndoMark } from '@/lib/om-restore-removed';
 import { markBuilderEdited } from '@/lib/om-builder-edited';
 import { persistableDraftFingerprint } from '@/lib/om-persist-baseline';
 import {
@@ -1562,6 +1563,36 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     );
     markBuilderEdited();
   }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.numbers, sectionOverrides.removedAfter, sectionOverrides.removedUnder]);
+  /** Media map change outside the editor (Make movable, deleting a made-movable copy): state, ref and local mirror. */
+  const replaceMediaMap = useCallback((next: MediaMap) => {
+    mediaMapRef.current = next;
+    setMediaMap(next);
+    try {
+      if (openDocNumber) saveLocalMediaMirror(openDocNumber, next);
+    } catch {
+      // The mirror is a convenience; the draft save still carries the media.
+    }
+  }, [openDocNumber]);
+  const unlockSection = useCallback(
+    (id: string) => {
+      const row = tpl.fixed.find(([fid]) => fid === id);
+      const title = row ? resolveSectionTitle(id, row[3], sectionOverrides) : id;
+      if (!window.confirm(unlockConfirmText(title))) return;
+      const stamp = Date.now().toString(36);
+      const next = unlockTemplateSection({ tpl, customSections, sectionOverrides, fields, mediaMap }, id, (fid) => `c${stamp}${fid}`);
+      if ('refused' in next) {
+        window.alert(`Can't make "${title}" movable: ${next.refused}`);
+        return;
+      }
+      markBuilderEdited();
+      setHiddenSectionIds(next.sectionOverrides.hidden);
+      replaceMediaMap(next.mediaMap);
+      setCustomSections(next.customSections);
+      setSectionOverrides(next.sectionOverrides);
+    },
+    [tpl, customSections, sectionOverrides, fields, mediaMap, replaceMediaMap]
+  );
+
   const hideIds = useCallback((ids: string[]) => {
     const st = builderEditState(customSections, { numbers: sectionOverrides.numbers, hidden: sectionOverrides.hidden });
     const e = hideSectionsEdit(tpl, st, ids);
@@ -1620,8 +1651,9 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       const num = id.startsWith('parent:') ? id.slice(7) : id.replace(/^s/, '').replace(/_/g, '.');
       return resolveSectionTitle(id, tpl.parentHeadings[num] || `Section ${num}`, named);
     };
-    return removedItems(tpl.fixed, sectionOverrides.hidden, titleOf);
-  }, [tpl, sectionOverrides.hidden, sectionOverrides.titles]);
+    const unlocked = unlockedTemplateIds(customSections);
+    return removedItems(tpl.fixed, sectionOverrides.hidden.filter((h) => !unlocked.has(h)), titleOf);
+  }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.titles]);
   const toggleMajor = (n: number) => setOpenMajors((prev) => ({ ...prev, [n]: !prev[n] }));
   const toggleSub = (key: string) => setOpenSubs((prev) => ({ ...prev, [key]: !prev[key] }));
 
@@ -1743,12 +1775,26 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         });
         return;
       }
-      const e = deleteCustomEdit(tpl.fixed, builderEditState(customSections, { numbers: sectionOverrides.numbers, hidden: sectionOverrides.hidden }), { major, id });
+      const st = builderEditState(customSections, { numbers: sectionOverrides.numbers, hidden: sectionOverrides.hidden });
+      const e = deleteCustomEdit(tpl.fixed, st, { major, id, parentTitles: tpl.parentHeadings });
       markBuilderEdited();
       setCustomSections((prev) => zipBuilderEdit(prev, e, tpl.fixed));
-      setSectionOverrides((prev) => ({ ...prev, numbers: e.numbers }));
+      // A made-movable copy hands its text, title and pictures back to its template section, which Restore removed brings back.
+      const back = handBackDeletedUnlocked(Object.values(customSections).flat(), e.customs, { fields, mediaMap, titles: sectionOverrides.titles });
+      if (back) {
+        setFields(back.fields);
+        replaceMediaMap(back.mediaMap);
+      }
+      // A deleted copy is a template Delete of its row: Restore puts it back where the copy sat.
+      const removedAfter = hit?.unlockedFrom
+        ? recordRemovedCopy({ fixed: tpl.fixed, customs: st.customs, numberOverrides: st.numbers, parentTitles: tpl.parentHeadings }, st.hidden, hit, sectionOverrides.removedAfter)
+        : sectionOverrides.removedAfter;
+      if (e.hidden !== st.hidden) setHiddenSectionIds(e.hidden);
+      setSectionOverrides((prev) =>
+        withRemovedAfter({ ...prev, numbers: e.numbers, hidden: e.hidden, ...(back ? { titles: back.titles } : {}) }, removedAfter)
+      );
     },
-    [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden]
+    [tpl.fixed, tpl.parentHeadings, customSections, sectionOverrides.numbers, sectionOverrides.hidden, sectionOverrides.titles, sectionOverrides.removedAfter, fields, mediaMap, replaceMediaMap]
   );
 
   const handleMoveCustom = useCallback(
@@ -2047,6 +2093,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       hideIds={hideIds}
       renameSection={renameSection}
       deleteSection={deleteSection}
+      unlockSection={unlockSection}
       removedItems={removedSectionItems}
       restoreSections={restoreSections}
       restoredAll={restoreAllUndo ? { count: restoreAllUndo.count, onUndo: undoRestoreAll } : undefined}

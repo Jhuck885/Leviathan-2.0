@@ -120,11 +120,9 @@ export function CustomSectionsBlock({
   function handleDelete(id: string) {
     const target = sections.find((s) => s.id === id);
     if (!target) return;
-    const childCount =
-      target.level === 2 || target.level === 3
-        ? sections.filter((s) => s.sectionNum.startsWith(target.sectionNum + '.')).length
-        : 0;
-    const msg = deleteSectionConfirmText(numOf(target), target.title, childCount);
+    const under = target.level === 2 || target.level === 3 ? sections.filter((s) => s.sectionNum.startsWith(target.sectionNum + '.')) : [];
+    const gone = target.unlockedFrom ? [] : under;
+    const msg = deleteSectionConfirmText(numOf(target), target.title, gone.length, under.length - gone.length);
     if (!window.confirm(msg)) return;
     if (onDeleteCustom) onDeleteCustom(id);
     else onChange(sections.filter((s) => s.id !== id));
