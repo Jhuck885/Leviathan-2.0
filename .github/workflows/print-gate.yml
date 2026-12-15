@@ -1,0 +1,42 @@
+name: print-gate
+
+# Every book's print (TOC, body headings, order, section text) on the PR head vs the base branch.
+# Fails on any change not listed in print-gate.expected.json. Synthetic books always run. The real
+# books run when the repo secret LEV2_PRINT_GATE_DATABASE_URL (a read-only Postgres URL) is set.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  print-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Print gate (synthetic books)
+        run: bash scripts/print-gate.sh --synthetic origin/${{ github.base_ref }}
+      - name: Read the real books (read-only)
+        id: books
+        env:
+          DB_URL: ${{ secrets.LEV2_PRINT_GATE_DATABASE_URL }}
+        run: |
+          if [ -z "$DB_URL" ]; then
+            echo "::notice::LEV2_PRINT_GATE_DATABASE_URL is not set: real books skipped"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -At -c 'SET default_transaction_read_only = on; SELECT coalesce(json_agg(t), '"'"'[]'"'"') FROM (SELECT id, "documentNumber", ctx, fields, "customSections", "mediaMap", cover, "revisionRows", "createdAt", "updatedAt" FROM "OmManualDraft" ORDER BY id) t' > "$RUNNER_TEMP/drafts.json"
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+      - name: Print gate (real books)
+        if: steps.books.outputs.ok == 'true'
+        run: bash scripts/print-gate.sh "$RUNNER_TEMP/drafts.json" origin/${{ github.base_ref }}
