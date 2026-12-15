@@ -171,7 +171,7 @@ function register(n: string, projectType: string) {
 
 /** Stored as it is in production: the outline it was built on, one section removed, one added. */
 function storeSource(c: Case, n: string) {
-  const ctx = { docType: 'OMM', ...c.ctx, documentNumber: n };
+  const ctx: Record<string, unknown> = { docType: 'OMM', ...c.ctx, documentNumber: n };
   const tpl = getOmTemplate(String(ctx.projectType), ctx as never);
   const hide = tpl.fixed.filter(([, level]) => level >= 2)[1]?.[0];
   const e = hide ? hideSectionsEdit(tpl, builderEditState({}, {}), [hide]) : { numbers: {}, hidden: [] as string[] };
@@ -208,7 +208,7 @@ describe.each(CASES)('$name keeps its outline', (c) => {
     const want = outline(src);
     const wantId = identity(src);
 
-    const { id: _id, createdAt: _c, updatedAt: _u, ...body } = src;
+    const body = { documentNumber: src.documentNumber, ctx: src.ctx, fields: src.fields, customSections: src.customSections, mediaMap: {}, cover: {}, revisionRows: [] };
     expect((await SAVE(req('http://localhost/api/drafts', { ...body, fields: { ...body.fields, s1: 'Saved again.' } }))).status, 'save').toBe(200);
     expect(identity(stored(n)), 'save: identity').toEqual(wantId);
     expect(outline(stored(n)), 'save: print').toBe(want);
