@@ -29,6 +29,7 @@ else {
     fail('drafts file unreadable (' + (e instanceof Error ? e.name : typeof e) + ')');
   }
   if (!Array.isArray(rows!)) fail('drafts file is not a list');
+  if (rows!.some((r) => !r || typeof r !== 'object' || Array.isArray(r))) fail('drafts file has a row that is not a book');
 }
 let excluded = 0;
 if (excludePath !== undefined) {
