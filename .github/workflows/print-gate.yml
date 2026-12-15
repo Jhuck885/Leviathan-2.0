@@ -1,11 +1,12 @@
 name: print-gate
 
-# Every book's print (TOC, body headings, order, section text) on the PR head vs the base branch.
-# Fails on any change not listed in print-gate.expected.json. Synthetic books always run. The real
-# books run when the repo secret LEV2_PRINT_GATE_DATABASE_URL (a read-only Postgres URL) is set.
+# Every book's print (front matter, TOC, body headings, order, section text) on the PR head vs the
+# base branch. Fails on any change not waived in print-gate.expected.json. Runs on PRs into any
+# branch. Synthetic books always run. The real books run when the repo secret
+# LEV2_PRINT_GATE_DATABASE_URL (a read-only Postgres URL) is set, minus the books in
+# print-gate.excluded.json; if that list is missing the real books are not read.
 on:
   pull_request:
-    branches: [main]
 
 permissions:
   contents: read
@@ -24,10 +25,10 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Every builder through new, save, reopen, copy, Save As, revise and restore
-        run: npx vitest run src/__tests__/om-builder-flows-print.test.ts src/__tests__/print-outline-gate.test.ts
+        run: npx vitest run src/__tests__/om-builder-flows-print.test.ts src/__tests__/om-cross-division-flows-print.test.ts src/__tests__/print-outline-gate.test.ts
       - name: Print gate (synthetic books)
         run: bash scripts/print-gate.sh --synthetic origin/${{ github.base_ref }}
-      - name: Read the real books (read-only)
+      - name: Read the real books (read-only, excluded books left out)
         id: books
         env:
           DB_URL: ${{ secrets.LEV2_PRINT_GATE_DATABASE_URL }}
@@ -37,8 +38,13 @@ jobs:
             echo "ok=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -At -c 'SET default_transaction_read_only = on; SELECT coalesce(json_agg(t), '"'"'[]'"'"') FROM (SELECT id, "documentNumber", ctx, fields, "customSections", "mediaMap", cover, "revisionRows", "createdAt", "updatedAt" FROM "OmManualDraft" ORDER BY id) t' > "$RUNNER_TEMP/drafts.json"
+          if [ ! -s print-gate.excluded.json ]; then
+            echo "::error::print-gate.excluded.json is missing: real books not read"
+            exit 1
+          fi
+          query=$(node scripts/print-gate-real-query.mjs print-gate.excluded.json) || exit 1
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -At -c "$query" > "$RUNNER_TEMP/drafts.json"
           echo "ok=true" >> "$GITHUB_OUTPUT"
       - name: Print gate (real books)
         if: steps.books.outputs.ok == 'true'
-        run: bash scripts/print-gate.sh "$RUNNER_TEMP/drafts.json" origin/${{ github.base_ref }}
+        run: bash scripts/print-gate.sh "$RUNNER_TEMP/drafts.json" origin/${{ github.base_ref }} --real

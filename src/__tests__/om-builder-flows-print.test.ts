@@ -138,7 +138,7 @@ import type { CustomSection } from '@/components/OmSectionInsert';
  * Every O&M builder through every flow that sets or keeps a book's outline: new (Register & Open),
  * save, reopen, copy to a new number, Save As, issue next revision, restore a removed section.
  * Each must print the source book's TOC and body headings in the same order with the same numbers.
- * 2026-12-15: FLOBOY-CORTEX REV0.4 was issued on another outline and printed out of order.
+ * 2026-12-15: A revision of a book on another division's outline was issued on another outline and printed out of order.
  */
 type Builder = { name: string; division: string; ctx: Record<string, unknown>; kind?: string };
 const BUILDERS: Builder[] = [

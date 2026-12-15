@@ -1,0 +1,25 @@
+{
+  "note": "Books the real-books print gate never reads. Excluded by id in the SELECT and again by the snapshot script. Fail closed: if this file is missing or empty, the real-books step does not run.",
+  "ids": [
+    "cmvsuuipk0001l108vkf2eb44",
+    "cmwwbcftd0002l407i6k91g9s",
+    "cmx9dgw3s0006l908j15izln9",
+    "cmxorv6e00001l808io9d7uaa",
+    "cmvgz1fib0000l608bz18teh5",
+    "UNNUMBERED-2vdxj3qspqwlnh8dmgpe",
+    "cmvfpdjaf0001ia08z8yh8xh3",
+    "cmvfpd9ei0000ia08jkflr9df",
+    "cmxf0arok0002l008rnbewy2b",
+    "cmxf8uxhk0002l208zsbzcj5p",
+    "cmsruabr70001la04apht0jw9",
+    "cmwjt0avk0005jq07cilz8gb6",
+    "cmwtdhm4p0004i408zgviuygz",
+    "cmwf4rn9v0001jt0898xzfsui",
+    "cmxhyxwv50001l507vtvt0ixh",
+    "cmwf9pyu40001l208fdlm74zx",
+    "cmxnhqucg0000l808ws2y6jhf"
+  ],
+  "keys": ["UNNUMBERED-cnztfb3wvftg6ete7ccg", "UNNUMBERED-2vdxj3qspqwlnh8dmgpe"],
+  "numberContains": ["CORTEX", "FB-CTX", "0562", "SNDL", "PLAYA 3", "DEXTECH", "GRIFFITH PARK", "COCO POINT"],
+  "numberContainsNotOceans": ["OCEAN CLUB"]
+}
