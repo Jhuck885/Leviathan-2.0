@@ -23,6 +23,8 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
+      - name: Every builder through new, save, reopen, copy, Save As, revise and restore
+        run: npx vitest run src/__tests__/om-builder-flows-print.test.ts src/__tests__/print-outline-gate.test.ts
       - name: Print gate (synthetic books)
         run: bash scripts/print-gate.sh --synthetic origin/${{ github.base_ref }}
       - name: Read the real books (read-only)
