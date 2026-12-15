@@ -115,6 +115,22 @@ export function recordRemoved(
 }
 
 /**
+ * The removedAfter record after deleting a made-movable copy: its template section is already hidden, so it
+ * records the row printed just before the copy, and Restore puts the section back there, not at its template place.
+ */
+export function recordRemovedCopy(
+  layout: RestoreLayout,
+  hidden: string[],
+  copy: { id: string; unlockedFrom?: string },
+  prev?: RemovedAfter
+): RemovedAfter | undefined {
+  if (!copy.unlockedFrom) return prev;
+  const rows = sectionRowsInOrder(layout.fixed, layout.customs, layout.numberOverrides, hidden, layout.parentTitles);
+  const i = rows.findIndex((r) => r.id === copy.id);
+  return { ...(prev || {}), [copy.unlockedFrom]: i > 0 ? rows[i - 1].id : '' };
+}
+
+/**
  * The removedUnder record after hiding more sections: each custom section under a row that leaves the
  * page (and under no row that stays) is recorded with the deepest such row. A custom already recorded
  * with a section still removed keeps that record. Returns undefined when nothing is recorded.

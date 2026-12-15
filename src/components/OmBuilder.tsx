@@ -122,7 +122,7 @@ import {
   type SaveResult,
 } from '@/lib/om-save-command';
 import { useSignedInEmail } from '@/lib/om-signed-in';
-import { forgetRemovedCustoms, recordRemoved, recordRemovedUnder, removedItems, restoreRemoved, restoredEdit, restoreUndoAfterSave, restoreUndoStillValid, withRemovedAfter, withRemovedUnder, type RestoreUndoMark } from '@/lib/om-restore-removed';
+import { forgetRemovedCustoms, recordRemoved, recordRemovedCopy, recordRemovedUnder, removedItems, restoreRemoved, restoredEdit, restoreUndoAfterSave, restoreUndoStillValid, withRemovedAfter, withRemovedUnder, type RestoreUndoMark } from '@/lib/om-restore-removed';
 import { markBuilderEdited } from '@/lib/om-builder-edited';
 import { persistableDraftFingerprint } from '@/lib/om-persist-baseline';
 import {
@@ -1775,7 +1775,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         });
         return;
       }
-      const e = deleteCustomEdit(tpl.fixed, builderEditState(customSections, { numbers: sectionOverrides.numbers, hidden: sectionOverrides.hidden }), { major, id });
+      const st = builderEditState(customSections, { numbers: sectionOverrides.numbers, hidden: sectionOverrides.hidden });
+      const e = deleteCustomEdit(tpl.fixed, st, { major, id, parentTitles: tpl.parentHeadings });
       markBuilderEdited();
       setCustomSections((prev) => zipBuilderEdit(prev, e, tpl.fixed));
       // A made-movable copy hands its text, title and pictures back to its template section, which Restore removed brings back.
@@ -1784,9 +1785,16 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         setFields(back.fields);
         replaceMediaMap(back.mediaMap);
       }
-      setSectionOverrides((prev) => ({ ...prev, numbers: e.numbers, ...(back ? { titles: back.titles } : {}) }));
+      // A deleted copy is a template Delete of its row: Restore puts it back where the copy sat.
+      const removedAfter = hit?.unlockedFrom
+        ? recordRemovedCopy({ fixed: tpl.fixed, customs: st.customs, numberOverrides: st.numbers, parentTitles: tpl.parentHeadings }, st.hidden, hit, sectionOverrides.removedAfter)
+        : sectionOverrides.removedAfter;
+      if (e.hidden !== st.hidden) setHiddenSectionIds(e.hidden);
+      setSectionOverrides((prev) =>
+        withRemovedAfter({ ...prev, numbers: e.numbers, hidden: e.hidden, ...(back ? { titles: back.titles } : {}) }, removedAfter)
+      );
     },
-    [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden, sectionOverrides.titles, fields, mediaMap, replaceMediaMap]
+    [tpl.fixed, tpl.parentHeadings, customSections, sectionOverrides.numbers, sectionOverrides.hidden, sectionOverrides.titles, sectionOverrides.removedAfter, fields, mediaMap, replaceMediaMap]
   );
 
   const handleMoveCustom = useCallback(

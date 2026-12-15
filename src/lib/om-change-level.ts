@@ -38,16 +38,6 @@ export function customSubsections(target: CustomSection, customs: CustomSection[
 }
 
 
-/**
- * The added sections a delete of `target` takes with it: every numbered section under it, except that deleting a
- * made-movable copy (unlockedFrom) takes only the copies under it, as deleting its template section would. The
- * sections the user added themselves stay.
- */
-export function deletedWithSection(target: CustomSection, customs: CustomSection[]): CustomSection[] {
-  const under = customSubsections(target, customs);
-  return target.unlockedFrom ? under.filter((s) => s.unlockedFrom) : under;
-}
-
 /** Singular/plural copy for one or more subsections that move with a level change. */
 export function subsectionMoveText(count: number, dir: 'up' | 'down'): string {
   if (count === 1) return `Its subsection moves with it, one level ${dir}, and keeps its text.`;
@@ -68,7 +58,7 @@ export function subsectionRefuseClause(count: number, kind: 'level-1' | 'too-dee
 }
 
 export function deleteSectionConfirmText(num: string, title: string, childCount: number, keptCount = 0): string {
-  const kept = keptCount > 0 ? ` The ${keptCount === 1 ? 'section' : `${keptCount} sections`} you added under it stay${keptCount === 1 ? 's' : ''}.` : '';
+  const kept = keptCount > 0 ? ` ${keptCount === 1 ? 'Its subsection stays' : `Its ${keptCount} subsections stay`}.` : '';
   if (childCount <= 0) return `Delete section ${num} "${title}"? TOC and numbering will update.${kept}`;
   if (childCount === 1) return `Delete section ${num} "${title}" and its subsection? TOC and numbering will update.${kept}`;
   return `Delete section ${num} "${title}" and ${childCount} subsections? TOC and numbering will update.${kept}`;
