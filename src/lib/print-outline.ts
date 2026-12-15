@@ -84,7 +84,7 @@ const SYNTHETIC: [string, Record<string, unknown>, Record<string, unknown>?][] =
       projectType: 'TRT',
       wetTemplateId: 'plh-goby',
       sectionOverrides: {
-        hidden: ['s1_5', 's1_6'],
+        hidden: ['s1_2'],
         titles: { s1_3: 'Safety Information', s1_3_1: 'Personal Protective Equipment (PPE)', s1_4: 'Standard System Components' },
         numbers: { 'parent:1.3': '1.4', s1_3_1: '1.4.1', s1_3_2: '1.4.2' },
         removedAfter: {},

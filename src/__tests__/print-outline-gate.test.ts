@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { isExcludedBook, outlineOfBook, printOutline, syntheticBooks } from '@/lib/print-outline';
 import { compareOutlines } from '../../scripts/print-gate-compare.mjs';
+import { exclusionListProblem } from '../../scripts/print-gate-exclusion.mjs';
 
 const sha = (v: unknown) => createHash('sha256').update(JSON.stringify(v ?? null)).digest('hex');
 
@@ -47,17 +48,51 @@ describe('printOutline', () => {
     const row = syntheticBooks().find((r) => r.documentNumber === 'FLOBOY-GATE-XDIV-OMM-REV0.3')!;
     const o = outlineOfBook(row);
     if (!('toc' in o)) throw new Error(o.error);
-    expect(o.toc).toContain('1.2 Disclaimer and Limitations');
+    expect(o.toc.some((l) => l.endsWith(' Required Safety Apparel'))).toBe(true);
     expect(o.toc.some((l) => l.endsWith(' Personal Protective Equipment (PPE)'))).toBe(true);
     expect(o.toc.filter((l) => l.includes('Safety Information'))).toHaveLength(1);
+  });
+
+  it('hides a section that prints in the cross-division synthetic book, so the TOC changes', () => {
+    const row = syntheticBooks().find((r) => r.documentNumber === 'FLOBOY-GATE-XDIV-OMM-REV0.3')!;
+    const ctx = row.ctx as { sectionOverrides: { hidden: string[] } };
+    expect(ctx.sectionOverrides.hidden.length).toBeGreaterThan(0);
+    const shown = outlineOfBook({ ...row, ctx: { ...ctx, sectionOverrides: { ...ctx.sectionOverrides, hidden: [] } } });
+    const hidden = outlineOfBook(row);
+    if (!('toc' in shown) || !('toc' in hidden)) throw new Error('did not render');
+    expect(hidden.toc).not.toEqual(shown.toc);
+    expect(hidden.toc.length).toBeLessThan(shown.toc.length);
   });
 });
 
 describe('exclusion list', () => {
   const list = JSON.parse(fs.readFileSync('print-gate.excluded.json', 'utf8'));
 
-  it('lists ids and is not empty', () => {
-    expect(Array.isArray(list.ids) && list.ids.length > 0).toBe(true);
+  it('lists every off-limits book by id, the Sandals rows by id, and the required patterns', () => {
+    const forbidden11 = [
+      'cmxdj5nou0001l507ubv0c4du',
+      'cmvjxhbgo000fjy08ly1g87bi',
+      'cmvposv1f000dl208utp7m9s5',
+      'cmvqqxj0f0001ld07jb6ddlbl',
+      'cmvqqzs7e0003ld07crquerqy',
+      'cmwmicggv0000l608gtwikoin',
+      'cmvfpdjaf0001ia08z8yh8xh3',
+      'cmvgz1fib0000l608bz18teh5',
+      'cmvsuuipk0001l108vkf2eb44',
+      'cmwwbcftd0002l407i6k91g9s',
+      'cmx9dgw3s0006l908j15izln9',
+    ];
+    const sandals = ['cmxf0arok0002l008rnbewy2b', 'cmxf8uxhk0002l208zsbzcj5p'];
+    for (const id of [...forbidden11, ...sandals]) expect(list.ids, id).toContain(id);
+    expect(forbidden11).toHaveLength(11);
+    for (const p of ['CORTEX', 'FB-CTX', '0562']) expect(list.numberContains).toContain(p);
+    expect(exclusionListProblem(list)).toBeNull();
+  });
+
+  it('refuses a list that drops a required id or pattern', () => {
+    expect(exclusionListProblem({ ...list, ids: list.ids.filter((id: string) => id !== 'cmvqqzs7e0003ld07crquerqy') })).not.toBeNull();
+    expect(exclusionListProblem({ ...list, numberContains: ['0562'] })).not.toBeNull();
+    expect(exclusionListProblem({ ids: ['one'] })).not.toBeNull();
   });
 
   it('excludes listed ids, listed keys and matching numbers, but not Oceans Club', () => {
