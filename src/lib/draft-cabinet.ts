@@ -369,6 +369,8 @@ export type SaveBookOptions = {
    * replace projectType or drop a template id because the new number is another division.
    */
   keepSourceOutline?: boolean;
+  /** Issue next revision: the new number is the same book, so its division and template ids stay the parent's. */
+  revisionOfStoredBook?: boolean;
 };
 
 export async function saveBook(email: string, body: Record<string, unknown>, opts: SaveBookOptions = {}) {
@@ -422,10 +424,11 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
     body = { ...body, ctx: nextCtx };
   }
   // A new book takes its division from its own number or register row, never from the context the
-  // browser had last (new book, Register & Open, Save As, a revision's first save, import).
+  // browser had last (new book, Register & Open, Save As, import). A revision keeps its parent's
+  // division and template ids as stored (FLOBOY-CORTEX REV0.4 lost its WET outline, 2026-12-15).
   // An exact copy is the exception: its outline is the source book's, including when the new
   // number is another division.
-  if (opts.createOnly || !(await storedBook())) {
+  if (!opts.revisionOfStoredBook && (opts.createOnly || !(await storedBook()))) {
     const ctx = body.ctx && typeof body.ctx === 'object' && !Array.isArray(body.ctx) ? (body.ctx as Record<string, unknown>) : {};
     const own = withOwnDivision(ctx, documentNumber, register.entry?.projectType, opts.keepSourceOutline === true);
     if (own !== ctx) body = { ...body, ctx: own };
@@ -1051,7 +1054,7 @@ export async function copyBookForward(opts: {
     const shown = revisionHistoryTable(Array.isArray(current.revisionRows) ? (current.revisionRows as RevisionRow[]) : [], cover);
     body.cover = withRevisionTable(cover, appendRevisionRows(shown, [issued], cover));
   }
-  const saved = await saveBook(opts.email, body, { keepSourceOutline: prevCtx.sourceOutline === true });
+  const saved = await saveBook(opts.email, body, { revisionOfStoredBook: true });
   // The number the source book is saved under (Drive can load it from another spelling).
   const sourceNumber = String(current.documentNumber ?? '').trim() || from;
   return { ...saved, ctx: nextCtx, sourceNumber };
