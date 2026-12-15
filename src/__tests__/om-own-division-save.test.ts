@@ -350,6 +350,29 @@ describe('issuing the next revision keeps an exact copy\'s outline', () => {
     expect(reg.entries.find((e) => e.documentNumber === openPs)?.projectType).toBe('PS');
   });
 
+  it('a FloBoy-numbered book on the WET outline revises on that outline, not the FloBoy one', async () => {
+    // FLOBOY-CORTEX-OMM-REV0.3 is stored TRT / plh-goby under a FloBoy number and register row.
+    const from = 'FLOBOY-CORTEX-OMM-REV0.3';
+    const to = 'FLOBOY-CORTEX-OMM-REV0.4';
+    register(from, 'FB', 'FB|Cortex|OMM');
+    db.rows.set(from, {
+      id: 'r-cortex',
+      documentNumber: from,
+      templateId: 'plh-goby',
+      ctx: { documentNumber: from, projectType: 'TRT', wetTemplateId: 'plh-goby', docType: 'OMM', sectionOverrides: HIDDEN_DISCLAIMER },
+      customSections: { 1: [SITE_NOTES] },
+      fields: { s1: 'WET text' },
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const res = await REVISE(req('http://localhost/api/drafts/revise', { from, revision: '0.4', ctx: {} }));
+    expect(res.status).toBe(200);
+    const stored = row(to);
+    expect(stored?.ctx).toMatchObject({ projectType: 'TRT', wetTemplateId: 'plh-goby' });
+    expect(stored?.templateId).toBe('plh-goby');
+    expect(reopenedOutline(stored as never).safety).toBe(reopenedOutline(db.rows.get(from) as never).safety);
+  });
+
   it('a plain TRT book and a plain PS book revise on their own outline', async () => {
     const trtId = parseDocumentNumber(TRT_PLAIN);
     register(TRT_PLAIN, 'TRT', trtId?.baseKey || 'TRT|9999997|OMM');
