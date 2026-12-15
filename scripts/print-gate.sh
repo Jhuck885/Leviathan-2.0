@@ -4,7 +4,8 @@
 # print-gate.expected.json.
 #   scripts/print-gate.sh <--synthetic | drafts.json> [base-ref] [--real]   (default base ref: origin/main)
 # --real: drafts.json holds real books; books on the exclusion list are left out, and the run stops if
-# the list is missing or incomplete, or if no book is left.
+# the list is missing or incomplete, or if no book is left. The exclusion list is the union of the
+# base ref's list and this checkout's.
 # The base ref owns the reader, the checker, the expected file and (real mode) the exclusion list, so a
 # PR cannot grade itself by changing them. Until the base has the gate, this checkout's copies are used.
 # Run from the repo root after npm ci.
@@ -40,6 +41,9 @@ if [ "$real" = "--real" ]; then
     echo "print gate: exclusion list from $ref"
   fi
   if [ ! -s "$list" ]; then echo "print gate: exclusion list missing; real books not run"; exit 1; fi
+  # Union with this checkout's list, so an exclusion added in this push applies in this push (S13).
+  node "$root/scripts/print-gate-exclusion-union.mjs" "$list" "$root/print-gate.excluded.json" "$work/excluded-union.json" || { echo "print gate: exclusion list unusable; real books not run"; exit 1; }
+  list="$work/excluded-union.json"
   exclude_base=(--exclude "$list")
   exclude_head=(--exclude "$list")
 fi

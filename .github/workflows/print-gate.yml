@@ -3,9 +3,17 @@ name: print-gate
 # Every book's print (front matter, TOC, body headings, order, section text) on the PR head vs the
 # base branch. Fails on any change not waived in print-gate.expected.json.
 # Pull requests into any branch: the flow tests and the synthetic gate. No database secret is used.
-# Push to main (after merge): also the real books, when the repo secret LEV2_PRINT_GATE_DATABASE_URL
+# Push to main (after merge): also the real books, when the secret LEV2_PRINT_GATE_DATABASE_URL
 # (a read-only Postgres URL) is set, compared with the commit before the push, minus the books on the
 # exclusion list. A missing or incomplete list means the real books are not read.
+#
+# VERT sets this up, once, before the real-book step can run:
+#   1. Settings > Environments > New environment "print-gate-main". Under Deployment branches and
+#      tags choose "Selected branches" and add only "main".
+#   2. Add LEV2_PRINT_GATE_DATABASE_URL as a secret of that environment, not as a repo secret.
+#      A pull_request run never uses the environment, so PR code cannot read the secret.
+# The real-book job runs only on push to main and only in that environment. Until the environment
+# and its secret exist, the job runs without the secret and skips the real books.
 on:
   pull_request:
   push:
@@ -30,10 +38,26 @@ jobs:
       - name: Every builder through new, save, reopen, copy, Save As, revise and restore
         run: npx vitest run src/__tests__/om-builder-flows-print.test.ts src/__tests__/om-cross-division-flows-print.test.ts src/__tests__/print-outline-gate.test.ts
       - name: Print gate (synthetic books)
-        run: bash scripts/print-gate.sh --synthetic ${{ github.event_name == 'push' && 'HEAD~1' || format('origin/{0}', github.base_ref) }}
-      - name: Read the real books (read-only, excluded books left out, push to main only)
+        env:
+          BASE_REF: ${{ github.event_name == 'push' && 'HEAD~1' || format('origin/{0}', github.base_ref) }}
+        run: bash scripts/print-gate.sh --synthetic "$BASE_REF"
+
+  print-gate-real:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment: print-gate-main
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Read the real books (read-only, excluded books left out)
         id: books
-        if: github.event_name == 'push'
         env:
           DB_URL: ${{ secrets.LEV2_PRINT_GATE_DATABASE_URL }}
         run: |
@@ -42,14 +66,16 @@ jobs:
             echo "ok=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          list=print-gate.excluded.json
+          old="$RUNNER_TEMP/excluded-old.json"
           if git cat-file -e HEAD~1:print-gate.excluded.json 2>/dev/null; then
-            git show HEAD~1:print-gate.excluded.json > "$RUNNER_TEMP/excluded.json"
-            list="$RUNNER_TEMP/excluded.json"
+            git show HEAD~1:print-gate.excluded.json > "$old"
+          else
+            rm -f "$old"
           fi
-          query=$(node scripts/print-gate-real-query.mjs "$list") || exit 1
+          node scripts/print-gate-exclusion-union.mjs "$old" print-gate.excluded.json "$RUNNER_TEMP/excluded.json"
+          query=$(node scripts/print-gate-real-query.mjs "$RUNNER_TEMP/excluded.json") || exit 1
           psql "$DB_URL" -v ON_ERROR_STOP=1 -At -c "$query" > "$RUNNER_TEMP/drafts.json"
           echo "ok=true" >> "$GITHUB_OUTPUT"
       - name: Print gate (real books)
-        if: github.event_name == 'push' && steps.books.outputs.ok == 'true'
+        if: steps.books.outputs.ok == 'true'
         run: bash scripts/print-gate.sh "$RUNNER_TEMP/drafts.json" HEAD~1 --real
