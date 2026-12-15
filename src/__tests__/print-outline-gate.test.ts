@@ -89,6 +89,14 @@ describe('exclusion list', () => {
     expect(exclusionListProblem(list)).toBeNull();
   });
 
+  it('pins the exact set: removing any id, key or pattern fails', () => {
+    const sorted = (xs: string[]) => [...xs].sort();
+    expect(sorted(list.ids)).toEqual(sorted(["cmxdj5nou0001l507ubv0c4du", "cmvjxhbgo000fjy08ly1g87bi", "cmvposv1f000dl208utp7m9s5", "cmvqqxj0f0001ld07jb6ddlbl", "cmvqqzs7e0003ld07crquerqy", "cmwmicggv0000l608gtwikoin", "cmvfpdjaf0001ia08z8yh8xh3", "cmvgz1fib0000l608bz18teh5", "cmvsuuipk0001l108vkf2eb44", "cmwwbcftd0002l407i6k91g9s", "cmx9dgw3s0006l908j15izln9", "cmxorv6e00001l808io9d7uaa", "cmvfpd9ei0000ia08jkflr9df", "cmxf0arok0002l008rnbewy2b", "cmxf8uxhk0002l208zsbzcj5p", "cmsruabr70001la04apht0jw9", "cmwjt0avk0005jq07cilz8gb6", "cmwtdhm4p0004i408zgviuygz", "cmwf4rn9v0001jt0898xzfsui", "cmxhyxwv50001l507vtvt0ixh", "cmwf9pyu40001l208fdlm74zx", "cmxnhqucg0000l808ws2y6jhf"]));
+    expect(sorted(list.keys)).toEqual(sorted(["UNNUMBERED-cnztfb3wvftg6ete7ccg", "UNNUMBERED-2vdxj3qspqwlnh8dmgpe"]));
+    expect(sorted(list.numberContains)).toEqual(sorted(["CORTEX", "FB-CTX", "0562", "SNDL", "PLAYA 3", "DEXTECH", "GRIFFITH PARK", "COCO POINT"]));
+    expect(sorted(list.numberContainsNotOceans)).toEqual(sorted(["OCEAN CLUB"]));
+  });
+
   it('refuses a list that drops a required id or pattern', () => {
     expect(exclusionListProblem({ ...list, ids: list.ids.filter((id: string) => id !== 'cmvqqzs7e0003ld07crquerqy') })).not.toBeNull();
     expect(exclusionListProblem({ ...list, numberContains: ['0562'] })).not.toBeNull();
