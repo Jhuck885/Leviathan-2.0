@@ -75,7 +75,9 @@ describe('OmBuilder restoreSections wiring', () => {
   const body = src.slice(i, src.indexOf('\n  const ', i + 1));
   it('zips the restore with zipBuilderEdit and the numbers / hidden ids from before it', () => {
     expect(i).toBeGreaterThan(-1);
-    expect(body).toContain('restoredEdit({ numbers: sectionOverrides.numbers || {}, hidden: sectionOverrides.hidden }, res)');
-    expect(body).toContain('zipBuilderEdit(cur, e, tpl.fixed)');
+    expect(body).toContain('restoreBookSections(');
+    const lib = readFileSync(join(process.cwd(), 'src/lib/om-unlock-template-section.ts'), 'utf8');
+    expect(lib).toContain('restoredEdit({ numbers: o.numbers || {}, hidden: o.hidden }, res)');
+    expect(lib).toContain('zipBuilderEdit(book.customSections, e, tpl.fixed)');
   });
 });

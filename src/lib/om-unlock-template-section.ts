@@ -1,7 +1,16 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
-import { builderEditState, hideSectionsEdit, zipBuilderEdit } from './om-builder-edits';
+import { addCustomEdit, builderEditState, deleteCustomEdit, hideSectionsEdit, zipBuilderEdit } from './om-builder-edits';
 import { displayDensifiedFromState, type MajorHeadingInput } from './om-major-headings';
 import type { MediaMap } from './om-media';
+import {
+  recordRemoved,
+  recordRemovedCopy,
+  recordRemovedUnder,
+  restoredEdit,
+  restoreRemoved,
+  withRemovedAfter,
+  withRemovedUnder,
+} from './om-restore-removed';
 import { resolveSectionTitle, type SectionOverrides } from './om-section-overrides';
 import type { SectionLevel } from './om-template';
 
@@ -131,4 +140,122 @@ export function handBackDeletedUnlocked(
     next = handBackUnlocked(s, next || state) || next;
   });
   return next;
+}
+
+/** What a delete or a restore changes in the book: the added sections, the overrides, the text and the pictures. */
+export type BookEdit = Unlocked & { fields: Record<string, string> };
+
+/**
+ * Deleting an added section. A made-movable copy is a template Delete of its row: the row, its parent heading
+ * and the sections under it are recorded so Restore removed puts everything back where it was, and the copy's
+ * text, title and pictures go back to its template section.
+ */
+export function deleteCustomSection(input: UnlockInput, major: number, id: string): BookEdit {
+  const { tpl, fields, mediaMap, sectionOverrides: overrides } = input;
+  const st = builderEditState(input.customSections, { numbers: overrides.numbers, hidden: overrides.hidden });
+  const e = deleteCustomEdit(tpl.fixed, st, { major, id, parentTitles: tpl.parentHeadings });
+  const all = Object.values(input.customSections).flat();
+  const copy = all.find((c) => c.id === id);
+  const back = handBackDeletedUnlocked(all, e.customs, { fields, mediaMap, titles: overrides.titles });
+  const next: SectionOverrides = { ...overrides, numbers: e.numbers, hidden: e.hidden, ...(back ? { titles: back.titles } : {}) };
+  if (copy?.unlockedFrom) {
+    const layout = { fixed: tpl.fixed, customs: st.customs, numberOverrides: st.numbers, parentTitles: tpl.parentHeadings };
+    const after = { customs: e.customs, numberOverrides: e.numbers };
+    const removedAfter = recordRemovedCopy(layout, st.hidden, copy, recordRemoved(layout, st.hidden, e.hidden, overrides.removedAfter, after));
+    const removedUnder = recordRemovedUnder(layout, st.hidden, e.hidden, overrides.removedUnder, after);
+    return {
+      customSections: zipBuilderEdit(input.customSections, e, tpl.fixed),
+      fields: back?.fields ?? fields,
+      mediaMap: back?.mediaMap ?? mediaMap,
+      sectionOverrides: withRemovedUnder(withRemovedAfter(next, removedAfter), removedUnder),
+    };
+  }
+  return { customSections: zipBuilderEdit(input.customSections, e, tpl.fixed), fields: back?.fields ?? fields, mediaMap: back?.mediaMap ?? mediaMap, sectionOverrides: next };
+}
+
+/** The live copy of the nearest template section above `id`, when that section was made movable. */
+function copyParentOf(tpl: UnlockInput['tpl'], customs: CustomSection[], id: string): CustomSection | undefined {
+  const num = tpl.fixed.find(([fid]) => fid === id)?.[2];
+  if (!num) return undefined;
+  const parts = num.split('.');
+  for (let n = parts.length - 1; n >= 2; n--) {
+    const above = tpl.fixed.find(([, , fnum]) => fnum === parts.slice(0, n).join('.'));
+    const copy = above && customs.find((c) => c.unlockedFrom === above[0]);
+    if (copy) return copy;
+  }
+  return undefined;
+}
+
+/**
+ * A removed template row whose parent is a live made-movable copy cannot sit under that copy as a template row.
+ * It comes back as an added copy right after the row recorded before it (or first under its parent), with its
+ * text, title and pictures from the template section; the template row stays hidden behind it.
+ */
+function restoreUnderCopy(input: UnlockInput, id: string, makeId: (id: string) => string): BookEdit | null {
+  const { tpl, sectionOverrides: overrides } = input;
+  const row = tpl.fixed.find(([fid]) => fid === id);
+  const customs = Object.values(input.customSections).flat();
+  const parent = copyParentOf(tpl, customs, id);
+  if (!row || !parent) return null;
+  // Stored numbers, where a Not-printed section still holds its number: the row recorded before may be one.
+  const parentNum = parent.sectionNum;
+  const anchor = customs.find((c) => c.id === overrides.removedAfter?.[id] && c.sectionNum.startsWith(parentNum + '.'));
+  const contextNum = anchor?.sectionNum ?? parentNum;
+  const st = builderEditState(input.customSections, { numbers: overrides.numbers, hidden: overrides.hidden });
+  const e = addCustomEdit(tpl.fixed, st, {
+    major: parseInt(contextNum, 10) || 0,
+    contextNum,
+    level: row[1] as SectionLevel,
+    title: resolveSectionTitle(id, row[3], overrides),
+    content: input.fields[id] || '',
+  });
+  if ('refused' in e) return null;
+  const known = new Set(customs.map((c) => c.id));
+  const made = e.customs.find((c) => !known.has(c.id));
+  if (!made) return null;
+  const copyId = makeId(id);
+  const mediaMap: MediaMap = { ...input.mediaMap };
+  if (mediaMap[id]) mediaMap[copyId] = mediaMap[id];
+  delete mediaMap[id];
+  const withCopy = { ...e, customs: e.customs.map((c) => (c === made ? { ...made, id: copyId, unlockedFrom: id } : c)) };
+  return {
+    customSections: zipBuilderEdit(input.customSections, withCopy, tpl.fixed),
+    fields: input.fields,
+    mediaMap,
+    sectionOverrides: { ...overrides, numbers: e.numbers },
+  };
+}
+
+/**
+ * Restore removed: each removed template row goes back to its own place. A row whose parent is a made-movable copy
+ * comes back as a copy under it; the rest come back as template rows.
+ */
+export function restoreSections(input: UnlockInput, ids: string[], makeId: (id: string) => string): BookEdit & { restored: string[] } {
+  const { tpl } = input;
+  let book: UnlockInput = input;
+  const restored: string[] = [];
+  ids.forEach((id) => {
+    if (!(book.sectionOverrides.hidden || []).includes(id)) return;
+    const next = restoreUnderCopy(book, id, makeId);
+    if (!next) return;
+    book = { ...book, ...next };
+    restored.push(id);
+  });
+  const rest = ids.filter((id) => !restored.includes(id));
+  const o = book.sectionOverrides;
+  const res = restoreRemoved(
+    { fixed: tpl.fixed, customs: Object.values(book.customSections).flat(), numberOverrides: o.numbers || {}, parentTitles: tpl.parentHeadings },
+    o.hidden,
+    rest,
+    o.removedAfter,
+    o.removedUnder
+  );
+  const e = restoredEdit({ numbers: o.numbers || {}, hidden: o.hidden }, res);
+  return {
+    customSections: zipBuilderEdit(book.customSections, e, tpl.fixed),
+    fields: book.fields,
+    mediaMap: book.mediaMap,
+    sectionOverrides: withRemovedUnder(withRemovedAfter({ ...o, hidden: res.hidden, numbers: res.numberOverrides }, res.removedAfter), res.removedUnder),
+    restored: [...restored, ...res.restored],
+  };
 }
