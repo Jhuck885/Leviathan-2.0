@@ -260,14 +260,14 @@ describe('Make movable and Not-printed repeats', () => {
 });
 
 describe('Make movable refuses', () => {
-  it('a major, a removed section, one already movable and an unknown id, each with a reason', () => {
+  it('a removed section, one already movable and an unknown id, each with a reason; a major is made movable too', () => {
     const d = book();
     const st = open(d);
     const why = (input: Open, id: string) => {
       const r = unlockTemplateSection(input, id, mk);
       return 'refused' in r ? r.refused : 'ok';
     };
-    expect(why(st, 's1')).toMatch(/level-1/);
+    expect(why(st, 's1')).toBe('ok');
     expect(why({ ...st, sectionOverrides: { ...st.sectionOverrides, hidden: ['s1_1_3'] } }, 's1_1_3')).toMatch(/removed/);
     expect(why(open(madeMovable(d, 's1_1')), 's1_1_3')).toMatch(/movable already/);
     expect(why(st, 'nope')).toMatch(/not a template section/);

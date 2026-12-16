@@ -75,17 +75,36 @@ describe('one section row', () => {
     expect(fixedControls).not.toContain('Delete');
   });
 
-  it('fixed section: order and level are shown, disabled, with the reason; its own level is pressed', async () => {
-    const row = rowOf(await mount(fixedField()), 's5_13');
-    for (const name of ['Move up', 'Move down']) {
-      expect(find(row, name).disabled).toBe(true);
-      expect(find(row, name).title).toBe(FIXED_MOVE_REASON);
+  it('fixed section: ↑ ↓ and every other level are on and act in one click; its own level is pressed', async () => {
+    const acted: string[] = [];
+    const row = rowOf(
+      await mount(fixedField({ onMove: (dir: number) => acted.push(`move ${dir}`), onLevel: (l: number) => acted.push(`L${l}`) })),
+      's5_13'
+    );
+    for (const name of ['Move up', 'Move down', 'L1', 'L3']) {
+      expect(find(row, name).disabled, name).toBe(false);
+      expect(find(row, name).title).not.toBe(FIXED_MOVE_REASON);
+      expect(find(row, name).title).not.toBe(FIXED_LEVEL_REASON);
+      await click(find(row, name));
     }
     expect(find(row, 'L2').getAttribute('aria-pressed')).toBe('true');
-    for (const name of ['L1', 'L3']) {
-      expect(find(row, name).disabled).toBe(true);
-      expect(find(row, name).title).toBe(FIXED_LEVEL_REASON);
+    expect(acted).toEqual(['move -1', 'move 1', 'L1', 'L3']);
+  });
+
+  it('fixed level-3 section (VTMS 1.2.1): ↑ ↓ L1 L2 L4 are on; the ⋯ menu has no Make movable step', async () => {
+    const acted: string[] = [];
+    const host = await mount(
+      fixedField({ id: 's1_2_1', label: '1.2.1 Safety', sectionNum: '1.2.1', fixedNums: ['1.2.1'], major: 1, sectionTitle: 'Safety',
+        onMove: (dir: number) => acted.push(`move ${dir}`), onLevel: (l: number) => acted.push(`L${l}`) })
+    );
+    const row = rowOf(host, 's1_2_1');
+    for (const name of ['Move up', 'Move down', 'L1', 'L2', 'L4']) {
+      expect(find(row, name).disabled, name).toBe(false);
+      await click(find(row, name));
     }
+    expect(acted).toEqual(['move -1', 'move 1', 'L1', 'L2', 'L4']);
+    await click(find(row, 'More actions for section 1.2.1'));
+    expect(menuItem('Make movable')).toBeUndefined();
   });
 
   it('fixed section: \u22ef Rename edits the title in the bar; Enter renames', async () => {

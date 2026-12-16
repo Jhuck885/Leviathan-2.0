@@ -15,7 +15,7 @@ import { SafetyLegendPreview } from './SafetyLegendPreview';
 import { SetSafetyLegendContext } from './om-safety-legend-context';
 import { CustomSectionsBlock } from './CustomSectionsBlock';
 import { OmFieldBlock, TextBoxEditor, confirmRemoveTemplateSection } from './OmFieldBlock';
-import { FIXED_LEVEL_REASON, FIXED_MOVE_REASON, OmSectionRow } from './OmSectionRow';
+import { OmSectionRow } from './OmSectionRow';
 import { LandscapeCanvasContext, OM_CANVAS_MAX_PX, OmPortraitInWide, landscapeCanvasStyle } from './OmLandscapeBadge';
 import { SectionMediaControls } from './SectionMediaControls';
 import { TablePrintContext } from './om-table-print-context';
@@ -47,6 +47,7 @@ import {
   defaultRevisionRows,
 } from '@/lib/om-front-matter';
 import { majorBodyFieldId, type SectionLevel } from '@/lib/om-template';
+import type { SectionAction } from '@/lib/om-unlock-template-section';
 import { legendCoverageInput, legendPlacement } from '@/lib/om-document-html';
 import { selectOmTemplate } from '@/lib/om-template-select';
 import { brandEditorLinkColor } from '@/lib/brand-logos';
@@ -320,10 +321,11 @@ export function OmBuilderCanvas(props: {
   hideIds: (ids: string[]) => void;
   renameSection: (id: string, title: string) => void;
   deleteSection: (id: string) => void;
-  unlockSection: (id: string) => void;
+  /** ↑ ↓ and the level buttons on a template section. */
+  actOnSection: (id: string, action: SectionAction) => void;
   removedItems?: RemovedItem[];
   restoreSections?: (ids: string[], all?: boolean) => void;
-  restoredAll?: { count: number; onUndo: () => void };
+  restoredAll?: { count: number; label?: string; onUndo: () => void };
   showPreview: boolean;
   previewRef: RefObject<HTMLDivElement | null>;
   buildPreviewHTML: () => string;
@@ -348,7 +350,7 @@ export function OmBuilderCanvas(props: {
     cover, setCover, revisionRows, createdAt, setRevisionRows, sectionOverrides, setSectionOverrides, setCtx,
     handleAddSection, handleDeleteCustom, handleMoveCustom, handleChangeLevel,
     canMove, extraMajors, openMajors, openSubs, setOpenMajors, setOpenSubs,
-    toggleMajor, toggleSub, hideIds, renameSection, deleteSection, unlockSection, removedItems, restoreSections, restoredAll,
+    toggleMajor, toggleSub, hideIds, renameSection, deleteSection, actOnSection, removedItems, restoreSections, restoredAll,
     showPreview, previewRef, buildPreviewHTML, generatePreview, generatePdf, saveDraft,
     saveBusy, pdfBusy, draftStatus, draftTone, draftAlert, checkPanel,
     dirty, savedAt, onOpenedWorking, onPublished,
@@ -996,7 +998,8 @@ export function OmBuilderCanvas(props: {
                   legendSlot={legendSlot}
                   sectionTitle={title}
                   onRename={(t) => renameSection(id, t)}
-                  onUnlock={() => unlockSection(id)}
+                  onMove={(dir) => actOnSection(id, { kind: 'move', dir })}
+                  onLevel={(level) => actOnSection(id, { kind: 'level', level })}
                   onDelete={() => deleteSection(id)}
                   landscape={isLandscape(id, sectionOverrides)}
                   onToggleLandscape={() => toggleLandscape(id)}
@@ -1032,8 +1035,8 @@ export function OmBuilderCanvas(props: {
                     unclip ? (openMajors[major] ? ' rounded-t-[5px]' : ' rounded-[5px]') : ''
                   }`}
                   rootProps={{ 'data-om-major-bar': '', 'data-om-bar-for': majorId, onClick: () => toggleMajor(major) }}
-                  move={{ reason: FIXED_MOVE_REASON }}
-                  levels={{ current: 1, reason: FIXED_LEVEL_REASON }}
+                  move={{ canUp: true, canDown: true, onMove: (dir) => actOnSection(majorId, { kind: 'move', dir }) }}
+                  levels={{ current: 1, onLevel: (level) => actOnSection(majorId, { kind: 'level', level }) }}
                   landscape={{
                     own: isLandscape(majorId, sectionOverrides) && !isHidden(majorId, sectionOverrides),
                     from: null,

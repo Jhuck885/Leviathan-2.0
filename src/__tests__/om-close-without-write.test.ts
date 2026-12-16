@@ -381,7 +381,7 @@ describe('leaving the page uses the loaded fingerprint', () => {
       },
     };
     await open(PS, true);
-    const down = [...document.querySelectorAll('button')].find(
+    const down = [...document.querySelectorAll('[data-om-section="c-alpha"] button')].find(
       (b) => b.getAttribute('aria-label') === 'Move down' && !(b as HTMLButtonElement).disabled
     ) as HTMLButtonElement | undefined;
     if (!down) throw new Error('no Move down');

@@ -14,7 +14,8 @@ export function OmStripToIntro(props: {
   /** Shown in place of the removed-sections note (Restore removed). */
   restoreSlot?: ReactNode;
   /** After Restore all: 'Restored N sections · Undo' in the status line until the next change. */
-  restoredAll?: { count: number; onUndo: () => void };
+  /** After Restore all, or ↑ ↓ or a level button on a template section (label): Undo. */
+  restoredAll?: { count: number; label?: string; onUndo: () => void };
 }) {
   useEffect(() => {
     document.querySelectorAll('.border-amber-300.bg-amber-50').forEach((el) => {
@@ -67,7 +68,7 @@ export function OmStripToIntro(props: {
         </button>
         {props.restoredAll ? (
           <span className="text-[11px] text-gray-500" role="status">
-            Restored {props.restoredAll.count} {props.restoredAll.count === 1 ? 'section' : 'sections'} ·{' '}
+            {props.restoredAll.label ?? `Restored ${props.restoredAll.count} ${props.restoredAll.count === 1 ? 'section' : 'sections'}`} ·{' '}
             <button
               type="button"
               onClick={props.restoredAll.onUndo}
