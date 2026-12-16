@@ -85,7 +85,7 @@ import {
 import { applyLocalMediaMirror, saveLocalMediaMirror } from '@/lib/om-local-media';
 import { applyMediaChangeMaterializingGaps } from '@/lib/om-outline-gap-media';
 import { displayDensifiedFromState, notPrintedCustomIds } from '@/lib/om-major-headings';
-import { handBackDeletedUnlocked, unlockConfirmText, unlockedTemplateIds, unlockTemplateSection } from '@/lib/om-unlock-template-section';
+import { actOnTemplateSection, handBackDeletedUnlocked, unlockedTemplateIds, type SectionAction } from '@/lib/om-unlock-template-section';
 import {
   persistOmDraftLocal,
   isOmAutosaveOn,
@@ -269,8 +269,12 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
    */
   const [restoreAllUndo, setRestoreAllUndo] = useState<{
     count: number;
+    /** Set for ↑ ↓ or a level button on a template section: what the banner says instead of "Restored n". */
+    label?: string;
     customs: Record<number, CustomSection[]>;
     overrides: SectionOverrides;
+    /** Set when the change moved pictures and tables to a copy: Undo puts them back. */
+    mediaMap?: MediaMap;
     after?: RestoreUndoMark;
   } | null>(null);
   const [openMajors, setOpenMajors] = useState<Record<number, boolean>>(() => defaultOpenMajors());
@@ -1573,24 +1577,30 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       // The mirror is a convenience; the draft save still carries the media.
     }
   }, [openDocNumber]);
-  const unlockSection = useCallback(
-    (id: string) => {
+  /** ↑ ↓ and the level buttons on a template section: made movable and moved, as one change with one Undo. */
+  const actOnSection = useCallback(
+    (id: string, action: SectionAction) => {
       const row = tpl.fixed.find(([fid]) => fid === id);
       const title = row ? resolveSectionTitle(id, row[3], sectionOverrides) : id;
-      if (!window.confirm(unlockConfirmText(title))) return;
       const stamp = Date.now().toString(36);
-      const next = unlockTemplateSection({ tpl, customSections, sectionOverrides, fields, mediaMap }, id, (fid) => `c${stamp}${fid}`);
+      const before = { tpl, customSections, sectionOverrides, fields, mediaMap };
+      const printOf = (s: { customSections: Record<number, CustomSection[]>; sectionOverrides: SectionOverrides; mediaMap: MediaMap }) =>
+        buildOmDocumentHtml({ ctx: ctx!, cover, revisionRows: revisionRows.length ? revisionRows : defaultRevisionRows(ctx!, createdAt), fields, fixed: tpl.fixed, ...s });
+      const next = actOnTemplateSection(before, id, action, (fid) => `c${stamp}${fid}`, ctx ? printOf : undefined);
+      if (!next) return;
       if ('refused' in next) {
-        window.alert(`Can't make "${title}" movable: ${next.refused}`);
+        window.alert(`"${title}" can't move: ${next.refused}`);
         return;
       }
+      if (next.confirm && !window.confirm(next.confirm)) return;
       markBuilderEdited();
+      setRestoreAllUndo({ count: 1, label: action.kind === 'move' ? `Moved "${title}"` : `"${title}" is level ${action.level}`, customs: customSections, overrides: sectionOverrides, mediaMap });
       setHiddenSectionIds(next.sectionOverrides.hidden);
       replaceMediaMap(next.mediaMap);
       setCustomSections(next.customSections);
       setSectionOverrides(next.sectionOverrides);
     },
-    [tpl, customSections, sectionOverrides, fields, mediaMap, replaceMediaMap]
+    [tpl, ctx, cover, revisionRows, createdAt, customSections, sectionOverrides, fields, mediaMap, replaceMediaMap]
   );
 
   const hideIds = useCallback((ids: string[]) => {
@@ -1615,12 +1625,13 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   const undoRestoreAll = useCallback(() => {
     if (!restoreAllUndo) return;
     setHiddenSectionIds(restoreAllUndo.overrides.hidden);
+    if (restoreAllUndo.mediaMap) replaceMediaMap(restoreAllUndo.mediaMap);
     setCustomSections(restoreAllUndo.customs);
     setSectionOverrides(restoreAllUndo.overrides);
     setRestoreAllUndo(null);
     // The book on the page now differs from the saved one: the unsaved-changes flag goes on.
     markBuilderEdited();
-  }, [restoreAllUndo]);
+  }, [restoreAllUndo, replaceMediaMap]);
   /** Brings removed sections back to their own places with their text and images (Restore removed). */
   const restoreSections = useCallback((ids: string[], all?: boolean) => {
     const res = restoreRemoved(
@@ -2093,10 +2104,10 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       hideIds={hideIds}
       renameSection={renameSection}
       deleteSection={deleteSection}
-      unlockSection={unlockSection}
+      actOnSection={actOnSection}
       removedItems={removedSectionItems}
       restoreSections={restoreSections}
-      restoredAll={restoreAllUndo ? { count: restoreAllUndo.count, onUndo: undoRestoreAll } : undefined}
+      restoredAll={restoreAllUndo ? { count: restoreAllUndo.count, label: restoreAllUndo.label, onUndo: undoRestoreAll } : undefined}
       showPreview={showPreview}
       previewRef={previewRef}
       buildPreviewHTML={buildPreviewHTML}

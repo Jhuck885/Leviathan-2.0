@@ -5,7 +5,7 @@ import { OmLandscapeBadge, landscapeToggleTitle } from './OmLandscapeBadge';
 import { TableMenu, type TableMenuItem } from './TableMenu';
 import type { SectionLevel } from '@/lib/om-template';
 
-/** Why a fixed (template) section's order and level controls are off. Shown as their tooltip. */
+/** Why a fixed (template) section's order and level controls are off when the builder gives it no handler. Shown as their tooltip. */
 export const FIXED_MOVE_REASON = 'Template sections keep their place in the book';
 export const FIXED_LEVEL_REASON = 'Template sections keep their level';
 
@@ -44,7 +44,6 @@ export function OmSectionRow({
   showLevel4 = false,
   landscape,
   onRename,
-  onUnlock,
   onDelete,
   deleteLabel = 'Delete section\u2026',
   trailing,
@@ -64,8 +63,6 @@ export function OmSectionRow({
   landscape?: { own: boolean; from: string | null; onToggle: () => void };
   /** The trimmed new title (may be ''; the caller decides what an empty title means). */
   onRename?: (title: string) => void;
-  /** A template section only: turns it into an added section that can move and change level. */
-  onUnlock?: () => void;
   onDelete?: () => void;
   deleteLabel?: string;
   /** After the controls (a major's collapse chevron). */
@@ -108,7 +105,6 @@ export function OmSectionRow({
     onRename
       ? { label: 'Rename', onSelect: startRename }
       : { label: 'Rename', onSelect: () => undefined, disabled: true, reason: 'This section has no title to rename' },
-    ...(onUnlock ? [{ label: 'Make movable', onSelect: onUnlock, title: 'Lets you move this section and change its level' }] : []),
     onDelete
       ? { label: deleteLabel, onSelect: onDelete, danger: true }
       : { label: deleteLabel, onSelect: () => undefined, disabled: true, reason: 'This section can\u2019t be deleted' },
