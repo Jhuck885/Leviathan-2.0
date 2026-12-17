@@ -8,9 +8,9 @@ import { builderStateForBook, renderLoadedBook } from '@/lib/drafts-import/open-
 import { addCustomShownEdit, changeLevelShownEdit, hideSectionsEdit, moveCustomEdit, builderEditState, deleteCustomEdit, zipBuilderEdit } from '@/lib/om-builder-edits';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { notPrintedCustomIds } from '@/lib/om-major-headings';
-import { recordRemovedCopy, removedItems, restoreRemoved, restoredEdit, withRemovedAfter, withRemovedUnder } from '@/lib/om-restore-removed';
+import { recordRemoved, recordRemovedUnder, removedItems, restoreRemoved, restoredEdit, withRemovedAfter, withRemovedUnder } from '@/lib/om-restore-removed';
 import { getOmTemplate } from '@/lib/om-template';
-import { handBackDeletedUnlocked, handBackUnlocked, unlockedTemplateIds, unlockTemplateSection, type UnlockInput } from '@/lib/om-unlock-template-section';
+import { deleteCustomSection, handBackUnlocked, restoreSections, unlockedTemplateIds, unlockTemplateSection, type BookEdit, type UnlockInput } from '@/lib/om-unlock-template-section';
 import { PRINT_CASES, printBook, type PrintBook } from './fixtures/builder-print-cases';
 import { printHeadings, loadedBook, type SavedBook } from './fixtures/number-surfaces';
 import { atRevisionDate } from './fixtures/revision-date';
@@ -43,33 +43,15 @@ const movable = (b: PrintBook) => {
 const captions = (h: string) => [...h.matchAll(/(Table|Figure) (\d+-\d+) – ([^<]{0,40})/g)].map((m) => m[0]);
 const CASES = Object.keys(PRINT_CASES);
 
-// The builder's delete of a made-movable copy: the edit, the hand-back, and where Restore puts the section back.
+// The builder's delete of a made-movable copy, and its Restore removed.
 const deleteCopy = (d: SavedBook, id: string) => {
   const st = open(d);
-  const es = builderEditState(st.customSections, st.sectionOverrides);
-  const e = deleteCustomEdit(st.tpl.fixed, es, { major: 1, id, parentTitles: st.tpl.parentHeadings });
-  const all = Object.values(st.customSections).flat();
-  const back = handBackDeletedUnlocked(all, e.customs, { fields: st.fields, mediaMap: st.mediaMap, titles: st.sectionOverrides.titles });
-  const layout = { fixed: st.tpl.fixed, customs: es.customs, numberOverrides: es.numbers, parentTitles: st.tpl.parentHeadings };
-  const removedAfter = recordRemovedCopy(layout, es.hidden, all.find((c) => c.id === id)!, st.sectionOverrides.removedAfter);
-  return save(d, {
-    customSections: zipBuilderEdit(st.customSections, e, st.tpl.fixed),
-    ...(back ? { fields: back.fields, mediaMap: back.mediaMap } : {}),
-    sectionOverrides: withRemovedAfter({ ...st.sectionOverrides, numbers: e.numbers, hidden: e.hidden, ...(back ? { titles: back.titles } : {}) }, removedAfter),
-  });
+  const out = deleteCustomSection(st, 1, id);
+  return save(d, { customSections: out.customSections, fields: out.fields, mediaMap: out.mediaMap, sectionOverrides: out.sectionOverrides });
 };
-// The builder's Restore removed.
 const restore = (d: SavedBook, ids: string[]) => {
-  const st = open(d);
-  const res = restoreRemoved(
-    { fixed: st.tpl.fixed, customs: Object.values(st.customSections).flat(), numberOverrides: st.sectionOverrides.numbers, parentTitles: st.tpl.parentHeadings },
-    st.sectionOverrides.hidden, ids, st.sectionOverrides.removedAfter, st.sectionOverrides.removedUnder
-  );
-  const e = restoredEdit({ numbers: st.sectionOverrides.numbers, hidden: st.sectionOverrides.hidden }, res);
-  return save(d, {
-    customSections: zipBuilderEdit(st.customSections, e, st.tpl.fixed),
-    sectionOverrides: withRemovedUnder(withRemovedAfter({ ...st.sectionOverrides, hidden: res.hidden, numbers: res.numberOverrides }, res.removedAfter), res.removedUnder),
-  });
+  const out = restoreSections(open(d), ids, mk);
+  return save(d, { customSections: out.customSections, fields: out.fields, mediaMap: out.mediaMap, sectionOverrides: out.sectionOverrides });
 };
 
 describe('Make movable leaves print unchanged', () => {
@@ -431,3 +413,172 @@ describe('Deleting a made-movable copy keeps the sections the user added under i
     expect(html(restored)).toBe(html(b));
   });
 });
+
+// Restore removed puts back exactly what one Delete removed, at the place it was.
+describe('Delete and Restore of made-movable copies', () => {
+  const idOf = (d: SavedBook, from: string) => copies(d).find((c) => c.unlockedFrom === from)!.id;
+  // An added "Scope" moved above Purpose, so the book prints 1.1 Scope, 1.2 Purpose.
+  const scopeAbove = () => {
+    const d = book();
+    const st = open(d);
+    const e = addCustomShownEdit(st, { major: 1, contextNum: '1', level: 2, title: 'Scope', content: 'SCOPE TEXT long enough to be its own paragraph.' });
+    if ('refused' in e) throw new Error(e.refused);
+    let b = save(d, { customSections: zipBuilderEdit(st.customSections, e, st.tpl.fixed), sectionOverrides: { ...st.sectionOverrides, numbers: e.numbers, hidden: e.hidden } });
+    const scope = copies(b).find((c) => c.title === 'Scope')!.id;
+    for (let i = 0; i < 6; i++) {
+      const s2 = open(b);
+      const m = moveCustomEdit(s2.tpl.fixed, builderEditState(s2.customSections, s2.sectionOverrides), { id: scope, dir: -1 });
+      if (!m) break;
+      b = save(b, { customSections: zipBuilderEdit(s2.customSections, m, s2.tpl.fixed), sectionOverrides: { ...s2.sectionOverrides, numbers: m.numbers, hidden: m.hidden } });
+    }
+    return b;
+  };
+
+  const withEdit = (b: PrintBook, out: BookEdit): PrintBook =>
+    ({ ...b, customSections: out.customSections as never, fields: out.fields, mediaMap: out.mediaMap, sectionOverrides: out.sectionOverrides });
+  const majorOf = (b: PrintBook, id: string) =>
+    Number(Object.entries(b.customSections as Record<string, CustomSection[]>).find(([, l]) => l.some((c) => c.id === id))?.[0]);
+  const deleteB = (b: PrintBook, id: string) => withEdit(b, deleteCustomSection(inputOf(b), majorOf(b, id), id));
+  const restoreB = (b: PrintBook, ids: string[]) => withEdit(b, restoreSections(inputOf(b), ids, mk));
+  // The builder's template Delete: hide the row and record where it was.
+  const hideB = (b: PrintBook, ids: string[]): PrintBook => {
+    const i = inputOf(b);
+    const o = i.sectionOverrides;
+    const st = builderEditState(i.customSections, o);
+    const e = hideSectionsEdit(i.tpl, st, ids);
+    const layout = { fixed: i.tpl.fixed, customs: st.customs, numberOverrides: st.numbers, parentTitles: i.tpl.parentHeadings };
+    const next = withRemovedUnder(
+      withRemovedAfter({ ...o, hidden: e.hidden, numbers: e.numbers }, recordRemoved(layout, o.hidden, e.hidden, o.removedAfter)),
+      recordRemovedUnder(layout, o.hidden, e.hidden, o.removedUnder)
+    );
+    return { ...b, customSections: zipBuilderEdit(i.customSections, e, i.tpl.fixed) as never, sectionOverrides: next };
+  };
+  const heads = (b: PrintBook) => printHeadings(print(b)).map((h) => `${h.num} ${h.title}`);
+  const copyOf = (b: PrintBook, from: string) => Object.values(b.customSections as Record<string, CustomSection[]>).flat().find((c) => c.unlockedFrom === from)!.id;
+
+  it('the last template row under a synthesized parent heading: Delete + Restore keeps the heading (trt-ro-preset 1.3.3)', async () => {
+    const b = await printBook(PRINT_CASES['trt-ro-preset']);
+    const u = unlock(b, 's1_3_3');
+    const back = restoreB(deleteB(u, copyOf(u, 's1_3_3')), ['s1_3_3']);
+    expect(heads(back)).toContain('1.3 Safety Information');
+    expect(print(back)).toBe(print(b));
+    expect(print(back)).toBe(print(restoreB(hideB(b, ['s1_3_3']), ['s1_3_3'])));
+  });
+
+  it('a subsection copy under a moved parent copy comes back where it was, not under the section above or a second Purpose', async () => {
+    const b = await printBook(PRINT_CASES['cp-vms-omm']);
+    const u = unlock(b, 's1_1');
+    for (const leaf of ['s1_1_1', 's1_1_2', 's1_1_3', 's1_1_4']) {
+      const gone = deleteB(u, copyOf(u, leaf));
+      expect(heads(gone), leaf).not.toEqual(heads(u));
+      const back = restoreB(gone, [leaf]);
+      expect(heads(back), leaf).toEqual(heads(u));
+      expect(print(back), leaf).toBe(print(u));
+      expect(print(back), leaf).toBe(print(b));
+    }
+  });
+
+  it('a subsection copy comes back in place when the parent copy is not the first section of its major', async () => {
+    const d = scopeAbove();
+    const u = madeMovable(d, 's1_1');
+    const leaf = idOf(u, 's1_1_3');
+    expect(outline(u).filter((h) => /^1\.\d /.test(h)).slice(0, 2)).toEqual(['1.1 Scope', '1.2 Purpose']);
+    const back = restore(deleteCopy(u, leaf), ['s1_1_3']);
+    expect(outline(back)).toEqual(outline(u));
+    expect(html(back)).toBe(html(u));
+  });
+
+  it('a subsection copy recorded after a Not-printed repeat comes back after it, in place', () => {
+    // The user's added copy of the Required Safety Apparel text prints nowhere (a repeat) and sits between two subsections.
+    const d0 = book();
+    const st = open(d0);
+    const e = addCustomShownEdit(st, { major: 1, contextNum: '1.1.3', level: 3, title: 'Required Safety Apparel', content: TEXT('s1_1_3') });
+    if ('refused' in e) throw new Error(e.refused);
+    const d = save(d0, { customSections: zipBuilderEdit(st.customSections, e, st.tpl.fixed), sectionOverrides: { ...st.sectionOverrides, numbers: e.numbers, hidden: e.hidden } });
+    const repeat = copies(d).find((c) => c.title === 'Required Safety Apparel')!.id;
+    expect(notPrintedCustomIds(open(d))).toEqual(new Set([repeat]));
+    const u = madeMovable(d, 's1_1');
+    expect(html(u)).toBe(html(d));
+    for (const leaf of ['s1_1_3', 's1_1_4']) {
+      const back = restore(deleteCopy(u, idOf(u, leaf)), [leaf]);
+      expect(outline(back), leaf).toEqual(outline(u));
+      expect(html(back), leaf).toBe(html(u));
+      expect(copies(back).find((c) => c.id === repeat), leaf).toMatchObject({ sectionNum: copies(u).find((c) => c.id === repeat)!.sectionNum, level: 3 });
+    }
+  });
+
+  // Template Delete of a row, recorded the way the builder records it.
+  const templateDelete = (d: SavedBook, id: string) => {
+    const st = open(d);
+    const es = builderEditState(st.customSections, st.sectionOverrides);
+    const e = hideSectionsEdit(st.tpl, es, [id]);
+    const layout = { fixed: st.tpl.fixed, customs: es.customs, numberOverrides: es.numbers, parentTitles: st.tpl.parentHeadings };
+    return save(d, {
+      customSections: zipBuilderEdit(st.customSections, e, st.tpl.fixed),
+      sectionOverrides: withRemovedUnder(
+        withRemovedAfter({ ...st.sectionOverrides, hidden: e.hidden, numbers: e.numbers }, recordRemoved(layout, st.sectionOverrides.hidden, e.hidden, st.sectionOverrides.removedAfter)),
+        recordRemovedUnder(layout, st.sectionOverrides.hidden, e.hidden, st.sectionOverrides.removedUnder)
+      ),
+    });
+  };
+
+  it('a subsection removed before its parent was made movable comes back in its old place, after the copy of the row before it', () => {
+    const d = book();
+    for (const leaf of ['s1_1_2', 's1_1_3', 's1_1_4']) {
+      const back = restore(madeMovable(templateDelete(d, leaf), 's1_1'), [leaf]);
+      expect(outline(back), leaf).toEqual(outline(d));
+      expect(html(back), leaf).toBe(html(madeMovable(d, 's1_1')));
+    }
+  });
+
+  it('a subsection whose recorded row before it is still removed comes back after the nearest row before that is live', () => {
+    const d = book();
+    const gone = madeMovable(templateDelete(templateDelete(d, 's1_1_3'), 's1_1_2'), 's1_1');
+    const one = restore(gone, ['s1_1_3']);
+    expect(outline(one)).toEqual(outline(madeMovable(templateDelete(d, 's1_1_2'), 's1_1')));
+    const both = restore(one, ['s1_1_2']);
+    expect(outline(both)).toEqual(outline(d));
+  });
+
+  it('Restore of a section brings back only what that Delete removed: a subsection removed earlier stays removed', async () => {
+    const b = await printBook(PRINT_CASES['cp-vms-omm']);
+    const earlier = hideB(b, ['s1_1_2']);
+    const gone = hideB(earlier, ['s1_1']);
+    const back = restoreB(gone, ['s1_1']);
+    expect(heads(back)).toEqual(heads(earlier));
+    expect(heads(b).some((h) => h.includes('Safety & Information Notifications'))).toBe(true);
+    expect(heads(back).some((h) => h.includes('Safety & Information Notifications'))).toBe(false);
+    expect(print(back)).toBe(print(earlier));
+    // The same after Make movable: the copy comes back as the template row again.
+    const viaCopy = restoreB(deleteB(unlock(earlier, 's1_1'), copyOf(unlock(earlier, 's1_1'), 's1_1')), ['s1_1']);
+    expect(print(viaCopy)).toBe(print(earlier));
+    // Restoring the removed subsection itself still works.
+    expect(print(restoreB(back, ['s1_1_2']))).toBe(print(b));
+  });
+
+  it.each(CASES)('%s: Delete + Restore of every copy equals the base and template Delete + Restore', async (key) => {
+    const b = await printBook(PRINT_CASES[key]);
+    const base = print(b);
+    for (const id of movable(b)) {
+      const u = unlock(b, id);
+      const viaCopy = restoreB(deleteB(u, copyOf(u, id)), [id]);
+      expect(print(viaCopy), id).toBe(print(restoreB(hideB(b, [id]), [id])));
+      expect(print(viaCopy), id).toBe(base);
+    }
+  }, 120000);
+
+  it.each(CASES)('%s: Delete + Restore of each subsection copy under a moved parent copy puts it back where it was', async (key) => {
+    const b = await printBook(PRINT_CASES[key]);
+    const fixed = inputOf(b).tpl.fixed;
+    const hidden = new Set(b.sectionOverrides?.hidden || []);
+    for (const id of movable(b)) {
+      const num = fixed.find(([fid]) => fid === id)![2] + '.';
+      const kids = fixed.filter(([fid, , n]) => n.startsWith(num) && !hidden.has(fid)).map(([fid]) => fid);
+      if (!kids.length) continue;
+      const u = unlock(b, id);
+      const want = print(u);
+      for (const kid of kids) expect(print(restoreB(deleteB(u, copyOf(u, kid)), [kid])), `${id} > ${kid}`).toBe(want);
+    }
+  }, 240000);
+});
+

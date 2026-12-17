@@ -107,12 +107,19 @@ describe('OmBuilder wiring', () => {
     ['hideIds', 'hideSectionsEdit'],
     ['handleAddSection', 'addCustomShownEdit'],
     ['handleChangeLevel', 'changeLevelShownEdit'],
-    ['handleDeleteCustom', 'deleteCustomEdit'],
     ['handleMoveCustom', 'moveCustomEdit'],
   ])('%s runs %s and zipBuilderEdit', (name, edit) => {
     const b = body(name);
     expect(b).toContain(`${edit}(`);
     expect(b).toContain('zipBuilderEdit(');
+  });
+  it('handleDeleteCustom calls deleteCustomSection, which runs deleteCustomEdit and zipBuilderEdit', () => {
+    expect(body('handleDeleteCustom')).toContain('deleteCustomSection(');
+    const lib = readFileSync(join(process.cwd(), 'src/lib/om-unlock-template-section.ts'), 'utf8');
+    const i = lib.indexOf('export function deleteCustomSection(');
+    const fn = lib.slice(i, lib.indexOf('\n}\n', i));
+    expect(fn).toContain('deleteCustomEdit(');
+    expect(fn).toContain('zipBuilderEdit(');
   });
   it('no handler zips custom sections without the state before the edit', () => {
     expect(src).not.toMatch(/zipCustomSections\(/);

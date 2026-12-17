@@ -37,6 +37,9 @@ export type RestoreLayout = {
   parentTitles?: Record<string, string>;
 };
 
+/** The customs and numbers after an edit that changes them too (deleting a made-movable copy); by default the layout's own. */
+export type AfterLayout = Pick<RestoreLayout, 'customs' | 'numberOverrides'>;
+
 /** A removed section as the restore list shows it. */
 export type RemovedItem = {
   id: string;
@@ -65,16 +68,17 @@ export function recordRemoved(
   layout: RestoreLayout,
   hiddenBefore: string[],
   hiddenAfter: string[],
-  prev?: RemovedAfter
+  prev?: RemovedAfter,
+  after: AfterLayout = layout
 ): RemovedAfter | undefined {
   const before = sectionRowsInOrder(layout.fixed, layout.customs, layout.numberOverrides, hiddenBefore, layout.parentTitles);
   const afterIds = new Set(
-    sectionRowsInOrder(layout.fixed, layout.customs, layout.numberOverrides, hiddenAfter, layout.parentTitles).map((r) => r.id)
+    sectionRowsInOrder(layout.fixed, after.customs, after.numberOverrides, hiddenAfter, layout.parentTitles).map((r) => r.id)
   );
   const next: RemovedAfter = { ...(prev || {}) };
   const earlier = prev || {};
   const wasHidden = new Set(hiddenBefore);
-  const liveIds = new Set(layout.customs.map((c) => c.id));
+  const liveIds = new Set(after.customs.map((c) => c.id));
   /** From `at`, follows rows removed earlier that were recorded right after it (the last in template order). */
   const pastRemovedEarlier = (at: string, self: string) => {
     const seen = new Set<string>([self]);
@@ -139,11 +143,12 @@ export function recordRemovedUnder(
   layout: RestoreLayout,
   hiddenBefore: string[],
   hiddenAfter: string[],
-  prev?: RemovedUnder
+  prev?: RemovedUnder,
+  after: AfterLayout = layout
 ): RemovedUnder | undefined {
   const before = sectionRowsInOrder(layout.fixed, layout.customs, layout.numberOverrides, hiddenBefore, layout.parentTitles);
   const afterIds = new Set(
-    sectionRowsInOrder(layout.fixed, layout.customs, layout.numberOverrides, hiddenAfter, layout.parentTitles).map((r) => r.id)
+    sectionRowsInOrder(layout.fixed, after.customs, after.numberOverrides, hiddenAfter, layout.parentTitles).map((r) => r.id)
   );
   const hidden = new Set(hiddenAfter);
   const next: RemovedUnder = {};
@@ -168,9 +173,10 @@ export function recordRemovedUnder(
 }
 
 /**
- * The hidden ids a restore of `ids` brings back: each id, the hidden sections above it (a subsection
- * cannot print without its section) and the hidden sections under it (a section comes back whole).
- * A parent heading with no body ('parent:1.3') brings back its removed subsections and the sections above it.
+ * The hidden ids a restore of `ids` brings back: each id and the hidden sections above it (a subsection
+ * cannot print without its section). A template section with its own row (level 2 or deeper) comes back alone:
+ * Delete hid only that row, and a subsection removed on its own stays removed. A level-1 section or a parent
+ * heading with no body ('parent:1.3') comes back whole, with its removed subsections.
  */
 export function restoreClosure(ids: string[], hiddenIds: string[], fixed: FixedSection[]): string[] {
   const hidden = new Set(hiddenIds);
@@ -180,12 +186,13 @@ export function restoreClosure(ids: string[], hiddenIds: string[], fixed: FixedS
     else if (!id.startsWith('parent:')) return;
     const num = templateNumOf(id, fixed);
     if (!num) return;
+    const alone = fixed.some(([fid, level]) => fid === id && level >= 2);
     hiddenIds.forEach((other) => {
       if (out.has(other)) return;
       const o = templateNumOf(other, fixed);
       if (!o) return;
       // Same template num (s1_7 and parent:1.7) or a dotted prefix (parent/child).
-      if (o === num || num.startsWith(o + '.') || o.startsWith(num + '.')) out.add(other);
+      if (o === num || num.startsWith(o + '.') || (!alone && o.startsWith(num + '.'))) out.add(other);
     });
   });
   return hiddenIds.filter((id) => out.has(id));
