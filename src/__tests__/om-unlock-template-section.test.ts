@@ -507,6 +507,39 @@ describe('Delete and Restore of made-movable copies', () => {
     }
   });
 
+  // Template Delete of a row, recorded the way the builder records it.
+  const templateDelete = (d: SavedBook, id: string) => {
+    const st = open(d);
+    const es = builderEditState(st.customSections, st.sectionOverrides);
+    const e = hideSectionsEdit(st.tpl, es, [id]);
+    const layout = { fixed: st.tpl.fixed, customs: es.customs, numberOverrides: es.numbers, parentTitles: st.tpl.parentHeadings };
+    return save(d, {
+      customSections: zipBuilderEdit(st.customSections, e, st.tpl.fixed),
+      sectionOverrides: withRemovedUnder(
+        withRemovedAfter({ ...st.sectionOverrides, hidden: e.hidden, numbers: e.numbers }, recordRemoved(layout, st.sectionOverrides.hidden, e.hidden, st.sectionOverrides.removedAfter)),
+        recordRemovedUnder(layout, st.sectionOverrides.hidden, e.hidden, st.sectionOverrides.removedUnder)
+      ),
+    });
+  };
+
+  it('a subsection removed before its parent was made movable comes back in its old place, after the copy of the row before it', () => {
+    const d = book();
+    for (const leaf of ['s1_1_2', 's1_1_3', 's1_1_4']) {
+      const back = restore(madeMovable(templateDelete(d, leaf), 's1_1'), [leaf]);
+      expect(outline(back), leaf).toEqual(outline(d));
+      expect(html(back), leaf).toBe(html(madeMovable(d, 's1_1')));
+    }
+  });
+
+  it('a subsection whose recorded row before it is still removed comes back after the nearest row before that is live', () => {
+    const d = book();
+    const gone = madeMovable(templateDelete(templateDelete(d, 's1_1_3'), 's1_1_2'), 's1_1');
+    const one = restore(gone, ['s1_1_3']);
+    expect(outline(one)).toEqual(outline(madeMovable(templateDelete(d, 's1_1_2'), 's1_1')));
+    const both = restore(one, ['s1_1_2']);
+    expect(outline(both)).toEqual(outline(d));
+  });
+
   it('Restore of a section brings back only what that Delete removed: a subsection removed earlier stays removed', async () => {
     const b = await printBook(PRINT_CASES['cp-vms-omm']);
     const earlier = hideB(b, ['s1_1_2']);

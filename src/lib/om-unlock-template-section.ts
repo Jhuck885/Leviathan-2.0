@@ -187,6 +187,25 @@ function copyParentOf(tpl: UnlockInput['tpl'], customs: CustomSection[], id: str
 }
 
 /**
+ * The stored number of the row recorded before `id` when it is under the parent copy: an added section, or the
+ * copy of a template row made movable since. Walks past rows that are still removed; none found means first.
+ */
+function anchorUnder(customs: CustomSection[], overrides: SectionOverrides, id: string, parentNum: string): string | undefined {
+  const hidden = new Set(overrides.hidden || []);
+  const seen = new Set<string>([id]);
+  let at = overrides.removedAfter?.[id];
+  while (at && !seen.has(at)) {
+    seen.add(at);
+    const prev = at;
+    const live = customs.find((c) => c.id === prev || c.unlockedFrom === prev);
+    if (live) return live.sectionNum.startsWith(parentNum + '.') ? live.sectionNum : undefined;
+    if (!hidden.has(prev)) return undefined;
+    at = overrides.removedAfter?.[prev];
+  }
+  return undefined;
+}
+
+/**
  * A removed template row whose parent is a live made-movable copy cannot sit under that copy as a template row.
  * It comes back as an added copy right after the row recorded before it (or first under its parent), with its
  * text, title and pictures from the template section; the template row stays hidden behind it.
@@ -199,8 +218,7 @@ function restoreUnderCopy(input: UnlockInput, id: string, makeId: (id: string) =
   if (!row || !parent) return null;
   // Stored numbers, where a Not-printed section still holds its number: the row recorded before may be one.
   const parentNum = parent.sectionNum;
-  const anchor = customs.find((c) => c.id === overrides.removedAfter?.[id] && c.sectionNum.startsWith(parentNum + '.'));
-  const contextNum = anchor?.sectionNum ?? parentNum;
+  const contextNum = anchorUnder(customs, overrides, id, parentNum) ?? parentNum;
   const st = builderEditState(input.customSections, { numbers: overrides.numbers, hidden: overrides.hidden });
   const e = addCustomEdit(tpl.fixed, st, {
     major: parseInt(contextNum, 10) || 0,
