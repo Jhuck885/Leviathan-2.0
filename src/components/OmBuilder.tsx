@@ -1657,6 +1657,13 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   const toggleMajor = (n: number) => setOpenMajors((prev) => ({ ...prev, [n]: !prev[n] }));
   const toggleSub = (key: string) => setOpenSubs((prev) => ({ ...prev, [key]: !prev[key] }));
 
+  // Custom sections print leaves out take no number anywhere; keyed by their ids so typing doesn't renumber.
+  const notPrintedKey = useMemo(
+    () => [...notPrintedCustomIds({ tpl, customSections, sectionOverrides, fields, mediaMap })].sort().join('\n'),
+    [tpl, customSections, sectionOverrides, fields, mediaMap]
+  );
+  const notPrinted = useMemo(() => new Set(notPrintedKey ? notPrintedKey.split('\n') : []), [notPrintedKey]);
+
   const handleAddSection = useCallback(
     (major: number, data: AddSectionPayload) => {
       const contextNum = (data.insertAfter || String(major)).trim();
@@ -1720,7 +1727,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         });
         return;
       }
-      const e = addCustomShownEdit({ tpl, customSections, sectionOverrides }, {
+      const e = addCustomShownEdit({ tpl, customSections, sectionOverrides, notPrinted }, {
         major,
         contextNum,
         level: data.level,
@@ -1735,7 +1742,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       setCustomSections((prev) => zipBuilderEdit(prev, e, tpl.fixed));
       setSectionOverrides((prev) => ({ ...prev, numbers: e.numbers }));
     },
-    [tpl, customSections, sectionOverrides]
+    [tpl, customSections, sectionOverrides, notPrinted]
   );
 
   const handleChangeLevel = useCallback(
@@ -1744,7 +1751,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       const all = displayDensifiedFromState(state).customs;
       const target = all.find((s) => s.id === id);
       if (!target || target.level === level) return;
-      const e = changeLevelShownEdit(state, { major, id, level });
+      const e = changeLevelShownEdit({ ...state, notPrinted }, { major, id, level });
       if (!e) return;
       if ('refused' in e) {
         window.alert(e.refused);
@@ -1757,7 +1764,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       // The user's level wins: a restore no longer takes this section (or its subsections) back.
       setSectionOverrides((prev) => forgetRemovedCustoms({ ...prev, numbers: e.numbers }, [id, ...kids.map((s) => s.id)]));
     },
-    [tpl, customSections, sectionOverrides]
+    [tpl, customSections, sectionOverrides, notPrinted]
   );
 
   const handleDeleteCustom = useCallback(
@@ -1830,13 +1837,6 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     () => builderExtraMajors(customSections, tpl, sectionOverrides.hidden),
     [customSections, tpl, sectionOverrides.hidden]
   );
-
-  // Custom sections print leaves out take no number anywhere; keyed by their ids so typing doesn't renumber.
-  const notPrintedKey = useMemo(
-    () => [...notPrintedCustomIds({ tpl, customSections, sectionOverrides, fields, mediaMap })].sort().join('\n'),
-    [tpl, customSections, sectionOverrides, fields, mediaMap]
-  );
-  const notPrinted = useMemo(() => new Set(notPrintedKey ? notPrintedKey.split('\n') : []), [notPrintedKey]);
 
   const xrefValue = useMemo<XrefContextValue>(() => {
     const model: XrefModel = {
