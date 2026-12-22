@@ -8,12 +8,12 @@
  * the server does not have yet. Opening a book never changes it; a save that changes it is refused
  * (409) unless it carries IDENTITY_CHANGE_KEY from an explicit action that changes it (Blank Doc).
  */
-import { lockSession } from './om-division-lock';
+import { divisionFromDocumentNumber, lockDocKind, lockSession, resolveBookOutline } from './om-division-lock';
 import { coverDocTypeCode } from './om-cover-project-number';
-import { projectTypeFromDocumentNumber } from './om-cover-panel-brand';
-import { brandDivision, registerDivisionOf } from './om-brand-resolve';
+import { brandDivision } from './om-brand-resolve';
 import { isCpTemplateId } from './om-cp-templates';
 import { isPsTemplateId } from './om-ps-templates';
+import { isUserTemplateId } from './om-user-templates';
 
 type Ctx = Record<string, unknown>;
 
@@ -27,6 +27,7 @@ export const IDENTITY_KEYS = [
   'wetTemplateId',
   'wspTemplateId',
   'blankDocument',
+  'sourceOutline',
 ] as const;
 
 export type BookIdentity = {
@@ -51,16 +52,7 @@ export function bookIdentityDetail(raw: Ctx | null | undefined, documentNumber?:
   const ctx = raw && typeof raw === 'object' ? raw : {};
   const doc = documentNumber ?? String(ctx.documentNumber || ctx.num || '');
   const rawDocType = String(ctx.docType || ctx.type || '');
-  const locked = lockSession({
-    projectType: String(ctx.projectType || ctx.proj || ''),
-    documentNumber: doc,
-    docType: rawDocType,
-    wetTemplateId: ctx.wetTemplateId ? String(ctx.wetTemplateId) : undefined,
-    psTemplateId: ctx.psTemplateId ? String(ctx.psTemplateId) : undefined,
-    wspTemplateId: ctx.wspTemplateId ? String(ctx.wspTemplateId) : undefined,
-    blankDocument: ctx.blankDocument,
-    sourceOutline: ctx.sourceOutline,
-  });
+  const locked = resolveBookOutline(ctx, doc);
   const kind = locked.kind === 'OTHER' ? coverDocTypeCode(doc, rawDocType) : locked.kind;
   const isWsp = locked.kind === 'WSP';
   const identity: BookIdentity = {
@@ -194,11 +186,7 @@ export function contextForNumber(opts: {
  * after its book), the context is kept: a revision's context is its parent book's, copied on the server.
  */
 function numberDivisionOf(documentNumber: string, registerDivision?: unknown): string {
-  return (
-    brandDivision(projectTypeFromDocumentNumber(documentNumber)) ||
-    registerDivisionOf(documentNumber) ||
-    brandDivision(registerDivision)
-  );
+  return divisionFromDocumentNumber(documentNumber) || brandDivision(registerDivision);
 }
 
 /**
@@ -243,10 +231,27 @@ export function withOwnDivision(
   const division = numberDivisionOf(documentNumber, registerDivision);
   if (!division) return ctx;
   const next: Ctx = { ...ctx, projectType: division };
+  delete next.sourceOutline;
   if (division !== 'TRT') delete next.wetTemplateId;
   if (division !== 'PS' && division !== 'FB') {
     const ps = String(next.psTemplateId || '');
     if (ps && ps !== 'blank' && isPsTemplateId(ps) && !isCpTemplateId(ps)) delete next.psTemplateId;
+  }
+  if (division !== 'CP') {
+    const ps = String(next.psTemplateId || '');
+    if (ps && ps !== 'blank' && isCpTemplateId(ps)) delete next.psTemplateId;
+  }
+  if (division === 'TRT') {
+    const ps = String(next.psTemplateId || '');
+    if (ps && ps !== 'blank' && !isUserTemplateId(ps)) delete next.psTemplateId;
+  }
+  const numDocType = coverDocTypeCode(documentNumber, null);
+  const kind = lockDocKind(documentNumber, numDocType || String(next.docType || next.type || ''));
+  if (kind !== 'WSP') {
+    delete next.wspTemplateId;
+  } else {
+    delete next.psTemplateId;
+    delete next.wetTemplateId;
   }
   return next;
 }

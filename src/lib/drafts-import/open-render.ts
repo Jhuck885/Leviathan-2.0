@@ -6,7 +6,7 @@
  * functions as they are; nothing here is a copy of builder logic.
  */
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
-import { getOmTemplate } from '@/lib/om-template';
+import { selectOmTemplateFromCtx } from '@/lib/om-template-select';
 import { defaultRevisionRows } from '@/lib/om-front-matter';
 import { applyDraftToState, normalizeContext, type LoadedDraft } from '@/lib/om-builder-model';
 import type { LoadedBook } from './open-check';
@@ -68,15 +68,7 @@ export function renderLoadedBook(book: NonNullable<LoadedBook>, walk: Pick<Opts,
   const documentNumber = String(book.documentNumber ?? (book.ctx as { documentNumber?: unknown })?.documentNumber ?? '');
   const st = builderStateForBook(book, documentNumber);
   const ctx = st.ctx;
-  const tpl = getOmTemplate(ctx.projectType, {
-    wetTemplateId: ctx.wetTemplateId,
-    psTemplateId: ctx.psTemplateId,
-    blankDocument: ctx.blankDocument,
-    docType: ctx.docType,
-    documentNumber: ctx.documentNumber,
-    wspTemplateId: ctx.wspTemplateId,
-    sourceOutline: ctx.sourceOutline,
-  });
+  const tpl = selectOmTemplateFromCtx(ctx as unknown as Record<string, unknown>, ctx.documentNumber);
   return buildOmDocumentHtml({
     ctx: ctx as Opts['ctx'],
     cover: st.cover,

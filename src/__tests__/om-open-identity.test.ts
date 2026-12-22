@@ -260,10 +260,10 @@ function serverBookFor(key: string): Book {
 const BUILDERS = Object.keys(PRINT_CASES);
 
 describe('every builder: identity on open is the server copy\'s', () => {
-  it('every builder case has a context of another identity to test with, except books whose number fixes it', () => {
+  it('every builder case has a context of another identity to test with (stored outline is always authoritative)', () => {
     const fixed = BUILDERS.filter((k) => otherIdentities(serverBookFor(k).ctx, docOf(serverBookFor(k))).length === 0);
-    // ENG is always blank, and a PCN number always opens the PCN outline.
-    expect(fixed).toEqual(['eng-omm', 'pcn-template']);
+    // Stored outline is unconditionally authoritative across every division and docType, including ENG and PCN.
+    expect(fixed).toEqual([]);
   });
 
   it.each(BUILDERS)('%s: a stale shared context of another identity does not change it', (key) => {
@@ -448,12 +448,12 @@ describe('a numbered book: a local copy whose raw ctx is another division', () =
   it('does not win, even when the number locks it to the same identity (so a save would not 409)', () => {
     const server = serverBookFor('ps-go-by');
     const doc = docOf(server);
-    // Raw WET context on a PS number: lockSession reads the division from the number, so the locked
-    // identity matches the saved PS book. The fields are still WET stock text.
+    // Raw WET context on a PS number: stored outline is authoritative, so its identity is TRT/plh-goby
+    // (different from the saved PS book), and both the save guard (409) and local-copy check reject it.
     const stale = { projectType: 'TRT', wetTemplateId: 'plh-goby', docType: 'OMM', documentNumber: doc, num: doc };
-    expect(identitySignature(bookIdentity(stale, doc))).toBe(identitySignature(bookIdentity(server.ctx, doc)));
-    expect(sameBookIdentity(server.ctx, stale, doc)).toBe(true);
-    expect(() => assertSameBookIdentity(doc, server.ctx, stale)).not.toThrow();
+    expect(identitySignature(bookIdentity(stale, doc))).not.toBe(identitySignature(bookIdentity(server.ctx, doc)));
+    expect(sameBookIdentity(server.ctx, stale, doc)).toBe(false);
+    expect(() => assertSameBookIdentity(doc, server.ctx, stale)).toThrow();
     const local: Book = {
       ...server,
       ctx: stale,

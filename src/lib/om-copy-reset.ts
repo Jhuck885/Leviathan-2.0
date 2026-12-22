@@ -26,7 +26,7 @@ function asObject(v: unknown): Record<string, unknown> {
  * the template ids are not taken from the client, so a TRT number issued from a PS master does
  * not retarget the skeleton.
  */
-const COPY_JOB_KEYS = ['client', 'description', 'docType', 'docTypeName'] as const;
+const COPY_JOB_KEYS = ['client', 'description'] as const;
 
 /**
  * The context of an exact copy (create-from-master and copy-to-new-number). Revision, project

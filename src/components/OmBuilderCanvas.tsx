@@ -48,7 +48,7 @@ import {
 } from '@/lib/om-front-matter';
 import { majorBodyFieldId, type SectionLevel } from '@/lib/om-template';
 import { legendCoverageInput, legendPlacement } from '@/lib/om-document-html';
-import { selectOmTemplate } from '@/lib/om-template-select';
+import { selectOmTemplateFromCtx } from '@/lib/om-template-select';
 import { brandEditorLinkColor } from '@/lib/brand-logos';
 import { brandProjectType } from '@/lib/om-brand-resolve';
 import { displaySectionNum, parentOf, parentSlotId } from '@/lib/om-section-numbering';
@@ -416,16 +416,17 @@ export function OmBuilderCanvas(props: {
   // One template per book setup: a new one on every render would re-run everything keyed on it
   // (the navigation pane's section text and its page layout among them).
   const tpl = useMemo(
-    () =>
-      selectOmTemplate(ctx.projectType, {
-        wetTemplateId: ctx.wetTemplateId,
-        psTemplateId: ctx.psTemplateId,
-        blankDocument: ctx.blankDocument,
-        docType: ctx.docType,
-        documentNumber: ctx.documentNumber,
-        sourceOutline: ctx.sourceOutline,
-      }),
-    [ctx.projectType, ctx.wetTemplateId, ctx.psTemplateId, ctx.blankDocument, ctx.docType, ctx.documentNumber, ctx.sourceOutline]
+    () => selectOmTemplateFromCtx(ctx as unknown as Record<string, unknown>, ctx.documentNumber),
+    [
+      ctx.projectType,
+      ctx.wetTemplateId,
+      ctx.psTemplateId,
+      ctx.wspTemplateId,
+      ctx.blankDocument,
+      ctx.docType,
+      ctx.documentNumber,
+      ctx.sourceOutline,
+    ]
   );
   const fixedNumById = Object.fromEntries(tpl.fixed.map(([id, , num]) => [id, num]));
   const fixedTitleById = Object.fromEntries(tpl.fixed.map(([id, , , title]) => [id, title]));
