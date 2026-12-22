@@ -1,5 +1,6 @@
 import { OM_SYMBOLS } from './om-symbols';
 import { applyHeaderDocNumberBreaks } from './om-unnumbered';
+import { normalizePrintLigatures } from './om-print-ligatures';
 
 /** Non-ASCII characters offered by the editor's Symbol menu; they print as shown. */
 export const PRINT_SYMBOL_CHARS: readonly string[] = Array.from(
@@ -13,7 +14,7 @@ const SYMBOL_SPLIT_RE = new RegExp(`([${PRINT_SYMBOL_CHARS.map(escapeClassChar).
 
 /** Print text: Symbol-menu characters are kept, everything else goes through the ASCII rule. */
 export function printText(s: string): string {
-  return String(s || '')
+  return normalizePrintLigatures(String(s || ''))
     .split(SYMBOL_SPLIT_RE)
     .map((part, i) => (i % 2 ? part : asciiText(part)))
     .join('');
