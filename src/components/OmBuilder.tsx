@@ -34,7 +34,8 @@ import { XrefContext, type XrefContextValue } from './om-xref-context';
 import { exportOmPdf } from '@/lib/om-pdf-export';
 import { brandProjectType } from '@/lib/om-brand-resolve';
 import { markPdfBlobsSaved } from '@/lib/pdf-blob-client';
-import { getOmTemplate, emptyFieldMap, majorBodyFieldId, type SectionLevel } from '@/lib/om-template';
+import { emptyFieldMap, majorBodyFieldId, type SectionLevel } from '@/lib/om-template';
+import { selectOmTemplateFromCtx } from '@/lib/om-template-select';
 import { customSubsections, levelChangeConfirmText } from '@/lib/om-change-level';
 import {
   type SectionOverrides,
@@ -459,6 +460,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           psTemplateId: ctx.psTemplateId,
           wspTemplateId: ctx.wspTemplateId,
           blankDocument: ctx.blankDocument,
+          ...(ctx.sourceOutline ? { sourceOutline: true as const } : {}),
           ...(persistableBodyFontSize(ctx.bodyFontSize)
             ? { bodyFontSize: persistableBodyFontSize(ctx.bodyFontSize) }
             : {}),
@@ -766,6 +768,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
             psTemplateId: ctx.psTemplateId,
             wspTemplateId: ctx.wspTemplateId,
             blankDocument: ctx.blankDocument,
+            ...(ctx.sourceOutline ? { sourceOutline: true as const } : {}),
             ...(persistableBodyFontSize(ctx.bodyFontSize)
               ? { bodyFontSize: persistableBodyFontSize(ctx.bodyFontSize) }
               : {}),
@@ -842,6 +845,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
             psTemplateId: ctx.psTemplateId,
             wspTemplateId: ctx.wspTemplateId,
             blankDocument: ctx.blankDocument,
+            ...(ctx.sourceOutline ? { sourceOutline: true as const } : {}),
             ...(persistableBodyFontSize(ctx.bodyFontSize)
               ? { bodyFontSize: persistableBodyFontSize(ctx.bodyFontSize) }
               : {}),
@@ -1210,16 +1214,22 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           setCreatedAt(draft?.createdAt);
           const dctx = (draft?.ctx || {}) as {
             projectType?: string;
+            docType?: string;
             wetTemplateId?: string;
             psTemplateId?: string;
+            wspTemplateId?: string;
             blankDocument?: boolean;
+            sourceOutline?: unknown;
           };
           const pt = dctx.projectType || parsed.projectType;
-          const wetId = parsed.wetTemplateId || dctx.wetTemplateId;
-          const psId = parsed.psTemplateId || dctx.psTemplateId;
-          const blank = !!(parsed.blankDocument || dctx.blankDocument);
-          setOpenMajors(defaultOpenMajors(pt, wetId, psId, blank));
-          setOpenSubs(defaultOpenSubs(pt, wetId, psId, blank));
+          const dt = dctx.docType || parsed.docType;
+          const wetId = dctx.wetTemplateId || parsed.wetTemplateId;
+          const psId = dctx.psTemplateId || parsed.psTemplateId;
+          const wspId = dctx.wspTemplateId || parsed.wspTemplateId;
+          const blank = !!(dctx.blankDocument ?? parsed.blankDocument);
+          const srcOut = dctx.sourceOutline ?? parsed.sourceOutline;
+          setOpenMajors(defaultOpenMajors(pt, wetId, psId, blank, dt, parsed.documentNumber, wspId, srcOut));
+          setOpenSubs(defaultOpenSubs(pt, wetId, psId, blank, dt, parsed.documentNumber, wspId, srcOut));
         };
         // Opened by link or reload: wait for the server before showing or saving anything, so a
         // renamed or deleted number is not brought back from a stale local copy.
@@ -1488,6 +1498,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         psTemplateId: appliedCtx.psTemplateId,
         wspTemplateId: appliedCtx.wspTemplateId,
         blankDocument: appliedCtx.blankDocument,
+        ...(appliedCtx.sourceOutline ? { sourceOutline: true as const } : {}),
         ...(persistableBodyFontSize(appliedCtx.bodyFontSize)
           ? { bodyFontSize: persistableBodyFontSize(appliedCtx.bodyFontSize) }
           : {}),
@@ -1508,16 +1519,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     setSectionOverrides((prev) => ({ ...prev, titles: { ...prev.titles, [id]: title } }));
   }, []);
   const tpl = useMemo(
-    () =>
-      getOmTemplate(ctx?.projectType, {
-        wetTemplateId: ctx?.wetTemplateId,
-        psTemplateId: ctx?.psTemplateId,
-        blankDocument: ctx?.blankDocument,
-        docType: ctx?.docType,
-        documentNumber: ctx?.documentNumber,
-        wspTemplateId: ctx?.wspTemplateId,
-        sourceOutline: ctx?.sourceOutline,
-      }),
+    () => selectOmTemplateFromCtx(ctx as unknown as Record<string, unknown> | null, ctx?.documentNumber),
     [
       ctx?.projectType,
       ctx?.wetTemplateId,

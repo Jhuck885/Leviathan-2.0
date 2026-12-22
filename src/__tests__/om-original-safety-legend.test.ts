@@ -43,7 +43,8 @@ describe('original safety legend', () => {
       expect(html, key).not.toContain('Indicates a hazardous situation');
       expect(html, key).not.toContain('Is the preferred signal word');
     }
-    expect(printed).toBeGreaterThanOrEqual(13);
+    // 12 O&M builders with safety sections print the legend (pcn now renders pcnTemplate, not PS go-by).
+    expect(printed).toBeGreaterThanOrEqual(12);
   }, 300_000);
 
   it('opening a saved book does not rewrite its stored legend (render-only)', () => {

@@ -1,4 +1,4 @@
-import { selectOmTemplate } from '@/lib/om-template-select';
+import { selectOmTemplate, selectOmTemplateFromLocked } from '@/lib/om-template-select';
 import { applyFtxStandardVerbiage, FTX_STANDARD_VERBIAGE } from '@/lib/om-presets/ftx-standard-verbiage';
 import { applyHousingVerbiage } from '@/lib/om-presets/ftx-housing-verbiage';
 import { applyWtpVerbiage, WTP_FIELDS } from '@/lib/om-presets/ftx-wtp-verbiage';
@@ -18,7 +18,6 @@ import { tableLooksLikeWetIndex } from '@/lib/om-ftx-index-guard';
 import { sanitizePsFields, sanitizeFloboyBrandFields, stripForeignGoByFields } from '@/lib/om-division-sanitize';
 import { isPsHousingUnit, isPsWtp } from '@/lib/om-ps-templates';
 import { isWspDocType } from '@/lib/om-template-wsp';
-import { isPcnDocType } from '@/lib/om-template-pcn';
 import {
   createPcnApprovalTable,
   createPcnChangeTypeTable,
@@ -26,8 +25,7 @@ import {
   createPcnProductsTable,
   createPcnRevisionTable,
 } from '@/lib/om-presets/pcn-tables';
-import { lockSession, lockDivision } from '@/lib/om-division-lock';
-import { getOmTemplate } from '@/lib/om-template';
+import { lockSession, sessionIsHousing } from '@/lib/om-division-lock';
 import { remapSeedIndexesOffGaps } from '@/lib/om-outline-gap-media';
 import {
   type WetTemplateId,
@@ -43,6 +41,7 @@ export type OmDefaultsContext = {
   client?: string;
   wetTemplateId?: string | null;
   psTemplateId?: string | null;
+  wspTemplateId?: string | null;
   blankDocument?: boolean | null;
   docType?: string | null;
   documentNumber?: string | null;
@@ -144,6 +143,7 @@ export function initialOmFields(
   const client = typeof ctx === 'string' ? '' : ctx.client || '';
   const wetTemplateIdRaw = typeof ctx === 'string' ? null : ctx.wetTemplateId;
   const psTemplateId = typeof ctx === 'string' ? null : ctx.psTemplateId;
+  const wspTemplateId = typeof ctx === 'string' ? null : ctx.wspTemplateId;
   const docType = typeof ctx === 'string' ? '' : String(ctx.docType || '');
   const documentNumber = typeof ctx === 'string' ? '' : String(ctx.documentNumber || '');
   const sourceOutline = typeof ctx === 'object' ? ctx.sourceOutline : undefined;
@@ -157,6 +157,7 @@ export function initialOmFields(
     docType,
     wetTemplateId: wetTemplateIdRaw,
     psTemplateId,
+    wspTemplateId,
     blankDocument: blankFlag,
     sourceOutline,
   });
@@ -183,7 +184,7 @@ export function initialOmFields(
     );
   }
 
-  if (locked.kind === 'PCN' || isPcnDocType(docType, documentNumber)) {
+  if (locked.kind === 'PCN') {
     const tpl = selectOmTemplate(type, {
       docType: 'PCN',
       documentNumber,
@@ -249,7 +250,7 @@ export function initialOmFields(
         );
       }
     }
-    if (isPsWtp(locked.psTemplateId) || /SOLEDAD/i.test(documentNumber)) {
+    if (isPsWtp(locked.psTemplateId)) {
       fields = applyWtpVerbiage(fields);
     }
     // FloBoy: sanitize stock (incl. keys omitted from a sparse draft). Explicit draft
@@ -274,7 +275,7 @@ export function initialOmFields(
     const next = { ...fields };
     Object.entries(draftFields).forEach(([id, v]) => {
       if (typeof v !== 'string') return;
-      const wtp = /SOLEDAD/i.test(documentNumber) || isPsWtp(locked.psTemplateId);
+      const wtp = isPsWtp(locked.psTemplateId);
       const stock = (FTX_STANDARD_VERBIAGE[id] || '').trim();
       const edited = (WTP_FIELDS[id] || '').trim();
       if (wtp && edited && stock && v.trim() === stock && edited !== stock) return;
@@ -311,10 +312,21 @@ export function initialOmMedia(
   wetTemplateId?: string | null,
   docType?: string | null,
   documentNumber?: string | null,
-  opts: { stockAttachIndex?: boolean; sourceOutline?: unknown } = {}
+  opts: { stockAttachIndex?: boolean; sourceOutline?: unknown; wspTemplateId?: string | null } = {}
 ): MediaMap {
   let map: MediaMap = draftMedia && typeof draftMedia === 'object' ? { ...draftMedia } : {};
-  if (isPcnDocType(docType, documentNumber)) {
+  const locked = lockSession({
+    projectType,
+    documentNumber,
+    docType,
+    wetTemplateId,
+    psTemplateId,
+    wspTemplateId: opts.wspTemplateId,
+    blankDocument: !!blankDocument || isBlankOmSession(),
+    sourceOutline: opts.sourceOutline,
+  });
+
+  if (locked.kind === 'PCN') {
     const seed: [string, ReturnType<typeof createPcnRevisionTable>][] = [
       ['s2', createPcnRevisionTable()],
       ['s3', createPcnApprovalTable()],
@@ -336,25 +348,25 @@ export function initialOmMedia(
     });
     return stripRedundantTocTitles(map);
   }
+
+  // WSP, blank, CP, ENG, MNT, and RO Template books never receive stock O&M tables or attachment indexes.
+  if (locked.kind === 'WSP') return stripRedundantTocTitles(map);
+  if (locked.blank) return stripRedundantTocTitles(map);
   if ((blankDocument || isBlankOmSession()) && !draftMediaHasPayload(map)) {
     return stripRedundantTocTitles(map);
   }
 
-  const type = lockDivision(projectType);
+  const type = locked.division;
   if (type !== 'PS' && type !== 'TRT' && type !== 'FB') return stripRedundantTocTitles(map);
-  if (typeof window !== 'undefined') {
-    try {
-      const raw = JSON.parse(localStorage.getItem('mci_om_context') || '{}');
-      if (looksWsp(String(raw.docType || ''), String(raw.documentNumber || raw.num || ''))) {
-        return stripRedundantTocTitles(map);
-      }
-    } catch {
-      
-    }
+  if (locked.kind === 'MNT' || isMntFilterTemplateId(locked.wetTemplateId)) {
+    return stripRedundantTocTitles(map);
   }
-  const housing = (type === 'PS' || type === 'FB') && isPsHousingUnit(psTemplateId);
   // The RO Template brings its own tables and indexes; never add PS or WET stock tables to it.
-  const roTemplate = type === 'TRT' && isRoTemplateId(wetTemplateId);
+  if (type === 'TRT' && isRoTemplateId(locked.wetTemplateId)) {
+    return stripRedundantTocTitles(map);
+  }
+
+  const housing = sessionIsHousing(locked);
 
   if (type === 'PS' || type === 'FB') {
     map = stripWetIndexesFromPs(map);
@@ -387,7 +399,7 @@ export function initialOmMedia(
     }
   }
 
-  if (type === 'TRT' && !roTemplate && !isMntFilterTemplateId(wetTemplateId) && wetTemplateId !== 'blank') {
+  if (type === 'TRT' && locked.wetTemplateId === 'plh-goby') {
     const pm = createWetPreventiveMaintenanceTable();
     const ex = getMedia(map, 's5_3');
     if (!hasTableTitle(ex.tables, 'table 5-1')) {
@@ -402,14 +414,21 @@ export function initialOmMedia(
     }
   }
 
-  const indexes =
-    type === 'TRT' && !roTemplate
-      ? createAllWetAttachmentIndexes()
-      : housing
-        ? createHousingAttachmentIndexes()
-        : createAllAttachmentIndexes();
-  // New books (ctx.noStockAttachIndex) start with no stock Index; the user adds one by hand.
-  for (const [sectionId, indexTable] of Object.entries(opts.stockAttachIndex === false ? {} : indexes)) {
+  // Explicit stock attachment index switch on resolved outline (never a catch-all fallback).
+  let indexes: Record<string, ReturnType<typeof createAllAttachmentIndexes>[string]> = {};
+  if (opts.stockAttachIndex !== false) {
+    if (type === 'TRT' && locked.wetTemplateId === 'plh-goby') {
+      indexes = createAllWetAttachmentIndexes();
+    } else if (type === 'PS' || type === 'FB') {
+      if (housing) {
+        indexes = createHousingAttachmentIndexes();
+      } else if (locked.psTemplateId === 'ps-go-by' || locked.psTemplateId === 'ps-wtp') {
+        indexes = createAllAttachmentIndexes();
+      }
+    }
+  }
+
+  for (const [sectionId, indexTable] of Object.entries(indexes)) {
     const existing = getMedia(map, sectionId);
     if (hasTocVariant(existing.tables)) continue;
     map[sectionId] = {
@@ -424,14 +443,7 @@ export function initialOmMedia(
 
   // New books: seed gap-key indexes onto densified owners (WSP s7 → Hardware s8).
   // Existing drafts keep stored keys; print absorbs at render time (zero writes on open).
-  const tpl = getOmTemplate(type, {
-    wetTemplateId: wetTemplateId || undefined,
-    psTemplateId: psTemplateId || undefined,
-    docType: docType || undefined,
-    documentNumber: documentNumber || undefined,
-    blankDocument: !!blankDocument,
-    sourceOutline: opts.sourceOutline,
-  });
+  const tpl = selectOmTemplateFromLocked(locked);
   map = remapSeedIndexesOffGaps(map, tpl, {});
 
   return stripRedundantTocTitles(map);

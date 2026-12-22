@@ -48,7 +48,12 @@ describe('outline-gap media prints under densified Hardware', () => {
   for (const key of ['wsp-trt-blank', 'wsp-trt-default'] as const) {
     it(`${key}: s7 pump rows under 7.0 Hardware; no phantom Section 7`, async () => {
       const book = await printBook(PRINT_CASES[key]);
-      const html = bodyHtml(book);
+      // Stored gap media on s7 (fresh WSP books no longer receive stray O&M indexes on open).
+      const gapMedia: MediaMap = {
+        ...book.mediaMap,
+        s7: { ...emptyMedia(), tables: [createWetS7AttachmentIndex()] },
+      };
+      const html = bodyHtml(book, gapMedia);
       expect(html, 'no phantom').not.toMatch(/Section 7\.0 Section 7/);
       const block = hardwareBlock(html);
       expect(block, 'Hardware block present').toMatch(/Hardware/i);

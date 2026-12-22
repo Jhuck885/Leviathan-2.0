@@ -132,12 +132,12 @@ describe('default revision row date', () => {
     expect(resolveDraftForLoad(server, { ...local, createdAt: undefined })?.createdAt).toBe(CREATED_AT);
   });
 
-  it('load: loadBook returns the server row createdAt, also when the Drive copy wins', async () => {
+  it('load: loadBook returns the authoritative Postgres row and createdAt even when Drive has a newer stamp', async () => {
     store.rows.set(N, {
       id: 'r1',
       documentNumber: N,
       ctx,
-      fields: {},
+      fields: { s1_1_1: 'Postgres.' },
       customSections: {},
       mediaMap: {},
       cover: {},
@@ -149,7 +149,7 @@ describe('default revision row date', () => {
     expect((await loadBook(N))?.createdAt).toBe(CREATED_AT);
     store.drive = { documentNumber: N, ctx, fields: { s1_1_1: 'Drive.' }, revisionRows: [], savedAt: '2026-10-18T00:00:00.000Z' };
     const book = await loadBook(N);
-    expect(book?.fields).toEqual({ s1_1_1: 'Drive.' });
+    expect(book?.fields).toEqual({ s1_1_1: 'Postgres.' });
     expect(book?.createdAt).toBe(CREATED_AT);
   });
 });

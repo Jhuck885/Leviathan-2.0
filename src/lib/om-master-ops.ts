@@ -257,8 +257,8 @@ export async function publishToMaster(input: PublishInput): Promise<PublishResul
     masterCtx[MASTER_NAME_KEY] = name;
     masterCtx[MASTER_DIVISION_KEY] = division;
     masterCtx[PUBLISHED_AT_KEY] = publishedAt;
-    // projectType follows the published division so branding stays consistent.
-    masterCtx.projectType = division;
+    // masterDivision is catalog/picker metadata only; never overwrite the book's outline projectType.
+    if (!String(masterCtx.projectType || '').trim()) masterCtx.projectType = division;
 
     let masterRow: DraftRow;
     if (creating) {
@@ -388,9 +388,11 @@ export async function makeWorkingCopy(input: WorkingCopyInput): Promise<WorkingC
     wCtx.documentNumber = workingNumber;
     wCtx.manualStatus = 'Working';
     wCtx[WORKING_OF_KEY] = masterNumber;
-    // Branding: prefer master's resolved division (masterDivision, else projectType).
-    const div = masterDivisionOf(mCtx) || String(mCtx.projectType || '').trim().toUpperCase();
-    if (div) wCtx.projectType = div;
+    // Preserve the master's outline projectType; fall back to masterDivision only if missing.
+    if (!String(wCtx.projectType || '').trim()) {
+      const div = masterDivisionOf(mCtx);
+      if (div) wCtx.projectType = div;
+    }
 
     const content = contentFrom(master);
     const workingRow = await tx.omManualDraft.create({
@@ -521,7 +523,8 @@ export async function saveCopyAsMaster(
     masterCtx[MASTER_NAME_KEY] = name;
     masterCtx[MASTER_DIVISION_KEY] = division;
     masterCtx[PUBLISHED_AT_KEY] = publishedAt;
-    masterCtx.projectType = division;
+    // masterDivision is catalog/picker metadata only; never overwrite the source outline's projectType.
+    if (!String(masterCtx.projectType || '').trim()) masterCtx.projectType = division;
     // Explicit: no back-pointer to the numbered source (full independence).
     delete masterCtx[MASTER_OF_KEY];
     delete masterCtx[WORKING_OF_KEY];

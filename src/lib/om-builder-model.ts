@@ -3,7 +3,7 @@ import type { MediaMap } from '@/lib/om-media';
 import { sectionTextBoxes, textAlignOf } from '@/lib/om-media';
 import { applyLocalMediaMirror } from '@/lib/om-local-media';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
-import { selectOmTemplate } from '@/lib/om-template-select';
+import { selectOmTemplate, selectOmTemplateFromCtx } from '@/lib/om-template-select';
 import { persistableBodyFontSize } from './om-body-typo';
 import {
   type OmCoverData,
@@ -181,7 +181,9 @@ export function normalizeContext(raw: Record<string, unknown>): OmBuilderContext
     ...(persistableBodyFontSize(raw.bodyFontSize)
       ? { bodyFontSize: persistableBodyFontSize(raw.bodyFontSize) }
       : {}),
-    ...(raw.sourceOutline === true ? { sourceOutline: true as const } : {}),
+    ...(raw.sourceOutline === true || raw.sourceOutline === 'true' || raw.sourceOutline === 1
+      ? { sourceOutline: true as const }
+      : {}),
   };
 }
 
@@ -241,15 +243,17 @@ function tplOpts(
   blank?: boolean,
   docType?: string,
   documentNumber?: string,
-  wspTemplateId?: string
+  wspTemplateId?: string,
+  sourceOutline?: unknown
 ) {
   return {
     wetTemplateId,
     psTemplateId,
-    blankDocument: !!blank || wetTemplateId === 'blank' || psTemplateId === 'blank',
+    blankDocument: !!blank || wetTemplateId === 'blank' || psTemplateId === 'blank' || wspTemplateId === 'wsp-blank',
     docType,
     documentNumber,
     wspTemplateId,
+    sourceOutline,
   };
 }
 
@@ -258,14 +262,18 @@ export function defaultOpenMajors(
   wetTemplateId?: string,
   psTemplateId?: string,
   blank?: boolean,
-  docType?: string
+  docType?: string,
+  documentNumber?: string,
+  wspTemplateId?: string,
+  sourceOutline?: unknown
 ): Record<number, boolean> {
   const o: Record<number, boolean> = {};
-  selectOmTemplate(projectType, tplOpts(projectType, wetTemplateId, psTemplateId, blank, docType)).sectionGroups.forEach(
-    (g) => {
-      o[g.major] = true;
-    }
-  );
+  selectOmTemplate(
+    projectType,
+    tplOpts(projectType, wetTemplateId, psTemplateId, blank, docType, documentNumber, wspTemplateId, sourceOutline)
+  ).sectionGroups.forEach((g) => {
+    o[g.major] = true;
+  });
   return o;
 }
 
@@ -274,16 +282,20 @@ export function defaultOpenSubs(
   wetTemplateId?: string,
   psTemplateId?: string,
   blank?: boolean,
-  docType?: string
+  docType?: string,
+  documentNumber?: string,
+  wspTemplateId?: string,
+  sourceOutline?: unknown
 ): Record<string, boolean> {
   const o: Record<string, boolean> = {};
-  selectOmTemplate(projectType, tplOpts(projectType, wetTemplateId, psTemplateId, blank, docType)).sectionGroups.forEach(
-    (g) => {
-      g.subs.forEach((s) => {
-        o[s.key] = true;
-      });
-    }
-  );
+  selectOmTemplate(
+    projectType,
+    tplOpts(projectType, wetTemplateId, psTemplateId, blank, docType, documentNumber, wspTemplateId, sourceOutline)
+  ).sectionGroups.forEach((g) => {
+    g.subs.forEach((s) => {
+      o[s.key] = true;
+    });
+  });
   return o;
 }
 
@@ -454,6 +466,7 @@ export function applyDraftToState(
       client: ctx.client,
       wetTemplateId: ctx.wetTemplateId,
       psTemplateId: ctx.psTemplateId,
+      wspTemplateId: ctx.wspTemplateId,
       blankDocument: firstOpenBlank,
       docType: ctx.docType,
       documentNumber: ctx.documentNumber,
@@ -505,7 +518,7 @@ export function applyDraftToState(
     ctx.wetTemplateId,
     ctx.docType,
     ctx.documentNumber,
-    { stockAttachIndex: !ctx.noStockAttachIndex, sourceOutline: ctx.sourceOutline }
+    { stockAttachIndex: !ctx.noStockAttachIndex, sourceOutline: ctx.sourceOutline, wspTemplateId: ctx.wspTemplateId }
   );
   setters.setMediaMap(nextMediaEarly);
   const nextCustoms: Record<number, CustomSection[]> =
@@ -543,6 +556,7 @@ export function applyDraftToState(
       psTemplateId: ctx.psTemplateId,
       wspTemplateId: ctx.wspTemplateId,
       blankDocument: ctx.blankDocument,
+      ...(ctx.sourceOutline ? { sourceOutline: true as const } : {}),
       ...(persistableBodyFontSize(ctx.bodyFontSize)
         ? { bodyFontSize: persistableBodyFontSize(ctx.bodyFontSize) }
         : {}),

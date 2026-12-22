@@ -58,7 +58,8 @@ import {
 } from './om-custom-buckets';
 import { fieldIdFromSectionNum } from './om-parent-body';
 import { pageAnchorNum, pageIsAt } from './om-page-anchors';
-import { isWspDocType } from './om-template-wsp';
+import { resolveBookOutline } from './om-division-lock';
+import { selectOmTemplateFromCtx } from './om-template-select';
 
 export interface OmDocContext {
   documentNumber: string;
@@ -104,13 +105,11 @@ function esc(s: string): string {
 }
 
 function sessionIsWsp(ctx: OmDocContext): boolean {
-  if (isWspDocType(ctx.docType)) return true;
-  return /(?:-|\u2013|\u2014)WSP(?:-|\u2013|\u2014)/i.test(String(ctx.documentNumber || ''));
+  return resolveBookOutline(ctx as unknown as Record<string, unknown>, ctx.documentNumber).kind === 'WSP';
 }
 
 function sessionIsCp(ctx: OmDocContext): boolean {
-  if (String(ctx.projectType || '').toUpperCase() === 'CP') return true;
-  return /MCI[-\u2013\u2014]CP[-\u2013\u2014]/i.test(String(ctx.documentNumber || ''));
+  return resolveBookOutline(ctx as unknown as Record<string, unknown>, ctx.documentNumber).division === 'CP';
 }
 
 const LEGACY_PACK_NOTE_MARKER =
@@ -248,15 +247,7 @@ function printModel(opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'cus
   const { ctx, fields, mediaMap } = opts;
   const wsp = sessionIsWsp(ctx);
   const isCp = sessionIsCp(ctx);
-  const tpl = getOmTemplate(ctx.projectType, {
-    wetTemplateId: ctx.wetTemplateId,
-    docType: wsp ? 'WSP' : ctx.docType,
-    documentNumber: ctx.documentNumber,
-    psTemplateId: ctx.psTemplateId,
-    blankDocument: ctx.blankDocument,
-    wspTemplateId: ctx.wspTemplateId,
-    sourceOutline: ctx.sourceOutline,
-  });
+  const tpl = selectOmTemplateFromCtx(ctx as unknown as Record<string, unknown>, ctx.documentNumber);
   const baseFixed = isCp ? tpl.fixed : opts.fixed?.length ? opts.fixed : tpl.fixed;
   // Display densify (same reflow as om-major-headings). Stored maps stay untouched on load.
   const overridesIn = opts.sectionOverrides || emptySectionOverrides();

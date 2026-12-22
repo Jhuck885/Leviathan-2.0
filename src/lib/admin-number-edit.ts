@@ -139,14 +139,10 @@ export function contextForNumberEdit(ctxIn: unknown, from: string, to: string): 
   ctx.num = to;
   const a = numberSegments(from);
   const b = numberSegments(to);
-  if (follows(ctx.projectType, a.projectType, b.projectType)) ctx.projectType = b.projectType;
+  // Outline identity (projectType, docType) is immutable across number edits — the book keeps its template & layout.
   if (follows(ctx.projectNumber, a.projectNumber, b.projectNumber)) ctx.projectNumber = b.projectNumber;
   if (follows(ctx.client, a.client, b.client)) ctx.client = b.client;
   if (follows(ctx.description, a.description, b.description)) ctx.description = b.description;
-  if (follows(ctx.docType, a.docType, b.docType)) {
-    ctx.docType = b.docType;
-    ctx.docTypeName = DOC_TYPE_NAMES[String(b.docType)] ?? ctx.docTypeName;
-  }
   if (follows(ctx.revision, a.revision, b.revision, true)) {
     ctx.revision = b.revision;
     ctx.revisionLabel = getRevisionLabel(String(b.revision));

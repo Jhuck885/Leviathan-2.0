@@ -48,6 +48,7 @@ import { RegisterGateError, REGISTER_UNAVAILABLE_MESSAGE, storeWithRegisterRow }
 import { preserveLinkCtx, masterLockLabel, withoutLinkCtx, WORKING_OF_KEY, MASTER_NAME_KEY, masterNameOf, publishedAtOf, masterDivisionOf } from './om-master-link';
 import { masterPublicSummary, publishedOnYmd } from './master-public-view';
 import { isWetBrandedMaster } from './om-brand-resolve';
+import { activeTemplateId, resolveBookOutline, type DocKind } from './om-division-lock';
 import { prisma } from './prisma';
 import { applyBodyFontSizeOnBookPayload } from './om-body-typo';
 import { sanitizeBookImages } from './om-media';
@@ -152,7 +153,7 @@ function serverPayload(
   };
   return {
     documentNumber,
-    templateId: String(ctx.psTemplateId || ctx.wetTemplateId || ctx.wspTemplateId || 'issued'),
+    templateId: activeTemplateId(resolveBookOutline(ctx, documentNumber)),
     ctx,
     fields: (body.fields as Record<string, string>) || {},
     customSections: (body.customSections as Record<string, unknown>) || {},
@@ -520,15 +521,9 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
   }
 
   const source = drive && database ? 'both' : drive ? 'drive' : 'server';
-  // The stamp loadBook reports for the copy just stored (it prefers Drive on a tie), so Check can
-  // tell whether the page it is asked from is the one saved. Master saves always use the DB stamp
-  // (baseUpdatedAt on the next save must match the row).
+  // When Postgres is configured, Postgres is authoritative for loadBook, so report serverStamp.
   const driveStamp = drive ? payload.savedAt : null;
-  const savedAt = ownerMasterSave
-    ? serverStamp || driveStamp
-    : driveStamp && stampOf({ savedAt: driveStamp }) >= stampOf({ savedAt: serverStamp })
-      ? driveStamp
-      : serverStamp || driveStamp;
+  const savedAt = database && serverStamp ? serverStamp : driveStamp || serverStamp;
   return {
     ok: true,
     source,
@@ -536,6 +531,7 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
     updatedAt: serverStamp || savedAt,
     // The stored row's new version: the next save sends it back as baseVersion.
     serverVersion: versionOf(serverStamp),
+    ctx: (payload.ctx && typeof payload.ctx === 'object' ? (payload.ctx as Record<string, unknown>) : undefined),
     drive,
     database,
     driveConfigured: driveDraftsConfigured(),
@@ -705,6 +701,12 @@ export async function listMasters(_email: string): Promise<{ masters: MasterPick
 
 /** `failOnDriveError`: a Drive read that fails throws instead of reading as no Drive copy. */
 export async function loadBook(documentNumber: string, opts: { failOnDriveError?: boolean } = {}) {
+  const serverRaw = await readServer(documentNumber);
+  if (isDatabaseConfigured() && serverRaw) {
+    // Postgres is authoritative when configured; Drive is a write-through mirror only.
+    const book = asBook(serverRaw);
+    return book && { ...book, serverVersion: versionOf(serverRaw.updatedAt) };
+  }
   let driveRaw: Record<string, unknown> | null = null;
   if (driveDraftsConfigured()) {
     try {
@@ -714,10 +716,7 @@ export async function loadBook(documentNumber: string, opts: { failOnDriveError?
       console.error('load Drive draft', err);
     }
   }
-  const serverRaw = await readServer(documentNumber);
-  const pick =
-    stampOf(driveRaw) >= stampOf(serverRaw) && driveRaw ? driveRaw : serverRaw || driveRaw;
-  // A Drive copy has no creation time; the server row's is kept when the Drive copy wins.
+  const pick = serverRaw || driveRaw;
   const book = asBook(pick && serverRaw ? { ...pick, createdAt: serverRaw.createdAt } : pick);
   // The database row's version, whichever copy is shown: a save sends it back as baseVersion.
   return book && { ...book, serverVersion: versionOf(serverRaw?.updatedAt) };
@@ -1104,8 +1103,8 @@ export async function copyBookToNewNumber(opts: { from: string; to: string; emai
     status: 'draft',
   };
   if (isPlaceholderDocNumber(to)) {
-    const saved = await saveBook(opts.email, body);
-    return { ...saved, ctx: nextCtx };
+    const saved = await saveBook(opts.email, body, { keepSourceOutline: true });
+    return { ...saved, ctx: saved.ctx ?? nextCtx };
   }
   // Register & Open's gate for the new number; its Current row and the book are stored together.
   const { result: saved, entry } = await storeWithRegisterRow({
@@ -1127,7 +1126,7 @@ export async function copyBookToNewNumber(opts: { from: string; to: string; emai
       }
     },
   });
-  return { ...saved, ctx: nextCtx, register: entry };
+  return { ...saved, ctx: saved.ctx ?? nextCtx, register: entry };
 }
 
 export const BOOK_CHECK_UNAVAILABLE_MESSAGE = 'Could not check whether this number already has a book, so nothing was stored. Try again.';
@@ -1284,7 +1283,10 @@ export async function listTemplateRecords(): Promise<Record<string, unknown>[]> 
       name: ctx.name || 'Untitled template',
       hint: ctx.hint || '',
       division: savedTemplateDivision(ctx),
-      kind: ctx.kind === 'WSP' ? 'WSP' : 'OMM',
+      kind: ((): DocKind => {
+        const k = String(ctx.kind || '').trim().toUpperCase();
+        return k === 'WSP' || k === 'OMM' || k === 'PCN' || k === 'MNT' || k === 'SOP' ? k : 'OMM';
+      })(),
       baseTemplateId: ctx.baseTemplateId || '',
       ownerEmail: ctx.ownerEmail || full.createdBy || '',
       createdAt: ctx.createdAt || full.createdAt,

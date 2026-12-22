@@ -11,7 +11,7 @@ import { notPrintedCustoms } from './om-print-repeats';
 import { DEFAULT_COVER_BANNER, coverBannerText } from './om-cover-banner';
 import { extractOverrides, migrateCustoms, type LoadedDraft } from './om-builder-model';
 import { isHidden, resolveSectionTitle } from './om-section-overrides';
-import { selectOmTemplate } from './om-template-select';
+import { selectOmTemplateFromCtx } from './om-template-select';
 import { resolveXref, type XrefModel } from './om-xref';
 import { displaySectionNumbers, parentSlotId } from './om-section-numbering';
 import { XREF_TOKEN } from './om-rich-text';
@@ -338,15 +338,7 @@ export function checkBook(stored: CheckableBook, opts: CheckOptions = {}): Check
   const cover = (stored.cover && typeof stored.cover === 'object' ? stored.cover : {}) as Record<string, unknown>;
   const overrides = extractOverrides(stored as unknown as LoadedDraft);
   const customSections = migrateCustoms(stored.customSections);
-  const tpl = selectOmTemplate(str(ctx.projectType), {
-    wetTemplateId: str(ctx.wetTemplateId) || undefined,
-    psTemplateId: str(ctx.psTemplateId) || undefined,
-    blankDocument: !!ctx.blankDocument,
-    docType: str(ctx.docType),
-    documentNumber: str(ctx.documentNumber),
-    wspTemplateId: str(ctx.wspTemplateId) || undefined,
-    sourceOutline: ctx.sourceOutline,
-  });
+  const tpl = selectOmTemplateFromCtx(ctx, str(ctx.documentNumber) || str(stored.documentNumber));
   const notPrinted = notPrintedCustoms({
     fixed: tpl.fixed,
     hiddenIds: overrides.hidden || [],
