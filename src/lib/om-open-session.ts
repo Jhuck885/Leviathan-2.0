@@ -1,5 +1,4 @@
 import { omBuilderHref } from './om-draft-boot';
-import { setBlankOmSession } from './om-blank-flag';
 import { launchContext } from './om-open-context';
 
 export type OmOpenCtx = {
@@ -52,9 +51,6 @@ export function openOmSession(ctx: OmOpenCtx, opts?: { blank?: boolean }) {
     if (next.psTemplateId === 'blank') delete next.psTemplateId;
   }
 
-  if (!isWsp) setBlankOmSession(blank);
-  else setBlankOmSession(false);
-
   try {
     localStorage.setItem('mci_om_context', JSON.stringify(launchContext(documentNumber, next, localStorage)));
     localStorage.setItem('mci_om_load_from_server', documentNumber);
@@ -68,7 +64,6 @@ export function openOmSession(ctx: OmOpenCtx, opts?: { blank?: boolean }) {
 export function closeOmSession() {
   try {
     localStorage.removeItem('mci_om_load_from_server');
-    localStorage.removeItem('mci_om_blank_mode');
   } catch {
     
   }

@@ -12,6 +12,7 @@ vi.mock('next-auth/react', () => ({ useSession: () => ({ data: { user: { email: 
 import { DocumentNumberGenerator } from '@/components/DocumentNumberGenerator';
 import { seedRegisterLaunch, storeRoTemplateBook } from '@/lib/om-register-launch';
 import { RO_TEMPLATE_ID } from '@/lib/om-wet-templates';
+import { omBuilderHref as builderHref } from '@/lib/om-draft-boot';
 
 const NUMBER = 'MCI\u2013TRT-9999997\u2013GATE CLIENT\u2013GATE SITE\u2013OMM\u2013REV0.1';
 const ROW = {
@@ -125,19 +126,19 @@ describe('register row O&M: the RO Template seed fails', () => {
     await act(async () => {
       rowOm().click();
     });
-    await vi.waitFor(() => expect(navigations).toEqual(['/om-builder']));
+    await vi.waitFor(() => expect(navigations).toEqual([builderHref(NUMBER)]));
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(localStorage.getItem('mci_om_draft_' + NUMBER)).not.toBeNull();
   });
 });
 
 describe('register row O&M on a reserved number with no book (PS)', () => {
-  it('stores the template book on the row, then opens the builder', async () => {
+  it('stores the template book on the row, then opens the builder at ?doc=<number>', async () => {
     seedReply = async () => json(200, { ok: true });
     await act(async () => {
       rowOm('PS CLIENT').click();
     });
-    await vi.waitFor(() => expect(navigations).toEqual(['/om-builder']));
+    await vi.waitFor(() => expect(navigations).toEqual([builderHref(PS_NUMBER)]));
     expect(seedPosts).toEqual([PS_NUMBER]);
     expect(seedBodies[0]).toMatchObject({
       documentNumber: PS_NUMBER,

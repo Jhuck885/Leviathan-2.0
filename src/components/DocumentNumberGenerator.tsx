@@ -63,8 +63,8 @@ import {
   seedDraftFromUserTemplate,
 } from '@/lib/om-user-templates';
 import { blankBookPayload } from '@/lib/om-start-blank';
+import { omBuilderHref } from '@/lib/om-draft-boot';
 import { isWspDocType } from '@/lib/om-template-wsp';
-import { setBlankOmSession } from '@/lib/om-blank-flag';
 import {
   LAUNCH_STORAGE_FULL_MESSAGE,
   fetchSavedBook,
@@ -205,7 +205,7 @@ export function DocumentNumberGenerator() {
                     alert(LAUNCH_STORAGE_FULL_MESSAGE);
                     return;
                   }
-                  window.location.href = '/om-builder';
+                  window.location.href = omBuilderHref(current.documentNumber);
                   return;
                 }
                 // No Current yet: keep fromMaster for content; force packaged first REV.
@@ -614,8 +614,7 @@ export function DocumentNumberGenerator() {
       alert(LAUNCH_STORAGE_FULL_MESSAGE);
       return false;
     }
-    setBlankOmSession(openingEngOmm || ctx.blankDocument === '1' || ctx.psTemplateId === 'blank' || ctx.wetTemplateId === 'blank');
-    window.location.href = '/om-builder';
+    window.location.href = omBuilderHref(fullNumber);
     return true;
   }
 
@@ -634,8 +633,7 @@ export function DocumentNumberGenerator() {
       alert(LAUNCH_STORAGE_FULL_MESSAGE);
       return false;
     }
-    setBlankOmSession(isEngineeringOmm(entry.category, entry.docType));
-    window.location.href = '/om-builder';
+    window.location.href = omBuilderHref(entry.documentNumber);
     return true;
   }
 

@@ -315,6 +315,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   const keptHeldDocRef = useRef<string | null>(null);
   /** The server book's stored payload at open (or the last landed save). */
   const storedBookRef = useRef<SavedBookPayload | null>(null);
+  /** GET /api/drafts/<doc> has finished for this open. */
+  const bootDoneRef = useRef(false);
   /** Persistable slice (including ctx) at the last pure open or landed save, for reconciling a later save. */
   const openedSliceRef = useRef<OpenedSaveSlice | null>(null);
   const markMissing = useCallback((documentNumber: string) => {
@@ -361,6 +363,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
 
   const persistLocalNow = useCallback((force = false) => {
     if (!ctx || discardedRef.current) return;
+    // Nothing is written to this browser until the server copy has been read (GET /api/drafts/<doc>).
+    if (!bootDoneRef.current) return;
     // Edited means the screen differs from the loaded book. A null baseline is treated as
     // edited so a book that never finished opening is not thrown away. No difference: no backup.
     if (!force) {
@@ -476,6 +480,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       let bodyMedia = liveMedia;
       let bodyCover = coverOut;
       let bodyRevisions = revisionRows;
+      let reconciledStored: SavedBookPayload | null = null;
       if (stored && opened && !blankPendingRef.current) {
         const reconciled = reconcileSavePayload({ stored, opened, current: currentSlice });
         bodyFields = reconciled.fields;
@@ -485,7 +490,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         bodyMedia = (reconciled.mediaMap as typeof liveMedia) || liveMedia;
         bodyCover = (reconciled.cover as typeof coverOut) ?? coverOut;
         bodyRevisions = (reconciled.revisionRows as typeof revisionRows) ?? revisionRows;
-        storedBookRef.current = reconciled;
+        // Becomes the stored book only once the server has kept this save (below).
+        reconciledStored = reconciled;
       }
       persistOmDraftLocal({
         documentNumber: ctx.documentNumber,
@@ -648,6 +654,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           }
           if (res.ok && data.ok) {
             kept = true;
+            if (reconciledStored) storedBookRef.current = reconciledStored;
             lastServerStampRef.current = stamp;
             serverSavedAtRef.current = String(data.updatedAt || data.savedAt || '');
             if (data.serverVersion) keepServerVersion(ctx.documentNumber, String(data.serverVersion));
@@ -668,6 +675,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         }
         if (res.ok && data.ok) {
           kept = true;
+          if (reconciledStored) storedBookRef.current = reconciledStored;
           lastServerStampRef.current = stamp;
           serverSavedAtRef.current = String(data.updatedAt || data.savedAt || '');
           if (data.serverVersion) keepServerVersion(ctx.documentNumber, String(data.serverVersion));
@@ -777,7 +785,9 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         };
         loadedBaselineRef.current = persistableDraftFingerprint(openedAfter);
         keptHoldRef.current = null;
-        openedSliceRef.current = openedAfter;
+        // A save the server did not keep leaves the opened slice as it was, so the next save still
+        // sends this edit on top of the stored book.
+        if (kept) openedSliceRef.current = openedAfter;
         setRestoreAllUndo((undo) => restoreUndoAfterSave(undo, { silent, kept, sent: { customs: bodyCustoms, overrides: bodyOverrides } }));
       }
     },
@@ -1171,14 +1181,14 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         // the opened manual's own saved details are. A launcher's one-time mark is used up here.
         const boot0 = readBootContext(bootDoc, localStorage);
         if (!boot0) {
-          if (!cancelled) setChecked(true);
+          if (!cancelled) { bootDoneRef.current = true; setChecked(true); }
           return;
         }
         const rawCtx: Record<string, unknown> | null = boot0.ctx;
         const launched = boot0.launched;
         const firstCtx = rawCtx ? normalizeContext(rawCtx) : null;
         if (!rawCtx || !firstCtx) {
-          if (!cancelled) setChecked(true);
+          if (!cancelled) { bootDoneRef.current = true; setChecked(true); }
           return;
         }
         const openedCtx: Record<string, unknown> = rawCtx;
@@ -1234,11 +1244,9 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         // Opened by link or reload: wait for the server before showing or saving anything, so a
         // renamed or deleted number is not brought back from a stale local copy.
         const fromManual = isOpenedFromManual(openedCtx);
-        const waitForServer = !launched;
-        if (!cancelled && !waitForServer) {
-          paint(localDraft as LoadedDraft | null);
-          setChecked(true);
-        }
+        // Every open waits for GET /api/drafts/<doc>, launched here or not: nothing is shown,
+        // written to this browser or auto-saved before the server copy has been read.
+        const waitForServer = true;
         let serverDraft: DraftLike | null = null;
         let serverStatus: number | null = null;
         // The server version this browser's copy was based on, and the one the server holds now.
@@ -1313,6 +1321,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
             missingDocRef.current = parsed.documentNumber;
             setMissingDoc(parsed.documentNumber);
             setWorkingUnavailable(openWorkingUnavailable);
+            bootDoneRef.current = true;
             setChecked(true);
           }
           return;
@@ -1404,6 +1413,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         if (waitForServer) {
           if (!cancelled) {
             paint((draft || localDraft) as LoadedDraft | null);
+            bootDoneRef.current = true;
             setChecked(true);
           }
         } else if (!cancelled && draft && (draft !== localDraft || adopted)) paint(draft);
@@ -1437,7 +1447,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       } catch {
         
       }
-      if (!cancelled) setChecked(true);
+      if (!cancelled) { bootDoneRef.current = true; setChecked(true); }
     }
     boot();
     return () => {

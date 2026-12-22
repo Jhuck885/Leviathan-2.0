@@ -271,7 +271,7 @@ export function OmBuilderToolsSlot({
               ? ([{ label: 'Save copy as Master\u2026', onSelect: () => setSaveCopyOpen(true) }] satisfies TableMenuItem[])
               : []),
             { kind: 'separator' },
-            { label: 'Blank document\u2026', danger: true, onSelect: () => void startBlankOmSession() },
+            { label: 'Blank document\u2026', danger: true, onSelect: () => void startBlankOmSession(documentNumber || '') },
           ]}
         />
         <span className="min-w-0 md:overflow-hidden flex items-baseline gap-2 text-[13px] text-[#4A4A4A]">

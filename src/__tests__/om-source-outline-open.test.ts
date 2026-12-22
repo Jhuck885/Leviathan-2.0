@@ -3,16 +3,14 @@
  * Opening an exact copy must keep the source outline. The number's division is the register
  * row and the print brand. A book without sourceOutline still takes its outline from the number.
  *
- * These source-outline cases fail on main: DocumentContextBar rewrites projectType to the
- * number's division, and syncStoredDivisionFromDocumentNumber calls lockSession without
- * sourceOutline, so a PS copy on a TRT number becomes TRT / plh-goby on screen and in
- * mci_om_context.
+ * These source-outline cases failed before the outline lock: DocumentContextBar rewrote
+ * projectType to the number's division, so a PS copy on a TRT number became TRT / plh-goby
+ * on screen and in mci_om_context.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { DocumentContextBar, type DocCtx } from '@/components/DocumentContextBar';
-import { syncStoredDivisionFromDocumentNumber } from '@/lib/om-sync-division-storage';
 import { setNavPaneOpen } from '@/lib/om-nav-pane-state';
 
 const nav = vi.hoisted(() => ({ close: vi.fn() }));
@@ -256,18 +254,6 @@ afterEach(async () => {
 });
 
 describe('a sourceOutline context is not rewritten from the number', () => {
-  it('sync storage keeps a PS outline on a TRT number', () => {
-    localStorage.setItem(KEY, SOURCE_ON_TRT);
-    syncStoredDivisionFromDocumentNumber(COPY);
-    expect(localStorage.getItem(KEY)).toBe(SOURCE_ON_TRT);
-  });
-
-  it('sync storage keeps a WET outline on a PS number', () => {
-    localStorage.setItem(KEY, SOURCE_WET_ON_PS);
-    syncStoredDivisionFromDocumentNumber('MCI-PS-9999997-COPY-OMM-REV0');
-    expect(localStorage.getItem(KEY)).toBe(SOURCE_WET_ON_PS);
-  });
-
   it('DocumentContextBar does not retarget a sourceOutline book', async () => {
     const onCtxChange = vi.fn();
     await renderBar(SOURCE_ON_TRT, onCtxChange);

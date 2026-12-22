@@ -254,7 +254,7 @@ describe('File > Blank document (F12)', () => {
     vi.stubGlobal('fetch', fetchFn);
     vi.stubGlobal('alert', vi.fn());
     vi.stubGlobal('window', { confirm, location: { reload } });
-    expect(await startBlankOmSession()).toBe(true);
+    expect(await startBlankOmSession('MCI-PS-9999997-BLANKTEST-OMM-REV0')).toBe(true);
     expect(fetchFn).toHaveBeenCalledTimes(1);
     const call = fetchFn.mock.calls[0] as unknown as [string, RequestInit | undefined];
     expect(call[0]).toBe('/api/drafts/' + encodeURIComponent(doc));
@@ -275,7 +275,7 @@ describe('File > Blank document (F12)', () => {
     s.setItem('mci_om_context', JSON.stringify({ documentNumber: 'MCI-PS-9999997-B-OMM-REV0' }));
     vi.stubGlobal('localStorage', s);
     vi.stubGlobal('window', { confirm: () => false, location: { reload: vi.fn() } });
-    expect(await startBlankOmSession()).toBe(false);
+    expect(await startBlankOmSession('MCI-PS-9999997-BLANKTEST-OMM-REV0')).toBe(false);
     expect(s.map.size).toBe(1);
   });
 });

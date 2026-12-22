@@ -52,7 +52,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function opened(ctx: Record<string, string>, draft: LoadedDraft | null) {
+function opened(ctx: Record<string, unknown>, draft: LoadedDraft | null) {
   let seed = 0;
   vi.spyOn(Math, 'random').mockImplementation(() => ((seed = (seed * 9301 + 49297) % 233280) / 233280));
   const parsed = normalizeContext(ctx)!;
