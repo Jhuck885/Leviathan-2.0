@@ -21,6 +21,7 @@ import {
 import { PACK_SECTION_END_CSS } from './om-pack-breaks';
 import { withLandscapePrintCss } from './om-print-pages';
 import { randomBytes } from 'node:crypto';
+import { normalizePrintLigatures } from './om-print-ligatures';
 
 export type ChromiumPdfResult = {
   bytes: Uint8Array;
@@ -396,7 +397,7 @@ export function wrapPrintDocument(opts: {
   const adventorFaces = serverAdventorFontFaceCss();
   const fontOverride = serverPublishFontOverrideCss();
   const hideHint = `.om-acrobat-hint{display:none !important;}`;
-  const bodyHtml = inlinePublicAssetUrls(opts.bodyHtml);
+  const bodyHtml = inlinePublicAssetUrls(normalizePrintLigatures(opts.bodyHtml));
   // Also rewrite any absolute-path url() in printCss that points at branding/fonts.
   // Client Publish sends PRINT_CSS only + #om-root.innerHTML (no #om-landscape-print-css).
   // Re-attach LANDSCAPE_PRINT_CSS when the prepared body has an om-print-landscape shell.
@@ -406,7 +407,7 @@ export function wrapPrintDocument(opts: {
   }
   return (
     `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/>` +
-    `<title>${opts.title.replace(/</g, '')}</title>` +
+    `<title>${normalizePrintLigatures(opts.title).replace(/</g, '')}</title>` +
     `<style>${printCss}${PACK_SECTION_END_CSS}${adventorFaces}${fontOverride}${hideHint}` +
     `.om-sec-marker{font-size:1pt!important;line-height:1px!important;color:rgba(255,255,255,0.01)!important;}` +
     `</style></head><body><div id="om-root">${bodyHtml}</div></body></html>`

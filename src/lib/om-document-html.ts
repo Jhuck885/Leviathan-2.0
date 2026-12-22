@@ -30,6 +30,7 @@ import { WET_STANDARD_VERBIAGE } from './om-presets/wet-standard-verbiage';
 import { brandAccentColor, brandHeadingColor, brandTableBlue } from './brand-logos';
 import { brandProjectType } from './om-brand-resolve';
 import { escHtml, formatRichText, formatRichTitle, keepFieldText } from './om-rich-text';
+import { normalizePrintLigatures } from './om-print-ligatures';
 import {
   type SectionOverrides,
   emptySectionOverrides,
@@ -1081,7 +1082,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
 
   printsHere.forEach((key) => opts.printedIds?.add(key));
   html += `</div>`;
-  return resolveXrefPlaceholders(html, xrefHeadings, majorColor);
+  return normalizePrintLigatures(resolveXrefPlaceholders(html, xrefHeadings, majorColor));
 }
 
 type LegendCoverageInput = Omit<Parameters<typeof buildOmDocumentHtml>[0], 'cover' | 'revisionRows' | 'legendCoverage' | 'legendDropped'>;

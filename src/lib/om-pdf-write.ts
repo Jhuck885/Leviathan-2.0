@@ -1,6 +1,7 @@
 import { PDFDocument, PDFString, StandardFonts, rgb, type PDFFont, type PDFPage, type PDFImage } from 'pdf-lib';
 import { safeLinkHref } from './om-rich-text';
 import { backupBodyPt, bodyPxFromHtml } from './om-body-typo';
+import { normalizePrintLigatures } from './om-print-ligatures';
 import { PAGE_BREAK_CLASS } from './om-page-break';
 
 const PAGE_W = 612;
@@ -39,9 +40,10 @@ const FRACTION_RE = /(\d?)([\u2150-\u215e\u2189])/g;
 
 function winAnsi(s: string): string {
   return (
-    String(s || '')
+    normalizePrintLigatures(String(s || ''))
       // Composed form, so an accent typed as letter + combining mark prints as the WinAnsi letter.
       .normalize('NFC')
+      // Pasted ligatures (U+FB00-U+FB06) are not in WinAnsi; spell them out instead of a space.
       .replace(FRACTION_RE, (_, d: string, f: string) => (d ? `${d} ` : '') + FRACTIONS[f])
       .replace(/\u215f/g, '1/')
       .replace(/\u2044/g, '/')
