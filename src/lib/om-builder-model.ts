@@ -3,7 +3,7 @@ import type { MediaMap } from '@/lib/om-media';
 import { sectionTextBoxes, textAlignOf } from '@/lib/om-media';
 import { applyLocalMediaMirror } from '@/lib/om-local-media';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
-import { selectOmTemplate, selectOmTemplateFromCtx } from '@/lib/om-template-select';
+import { selectOmTemplate } from '@/lib/om-template-select';
 import { persistableBodyFontSize } from './om-body-typo';
 import {
   type OmCoverData,
@@ -328,9 +328,12 @@ export function applyDraftToState(
   });
   const kind = coverDocTypeCode(parsed.documentNumber, parsed.docType);
   const hasWork = draftHasPayload(draft);
+  // A Blank document stays blank: a CP O&M started blank is never turned back into the CP VMS outline.
+  const parsedBlank = !!parsed.blankDocument;
   const vms =
-    isCpVmsTemplate(parsed.psTemplateId) ||
-    ((parsed.projectType || '').toUpperCase() === 'CP' && kind === 'OMM' && parsed.psTemplateId !== 'blank');
+    !parsedBlank &&
+    (isCpVmsTemplate(parsed.psTemplateId) ||
+      ((parsed.projectType || '').toUpperCase() === 'CP' && kind === 'OMM' && parsed.psTemplateId !== 'blank'));
   const firstOpenBlank =
     !hasWork && !incomingWsp && !vms && !!parsed.blankDocument;
   let ctx = parsed;
@@ -342,10 +345,11 @@ export function applyDraftToState(
         ...fromServer,
         documentNumber: parsed.documentNumber || fromServer.documentNumber,
         docType: 'WSP',
-        wetTemplateId: parsed.wetTemplateId || fromServer.wetTemplateId,
-        psTemplateId: parsed.psTemplateId || fromServer.psTemplateId,
-        wspTemplateId: parsed.wspTemplateId || fromServer.wspTemplateId,
-        blankDocument: false,
+        // The saved book's identity wins over a stale launcher context.
+        wetTemplateId: fromServer.wetTemplateId || parsed.wetTemplateId,
+        psTemplateId: fromServer.psTemplateId || parsed.psTemplateId,
+        wspTemplateId: fromServer.wspTemplateId || parsed.wspTemplateId,
+        blankDocument: !!(fromServer.blankDocument ?? parsed.blankDocument),
       };
     }
   }
@@ -408,7 +412,7 @@ export function applyDraftToState(
   const tplForNumbers = selectOmTemplate(ctx.projectType, {
     wetTemplateId: ctx.wetTemplateId,
     psTemplateId: ctx.psTemplateId,
-    blankDocument: firstOpenBlank,
+    blankDocument: !!ctx.blankDocument,
     docType: ctx.docType,
     documentNumber: ctx.documentNumber,
     wspTemplateId: ctx.wspTemplateId,
@@ -467,7 +471,7 @@ export function applyDraftToState(
       wetTemplateId: ctx.wetTemplateId,
       psTemplateId: ctx.psTemplateId,
       wspTemplateId: ctx.wspTemplateId,
-      blankDocument: firstOpenBlank,
+      blankDocument: !!ctx.blankDocument,
       docType: ctx.docType,
       documentNumber: ctx.documentNumber,
       sourceOutline: ctx.sourceOutline,
@@ -513,7 +517,7 @@ export function applyDraftToState(
   const nextMediaEarly = initialOmMedia(
     ctx.projectType,
     mergedMedia,
-    firstOpenBlank,
+    !!ctx.blankDocument,
     ctx.psTemplateId,
     ctx.wetTemplateId,
     ctx.docType,

@@ -16,7 +16,6 @@ import {
 } from './om-front-matter';
 import { OM_BODY_TYPO, bodyFontSizeCss, resolveBodyPx } from './om-body-typo';
 import {
-  getOmTemplate,
   majorBodyFieldId,
   PARENT_HEADINGS,
   type FixedSection,

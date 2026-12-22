@@ -218,7 +218,7 @@ describe('opening a manual the server no longer has (renamed or deleted), throug
     knewOld();
     dashboardDelete(OLD);
     set('mci_om_context', oldCtx);
-    expect(await startBlankOmSession()).toBe(true);
+    expect(await startBlankOmSession(OLD)).toBe(true);
     expect(reload).toHaveBeenCalled();
     expect(open(OLD, 404).missing).toBe(false);
   });

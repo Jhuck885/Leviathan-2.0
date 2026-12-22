@@ -7,6 +7,7 @@ import { DEFAULT_CP_TEMPLATE_ID } from './om-cp-templates';
 import { defaultWspTemplateId } from './om-wsp-templates';
 import { isWspDocType } from './om-template-wsp';
 import { launchContext } from './om-open-context';
+import { withIdentityOf } from './om-book-identity';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -170,23 +171,19 @@ export async function fetchSavedBook(
   }
 }
 
-const TEMPLATE_KEYS = ['wetTemplateId', 'psTemplateId', 'wspTemplateId'] as const;
-
 /**
  * The context a register row's O&M button opens the builder with. A new book starts on its
  * system's new-book template (the WET RO Template for TRT); one the server gave no answer for
- * starts on the system default (plh-goby for TRT). A book already saved under the number keeps
- * the template in its saved context.
+ * starts on the system default (plh-goby for TRT). A book already saved under the number opens
+ * with its saved identity: division, document kind, template ids, blank and exact-copy marks.
  */
-export function registerOmContext(entry: DocumentRegisterEntry, saved: SavedBook = { status: 'new' }): Record<string, string> {
-  const ctx = registerOmBaseContext(entry, saved.status === 'new');
+export function registerOmContext(
+  entry: DocumentRegisterEntry,
+  saved: SavedBook = { status: 'new' }
+): Record<string, unknown> {
+  const ctx: Record<string, unknown> = registerOmBaseContext(entry, saved.status === 'new');
   if (saved.status !== 'exists') return ctx;
-  for (const key of TEMPLATE_KEYS) {
-    delete ctx[key];
-    const v = saved.ctx[key];
-    if (typeof v === 'string' && v) ctx[key] = v;
-  }
-  return ctx;
+  return withIdentityOf(ctx, saved.ctx);
 }
 
 function registerOmBaseContext(entry: DocumentRegisterEntry, isNew: boolean): Record<string, string> {
@@ -264,12 +261,12 @@ export function bookNotStoredMessage(documentNumber: string, why?: string): stri
  */
 export async function seedRegisterLaunch(
   documentNumber: string,
-  ctx: Record<string, string>,
+  ctx: Record<string, unknown>,
   saved: SavedBook,
   post: (draft: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>
 ): Promise<{ seeded: boolean; ro?: boolean; ok: boolean; error?: string }> {
   if (saved.status !== 'new') return { seeded: false, ok: true };
-  if (ctx.projectType === 'TRT' && isRoTemplateId(ctx.wetTemplateId)) {
+  if (ctx.projectType === 'TRT' && isRoTemplateId(String(ctx.wetTemplateId || ''))) {
     const posted = await storeRoTemplateBook(documentNumber, ctx, post);
     return { seeded: true, ro: true, ...posted };
   }

@@ -12,7 +12,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { DocumentContextBar, type DocCtx } from '@/components/DocumentContextBar';
-import { syncStoredDivisionFromDocumentNumber } from '@/lib/om-sync-division-storage';
 import { setNavPaneOpen } from '@/lib/om-nav-pane-state';
 
 const nav = vi.hoisted(() => ({ close: vi.fn() }));
@@ -256,18 +255,6 @@ afterEach(async () => {
 });
 
 describe('a sourceOutline context is not rewritten from the number', () => {
-  it('sync storage keeps a PS outline on a TRT number', () => {
-    localStorage.setItem(KEY, SOURCE_ON_TRT);
-    syncStoredDivisionFromDocumentNumber(COPY);
-    expect(localStorage.getItem(KEY)).toBe(SOURCE_ON_TRT);
-  });
-
-  it('sync storage keeps a WET outline on a PS number', () => {
-    localStorage.setItem(KEY, SOURCE_WET_ON_PS);
-    syncStoredDivisionFromDocumentNumber('MCI-PS-9999997-COPY-OMM-REV0');
-    expect(localStorage.getItem(KEY)).toBe(SOURCE_WET_ON_PS);
-  });
-
   it('DocumentContextBar does not retarget a sourceOutline book', async () => {
     const onCtxChange = vi.fn();
     await renderBar(SOURCE_ON_TRT, onCtxChange);

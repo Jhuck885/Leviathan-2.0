@@ -13,7 +13,6 @@ import { createHousingAttachmentIndexes } from '@/lib/om-presets/ftx-housing-ind
 import { createAllWetAttachmentIndexes } from '@/lib/om-presets/wet-attachment-index';
 import { createWetPreventiveMaintenanceTable } from '@/lib/om-presets/wet-pm-table';
 import { type MediaMap, emptyMedia, getMedia } from '@/lib/om-media';
-import { isBlankOmSession } from '@/lib/om-blank-flag';
 import { tableLooksLikeWetIndex } from '@/lib/om-ftx-index-guard';
 import { sanitizePsFields, sanitizeFloboyBrandFields, stripForeignGoByFields } from '@/lib/om-division-sanitize';
 import { isPsHousingUnit, isPsWtp } from '@/lib/om-ps-templates';
@@ -148,7 +147,7 @@ export function initialOmFields(
   const documentNumber = typeof ctx === 'string' ? '' : String(ctx.documentNumber || '');
   const sourceOutline = typeof ctx === 'object' ? ctx.sourceOutline : undefined;
   const blankFlag =
-    (typeof ctx === 'object' && !!ctx.blankDocument) || isBlankOmSession();
+    typeof ctx === 'object' && !!ctx.blankDocument;
   const blank = blankFlag && !draftFieldsHaveText(draftFields);
 
   const locked = lockSession({
@@ -322,7 +321,7 @@ export function initialOmMedia(
     wetTemplateId,
     psTemplateId,
     wspTemplateId: opts.wspTemplateId,
-    blankDocument: !!blankDocument || isBlankOmSession(),
+    blankDocument: !!blankDocument,
     sourceOutline: opts.sourceOutline,
   });
 
@@ -352,7 +351,7 @@ export function initialOmMedia(
   // WSP, blank, CP, ENG, MNT, and RO Template books never receive stock O&M tables or attachment indexes.
   if (locked.kind === 'WSP') return stripRedundantTocTitles(map);
   if (locked.blank) return stripRedundantTocTitles(map);
-  if ((blankDocument || isBlankOmSession()) && !draftMediaHasPayload(map)) {
+  if (blankDocument && !draftMediaHasPayload(map)) {
     return stripRedundantTocTitles(map);
   }
 

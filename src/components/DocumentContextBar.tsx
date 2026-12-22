@@ -16,8 +16,6 @@ import { projectTypeFromDocumentNumber } from '@/lib/om-cover-panel-brand';
 import { coverDocTypeCode } from '@/lib/om-cover-project-number';
 import { docTypeNameFor } from '@/lib/om-wsp-detect';
 import { lockSession } from '@/lib/om-division-lock';
-import { syncStoredDivisionFromDocumentNumber } from '@/lib/om-sync-division-storage';
-import { isStaleWetProjectPhrase } from '@/lib/om-replace-wet-leak';
 import { RenameDocumentDialog, saveSameNumberParameters } from './RenameDocumentDialog';
 import { DocNumberText } from './DocNumberText';
 
@@ -75,44 +73,6 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
     setDescription(ctx.description || '');
     setProjectNumber(ctx.projectNumber || '');
   }, [ctx.client, ctx.description, ctx.projectNumber]);
-
-  useEffect(() => {
-    const type = projectTypeFromDocumentNumber(ctx.documentNumber);
-    const kind = coverDocTypeCode(ctx.documentNumber, ctx.docType);
-    const current = (ctx.projectType || '').toUpperCase();
-    // Same rule as lockSession: an exact copy keeps the source division and its template ids.
-    // The number's division stays the register row and the print brand, and does not retarget the outline.
-    const locked = lockSession({
-      projectType: ctx.projectType,
-      documentNumber: ctx.documentNumber,
-      docType: kind || ctx.docType,
-      wetTemplateId: ctx.wetTemplateId,
-      psTemplateId: ctx.psTemplateId,
-      wspTemplateId: ctx.wspTemplateId,
-      blankDocument: ctx.blankDocument,
-      sourceOutline: ctx.sourceOutline,
-    });
-    const keepSource = !!type && locked.division !== type;
-    const staleDesc = !keepSource && type === 'PS' && isStaleWetProjectPhrase(ctx.description);
-    const typeOk = keepSource || !type || type === current;
-    const kindOk = !kind || String(ctx.docType || '').toUpperCase() === kind;
-    if (typeOk && kindOk && !staleDesc) {
-      syncStoredDivisionFromDocumentNumber(ctx.documentNumber);
-      return;
-    }
-    const next: DocCtx = { ...ctx };
-    if (type && !keepSource) next.projectType = type;
-    if (kind) {
-      next.docType = kind;
-      next.docTypeName = docTypeNameFor(kind);
-    }
-    if (type === 'PS' && !keepSource) {
-      next.wetTemplateId = undefined;
-      if (staleDesc) next.description = '';
-    }
-    syncStoredDivisionFromDocumentNumber(ctx.documentNumber);
-    onCtxChange(next);
-  }, [ctx, onCtxChange]);
 
   const unnumbered = isPlaceholderDocNumber(ctx.documentNumber);
   const shownType = coverDocTypeCode(ctx.documentNumber, ctx.docType) || ctx.docType;
