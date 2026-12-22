@@ -18,7 +18,6 @@ import { tableLooksLikeWetIndex } from '@/lib/om-ftx-index-guard';
 import { sanitizePsFields, sanitizeFloboyBrandFields, stripForeignGoByFields } from '@/lib/om-division-sanitize';
 import { isPsHousingUnit, isPsWtp } from '@/lib/om-ps-templates';
 import { isWspDocType } from '@/lib/om-template-wsp';
-import { isPcnDocType } from '@/lib/om-template-pcn';
 import {
   createPcnApprovalTable,
   createPcnChangeTypeTable,
@@ -185,7 +184,7 @@ export function initialOmFields(
     );
   }
 
-  if (locked.kind === 'PCN' || isPcnDocType(docType, documentNumber)) {
+  if (locked.kind === 'PCN') {
     const tpl = selectOmTemplate(type, {
       docType: 'PCN',
       documentNumber,
@@ -327,7 +326,7 @@ export function initialOmMedia(
     sourceOutline: opts.sourceOutline,
   });
 
-  if (locked.kind === 'PCN' || isPcnDocType(docType, documentNumber)) {
+  if (locked.kind === 'PCN') {
     const seed: [string, ReturnType<typeof createPcnRevisionTable>][] = [
       ['s2', createPcnRevisionTable()],
       ['s3', createPcnApprovalTable()],

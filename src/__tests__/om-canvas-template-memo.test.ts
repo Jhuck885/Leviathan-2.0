@@ -12,11 +12,11 @@ vi.mock('@/lib/om-template-select', async (orig) => {
   const m = await orig<typeof import('@/lib/om-template-select')>();
   return {
     ...m,
-    selectOmTemplate: (...a: Parameters<typeof m.selectOmTemplate>) => {
+    selectOmTemplateFromCtx: (...a: Parameters<typeof m.selectOmTemplateFromCtx>) => {
       // Only the canvas's own pick (helpers it calls may pick a template for their own use).
       const caller = (new Error().stack || '').split('\n')[2] || '';
       if (caller.includes('OmBuilderCanvas')) spy.calls.push(a);
-      return m.selectOmTemplate(...a);
+      return m.selectOmTemplateFromCtx(...a);
     },
   };
 });
@@ -75,6 +75,7 @@ describe('canvas template', () => {
     ['projectType', 'CP'],
     ['wetTemplateId', 'blank'],
     ['psTemplateId', 'blank'],
+    ['wspTemplateId', 'wsp-blank'],
     ['blankDocument', true],
     ['docType', 'SOP'],
     ['documentNumber', 'MCI-TRT-9999997-OMM-REV1'],
@@ -83,6 +84,6 @@ describe('canvas template', () => {
     const first = spy.calls.length;
     await render({ ...baseCtx, [key]: value });
     expect(spy.calls.length).toBe(first + 1);
-    expect(spy.calls.at(-1)![0]).toBe(key === 'projectType' ? value : baseCtx.projectType);
+    expect((spy.calls.at(-1)![0] as Record<string, unknown>).projectType).toBe(key === 'projectType' ? value : baseCtx.projectType);
   });
 });

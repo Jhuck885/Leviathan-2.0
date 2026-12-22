@@ -466,6 +466,7 @@ export function applyDraftToState(
       client: ctx.client,
       wetTemplateId: ctx.wetTemplateId,
       psTemplateId: ctx.psTemplateId,
+      wspTemplateId: ctx.wspTemplateId,
       blankDocument: firstOpenBlank,
       docType: ctx.docType,
       documentNumber: ctx.documentNumber,
@@ -555,6 +556,7 @@ export function applyDraftToState(
       psTemplateId: ctx.psTemplateId,
       wspTemplateId: ctx.wspTemplateId,
       blankDocument: ctx.blankDocument,
+      ...(ctx.sourceOutline ? { sourceOutline: true as const } : {}),
       ...(persistableBodyFontSize(ctx.bodyFontSize)
         ? { bodyFontSize: persistableBodyFontSize(ctx.bodyFontSize) }
         : {}),

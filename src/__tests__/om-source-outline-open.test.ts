@@ -284,16 +284,15 @@ describe('a sourceOutline context is not rewritten from the number', () => {
   });
 });
 
-describe('non-sourceOutline books still follow the number', () => {
-  it.each(PROBE)('$name: storage and the context bar follow the number', async (row) => {
+describe('explicit stored outlines are unconditionally authoritative even without sourceOutline', () => {
+  it.each(PROBE)('$name: explicit stored outline is preserved by storage and the context bar', async (row) => {
     const onCtxChange = vi.fn();
     await renderBar(row.before, onCtxChange);
-    expect(localStorage.getItem(KEY), row.name).toBe(row.after);
-    expect(onCtxChange, row.name).toHaveBeenCalled();
-    const next = onCtxChange.mock.calls[0][0] as DocCtx;
-    expect(next.projectType, row.name).toBe(row.projectType);
-    if (row.docType) expect(next.docType, row.name).toBe(row.docType);
-    if (row.clearWet) expect(next.wetTemplateId, row.name).toBeUndefined();
+    const stored = JSON.parse(localStorage.getItem(KEY) || '{}') as Record<string, unknown>;
+    const beforeObj = JSON.parse(row.before) as Record<string, unknown>;
+    expect(stored.projectType, row.name).toBe(beforeObj.projectType);
+    if (beforeObj.psTemplateId) expect(stored.psTemplateId, row.name).toBe(beforeObj.psTemplateId);
+    if (beforeObj.wetTemplateId) expect(stored.wetTemplateId, row.name).toBe(beforeObj.wetTemplateId);
   });
 });
 
@@ -460,15 +459,16 @@ describe('renaming or revising a book that is not an exact copy still follows th
     }
     await waitUntil(() => onCtxChange.mock.calls.length > before, mode + ' did not update the context');
     const next = onCtxChange.mock.calls.at(-1)?.[0] as DocCtx;
-    expect(next.projectType).toBe('TRT');
+    expect(next.projectType).toBe('PS');
+    expect(next.psTemplateId).toBe('ps-go-by');
     expect(next.documentNumber).toBe(mode === 'rename' ? COPY2 : REVISED);
   }
 
-  it('a leaked PS id is replaced by the TRT number on rename', async () => {
+  it('an explicit stored PS outline stays PS on rename to a TRT number', async () => {
     await change('rename');
   }, 30000);
 
-  it('a leaked PS id is replaced by the TRT number on revise', async () => {
+  it('an explicit stored PS outline stays PS on revise on a TRT number', async () => {
     await change('revise');
   }, 30000);
 
@@ -499,7 +499,7 @@ describe('renaming or revising a book that is not an exact copy still follows th
     await clickButton('Save corrected number');
     await waitUntil(() => onCtxChange.mock.calls.length > before, 'rename did not update the context');
     const next = onCtxChange.mock.calls.at(-1)?.[0] as DocCtx;
-    expect(next.projectType).toBe(division);
+    expect(next.projectType).toBe('TRT');
     expect(next.wetTemplateId).toBe('plh-goby');
   }, 30000);
 });

@@ -54,15 +54,14 @@ describe('om-outline-gap-media', () => {
     expect(absorbOutlineGapMedia(map, ps, {})).toBe(map);
   });
 
-  it('initialOmMedia seeds WSP-TRT indexes onto Hardware (s8), not gap s7', () => {
+  it('initialOmMedia seeds no stray O&M attachment indexes onto fresh WSP-TRT books (neither s7 nor s8)', () => {
     const map = initialOmMedia('TRT', null, false, null, null, 'WSP', 'MCI-TRT-9999997-WSP-REV0');
-    // Node path seeds indexes then remaps; s7 must be empty/absent, pump rows on s8.
     const s7tables = map.s7?.tables || [];
     const s8rows = (map.s8?.tables || []).flatMap((t) => t.rows || []).map((r) => String(r[0] || ''));
     expect(s7tables.some((t) => (t.rows || []).some((r) => String(r[0]).includes('HIGH PRESSURE PUMP')))).toBe(
       false
     );
-    expect(s8rows.some((r) => r.includes('HIGH PRESSURE PUMP DATA'))).toBe(true);
+    expect(s8rows.some((r) => r.includes('HIGH PRESSURE PUMP DATA'))).toBe(false);
   });
 
   it('open+close produces zero writes: absorb result must not be assigned back', () => {

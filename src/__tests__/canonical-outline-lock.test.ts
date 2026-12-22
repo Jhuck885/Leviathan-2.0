@@ -18,7 +18,7 @@ import { IDENTITY_KEYS, withOwnDivision } from '@/lib/om-book-identity';
 import { contextForNumberEdit } from '@/lib/admin-number-edit';
 import { exactCopyContext } from '@/lib/om-copy-reset';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
-import { defaultOpenMajors, defaultOpenSubs, normalizeContext } from '@/lib/om-builder-model';
+import { applyDraftToState, defaultOpenMajors, defaultOpenSubs, normalizeContext } from '@/lib/om-builder-model';
 import { renderLoadedBook } from '@/lib/drafts-import/open-render';
 import { printOutline } from '@/lib/print-outline';
 import { WTP_FIELDS } from '@/lib/om-presets/ftx-wtp-verbiage';
@@ -541,6 +541,68 @@ describe('3. initialOmMedia, initialOmFields, and cross-surface parity', () => {
     expect(sampleKey).toBeTruthy();
     expect(goByFields[sampleKey]).not.toBe(WTP_FIELDS[sampleKey]);
     expect(wtpFields[sampleKey]).toBe(WTP_FIELDS[sampleKey]);
+  });
+
+  it('applyDraftToState passes wspTemplateId into initialOmFields for non-default WSP books', () => {
+    // wsp-blank on PS: must seed empty bodies (NOT Endurance stock verbiage)
+    const blankParsed = normalizeContext({
+      documentNumber: 'MCI-PS-9999997-BLANKWSP-WSP-REV0',
+      projectType: 'PS',
+      docType: 'WSP',
+      wspTemplateId: 'wsp-blank',
+    })!;
+    let blankFields: Record<string, string> = {};
+    applyDraftToState(blankParsed, null, {
+      setFields: (v) => { blankFields = v; },
+      setMediaMap: () => {},
+      setCustomSections: () => {},
+      setCover: () => {},
+      setRevisionRows: () => {},
+      setCtx: () => {},
+      setSectionOverrides: () => {},
+    });
+    expect(Object.values(blankFields).every((v) => !v.trim())).toBe(true);
+
+    // wsp-endurance copied onto CP: must seed Endurance stock verbiage
+    const cpEnduranceParsed = normalizeContext({
+      documentNumber: 'MCI-CP-9999997-ENDUR-WSP-REV0',
+      projectType: 'CP',
+      docType: 'WSP',
+      wspTemplateId: 'wsp-endurance',
+    })!;
+    let cpEnduranceFields: Record<string, string> = {};
+    applyDraftToState(cpEnduranceParsed, null, {
+      setFields: (v) => { cpEnduranceFields = v; },
+      setMediaMap: () => {},
+      setCustomSections: () => {},
+      setCover: () => {},
+      setRevisionRows: () => {},
+      setCtx: () => {},
+      setSectionOverrides: () => {},
+    });
+    expect(Object.values(cpEnduranceFields).some((v) => v.trim().length > 20)).toBe(true);
+  });
+
+  it('PCN document number does NOT override explicit stored docType: OMM in lockDocKind, initialOmFields, or initialOmMedia', () => {
+    expect(lockDocKind('PCN-9999997', 'OMM')).toBe('OMM');
+    const fields = initialOmFields({
+      projectType: 'PS',
+      psTemplateId: 'ps-go-by',
+      docType: 'OMM',
+      documentNumber: 'PCN-9999997',
+    });
+    expect(Object.values(fields).some((v) => v.includes('PRODUCT CHANGE NOTICE'))).toBe(false);
+    const media = initialOmMedia('PS', null, false, 'ps-go-by', null, 'OMM', 'PCN-9999997');
+    expect(media.s2?.tables?.some((t) => /revision/i.test(t.title || '')) ?? false).toBe(false);
+  });
+
+  it('outlineDivision preserves saved TRT when kind is MNT even if wetTemplateId is missing', () => {
+    const locked = lockSession({
+      documentNumber: 'MCI-PS-9999997-FILTER-MNT-REV0',
+      projectType: 'TRT',
+      docType: 'MNT',
+    });
+    expect(locked).toMatchObject({ division: 'TRT', kind: 'MNT', wetTemplateId: 'mmf-filter-maint', blank: false });
   });
 
   it('canonical resolver, defaultOpenMajors/Subs, and open-render resolve identical outlines (including wsp-blank)', () => {

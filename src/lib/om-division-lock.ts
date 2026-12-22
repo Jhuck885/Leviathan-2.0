@@ -54,15 +54,16 @@ export function lockDocKind(
   docType?: string | null
 ): DocKind {
   const dt = String(docType || '').trim().toUpperCase();
-  const fromNum = coverDocTypeCode(documentNumber, null).toUpperCase();
   if (dt === 'WSP' || dt === 'WS' || isWspDocType(docType)) return 'WSP';
   if (dt === 'MNT') return 'MNT';
   if (dt === 'SOP') return 'SOP';
-  if (dt === 'PCN' || fromNum === 'PCN') return 'PCN';
+  if (dt === 'PCN') return 'PCN';
   if (dt === 'OMM') return 'OMM';
+  const fromNum = coverDocTypeCode(documentNumber, null).toUpperCase();
   if (fromNum === 'WSP' || fromNum === 'WS') return 'WSP';
   if (fromNum === 'MNT') return 'MNT';
   if (fromNum === 'SOP') return 'SOP';
+  if (fromNum === 'PCN') return 'PCN';
   if (fromNum === 'OMM') return 'OMM';
   return 'OTHER';
 }
@@ -133,7 +134,7 @@ function outlineDivision(
 
   if (saved && saved !== numberDivision) {
     if (kind === 'WSP' && (wsp || blank)) return saved;
-    if (saved === 'TRT' && (wet || blank)) return 'TRT';
+    if (saved === 'TRT' && (wet || blank || kind === 'MNT')) return 'TRT';
     if (saved === 'CP' && (cp || userPs || blank)) return 'CP';
     if (saved === 'ENG' && (blank || userPs || userWet)) return 'ENG';
     if ((saved === 'PS' || saved === 'FB') && (ps || userPs || blank)) return saved;
