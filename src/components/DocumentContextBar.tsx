@@ -12,7 +12,6 @@ import { isOwner } from '@/lib/owner';
 import { bookRole } from '@/lib/om-book-role';
 import { ManualStatusBadge, type BadgeKind } from './ManualStatusBadge';
 import { SessionEmailContext } from '@/lib/session-email-context';
-import { projectTypeFromDocumentNumber } from '@/lib/om-cover-panel-brand';
 import { coverDocTypeCode } from '@/lib/om-cover-project-number';
 import { docTypeNameFor } from '@/lib/om-wsp-detect';
 import { lockSession } from '@/lib/om-division-lock';
@@ -252,25 +251,21 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
         onClose={() => setRenameOpen(false)}
         onRenamed={({ to, ctx: next }) => {
           const kind = coverDocTypeCode(to, String(next.docType ?? ctx.docType));
-          const numberType = projectTypeFromDocumentNumber(to);
-          // Same rule as open: an exact copy keeps the source division. Any other book takes the
-          // division in the new number (revise and correct both land here).
+          // A rename changes the number, never the outline: the book's own kind, division and
+          // template ids stay as they were, whatever the new number says.
           const locked = lockSession({
             projectType: ctx.projectType,
-            documentNumber: to,
-            docType: kind || String(next.docType ?? ctx.docType),
+            documentNumber: ctx.documentNumber,
+            docType: ctx.docType,
             wetTemplateId: ctx.wetTemplateId,
             psTemplateId: ctx.psTemplateId,
             wspTemplateId: ctx.wspTemplateId,
             blankDocument: ctx.blankDocument,
             sourceOutline: ctx.sourceOutline,
           });
-          const type =
-            numberType && locked.division !== numberType
-              ? locked.division
-              : numberType || String(next.projectType ?? ctx.projectType);
-          // The label comes from the book the server stored under `to`: Assign/correct keeps a Master
-          // (marked with its new number); a copy or new revision never has one.
+          const docType = ctx.docType || kind || String(next.docType ?? '');
+          // The label comes from the book the server stored under the new number: Assign/correct
+          // keeps a Master (marked with its new number); a copy or new revision never has one.
           const numbered: DocCtx = { ...withoutManualStatus({ ...ctx }), ...manualStatusFields(next, to) };
           onCtxChange({
             ...numbered,
@@ -278,12 +273,14 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
             projectNumber: String(next.projectNumber ?? ctx.projectNumber),
             client: String(next.client ?? ctx.client),
             description: String(next.description ?? ctx.description),
-            projectType: type,
+            projectType: locked.division,
             revision: String(next.revision ?? ctx.revision),
             revisionLabel: String(next.revisionLabel ?? ctx.revisionLabel),
-            docType: kind || String(next.docType ?? ctx.docType),
-            docTypeName: kind ? docTypeNameFor(kind) : String(next.docTypeName ?? ctx.docTypeName),
-            wetTemplateId: locked.division === 'TRT' || type !== 'PS' ? ctx.wetTemplateId : undefined,
+            docType,
+            docTypeName: docType === kind ? docTypeNameFor(kind) : ctx.docTypeName || String(next.docTypeName ?? ''),
+            wetTemplateId: locked.wetTemplateId,
+            psTemplateId: locked.psTemplateId,
+            wspTemplateId: locked.wspTemplateId,
           });
         }}
       />

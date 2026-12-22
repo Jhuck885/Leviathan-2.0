@@ -338,7 +338,10 @@ export function applyDraftToState(
     !hasWork && !incomingWsp && !vms && !!parsed.blankDocument;
   let ctx = parsed;
 
-  if (!firstOpenBlank && incomingWsp && draft?.ctx && typeof draft.ctx === 'object') {
+  // A blank launcher context is still a WSP book when its number or docType says so; the saved
+  // book's identity must win there too (looksLikeWrittenSpec is false for any blank).
+  const wspBook = incomingWsp || (parsedBlank && looksLikeWrittenSpec({ docType: parsed.docType, documentNumber: parsed.documentNumber }));
+  if (!firstOpenBlank && wspBook && draft?.ctx && typeof draft.ctx === 'object') {
     const fromServer = normalizeContext({ ...draft.ctx, documentNumber: parsed.documentNumber });
     if (fromServer) {
       ctx = {
@@ -363,10 +366,11 @@ export function applyDraftToState(
       wspTemplateId: undefined,
     };
   } else if (hasWork || vms) {
+    // Keep the saved WSP identity merged above: spread the merged ctx, not the launcher's parsed.
     ctx = {
-      ...parsed,
-      blankDocument: vms ? false : parsed.blankDocument,
-      psTemplateId: vms ? parsed.psTemplateId || DEFAULT_CP_TEMPLATE_ID : parsed.psTemplateId,
+      ...ctx,
+      blankDocument: vms ? false : ctx.blankDocument,
+      psTemplateId: vms ? ctx.psTemplateId || DEFAULT_CP_TEMPLATE_ID : ctx.psTemplateId,
     };
   }
 

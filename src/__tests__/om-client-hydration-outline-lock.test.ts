@@ -21,6 +21,17 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
+const rename = vi.hoisted(() => ({ to: '', ctx: {} as Record<string, unknown> }));
+vi.mock('@/components/RenameDocumentDialog', async (orig) => {
+  const real = await orig<typeof import('@/components/RenameDocumentDialog')>();
+  const { createElement: h } = await import('react');
+  return {
+    ...real,
+    RenameDocumentDialog: (p: { open: boolean; onRenamed: (r: { to: string; ctx: Record<string, unknown> }) => void }) =>
+      p.open ? h('button', { type: 'button', onClick: () => p.onRenamed({ to: rename.to, ctx: rename.ctx }) }, 'fake-renamed') : null,
+  };
+});
+
 import { OmBuilder } from '@/components/OmBuilder';
 import { DocumentContextBar, type DocCtx } from '@/components/DocumentContextBar';
 import { applyDraftToState, normalizeContext, type LoadedDraft, type OmBuilderContext } from '@/lib/om-builder-model';
@@ -84,21 +95,18 @@ describe('a Blank document stays blank after its first edit', () => {
 });
 
 describe('applyDraftToState prefers the saved WSP identity', () => {
-  it('server wspTemplateId wins over a stale launcher wspTemplateId', () => {
-    const doc = 'MCI-PS-9999997-WSPX-WSP-REV0';
-    const parsed = { documentNumber: doc, num: doc, projectType: 'PS', docType: 'WSP', wspTemplateId: 'wsp-ps' };
-    const serverCtx = { documentNumber: doc, projectType: 'PS', docType: 'WSP', wspTemplateId: 'wsp-endurance' };
+  it.each([
+    ['PS: stale endurance launcher, saved blank', 'MCI-PS-9999997-WSPX-WSP-REV0', 'PS', { wspTemplateId: 'wsp-endurance' }, { wspTemplateId: 'wsp-blank', blankDocument: true }, 'wsp-blank', true],
+    ['PS: stale blank launcher, saved endurance', 'MCI-PS-9999997-WSPY-WSP-REV0', 'PS', { wspTemplateId: 'wsp-blank', blankDocument: true }, { wspTemplateId: 'wsp-endurance' }, 'wsp-endurance', false],
+    ['TRT: stale endurance launcher, saved TRT blank', 'MCI-TRT-9999997-WSPB-WSP-REV0', 'TRT', { wspTemplateId: 'wsp-endurance' }, { wspTemplateId: 'wsp-trt-blank', blankDocument: true }, 'wsp-trt-blank', false],
+    ['TRT: stale TRT blank launcher, saved endurance', 'MCI-TRT-9999997-WSPC-WSP-REV0', 'TRT', { wspTemplateId: 'wsp-trt-blank', blankDocument: true }, { wspTemplateId: 'wsp-endurance' }, 'wsp-endurance', false],
+  ])('%s (saved book has content)', (_name, doc, div, launch, saved, wantWsp, wantBlank) => {
+    const parsed = { documentNumber: doc, num: doc, projectType: div, docType: 'WSP', ...launch };
+    const serverCtx = { documentNumber: doc, projectType: div, docType: 'WSP', ...saved };
     const out = paint(parsed, { fields: { s1: 'Spec text.' }, mediaMap: {}, ctx: serverCtx } as unknown as LoadedDraft);
-    expect(out.ctx?.wspTemplateId).toBe('wsp-endurance');
-  });
-
-  it('server wsp-blank stays blank', () => {
-    const doc = 'MCI-TRT-9999997-WSPB-WSP-REV0';
-    const parsed = { documentNumber: doc, num: doc, projectType: 'TRT', docType: 'WSP', wspTemplateId: 'wsp-trt' };
-    const serverCtx = { documentNumber: doc, projectType: 'TRT', docType: 'WSP', wspTemplateId: 'wsp-blank' };
-    const out = paint(parsed, { fields: { s1: 'Spec text.' }, mediaMap: {}, ctx: serverCtx } as unknown as LoadedDraft);
-    // TRT's blank WSP outline is wsp-trt-blank.
-    expect(out.ctx?.wspTemplateId).toBe('wsp-trt-blank');
+    expect(out.fields?.s1).toBe('Spec text.');
+    expect(out.ctx?.wspTemplateId).toBe(wantWsp);
+    expect(!!out.ctx?.blankDocument).toBe(wantBlank);
   });
 });
 
@@ -219,6 +227,63 @@ describe('DocumentContextBar never changes outline identity', () => {
     });
     expect(onCtxChange).not.toHaveBeenCalled();
     expect(localStorage.getItem('mci_om_context')).toBe(stored);
+  });
+});
+
+describe('DocumentContextBar rename keeps the locked outline identity', () => {
+  let root: Root | null = null;
+  let host: HTMLDivElement | null = null;
+  afterEach(() => {
+    act(() => root?.unmount());
+    host?.remove();
+    root = null;
+    host = null;
+    vi.unstubAllGlobals();
+  });
+
+  const button = (label: string) =>
+    [...document.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === label) as HTMLButtonElement | undefined;
+
+  /** Drive onRenamed with the new number; the server's ctx for it is serverCtx. */
+  async function renameTo(raw: Ctx, to: string, serverCtx: Ctx) {
+    localStorage.clear();
+    rename.to = to;
+    rename.ctx = serverCtx;
+    const onCtxChange = vi.fn();
+    const ctx = { projectNumber: '', client: '', description: 'Book', revision: '0', revisionLabel: '', docTypeName: '', ...raw } as unknown as DocCtx;
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    await act(async () => {
+      root = createRoot(host!);
+      root.render(createElement(DocumentContextBar, { ctx, onCtxChange }));
+    });
+    await act(async () => button('Change number')!.click());
+    await act(async () => button('fake-renamed')!.click());
+    expect(onCtxChange, 'rename finished').toHaveBeenCalled();
+    return onCtxChange.mock.calls.at(-1)![0] as DocCtx;
+  }
+
+  it.each([
+    ['WSP', { documentNumber: 'MCI-PS-9999997-RNW-WSP-REV0', projectType: 'PS', docType: 'WSP', wspTemplateId: 'wsp-endurance' }, 'MCI-PS-9999997-RNW-OMM-REV0'],
+    ['MNT', { documentNumber: 'MCI-TRT-9999997-RNM-MNT-REV0', projectType: 'TRT', docType: 'MNT', wetTemplateId: 'mmf-filter-maint' }, 'MCI-TRT-9999997-RNM-OMM-REV0'],
+    ['PCN', { documentNumber: 'MCI-PS-9999997-RNP-PCN-REV0', projectType: 'PS', docType: 'PCN' }, 'MCI-PS-9999997-RNP-OMM-REV0'],
+  ])('%s book renamed to an OMM number keeps docType and template', async (_k, raw, to) => {
+    const out = await renameTo(raw as Ctx, to, { documentNumber: to, projectType: (raw as Ctx).projectType, docType: 'OMM' });
+    expect(out.documentNumber).toBe(to);
+    expect(out.docType).toBe((raw as Ctx).docType);
+    expect(out.projectType).toBe((raw as Ctx).projectType);
+    if ((raw as Ctx).wspTemplateId) expect(out.wspTemplateId).toBe((raw as Ctx).wspTemplateId);
+    if ((raw as Ctx).wetTemplateId) expect(out.wetTemplateId).toBe((raw as Ctx).wetTemplateId);
+  });
+
+  it('TRT book renamed to a FLOBOY- number keeps TRT and its wet template', async () => {
+    const raw = { documentNumber: 'MCI-TRT-9999997-RNF-OMM-REV0', projectType: 'TRT', docType: 'OMM', wetTemplateId: 'plh-goby' };
+    const to = 'FLOBOY-9999997-RNF-OMM-REV0';
+    const out = await renameTo(raw, to, { documentNumber: to, projectType: 'PS', docType: 'OMM' });
+    expect(out.documentNumber).toBe(to);
+    expect(out.projectType).toBe('TRT');
+    expect(out.docType).toBe('OMM');
+    expect(out.wetTemplateId).toBe('plh-goby');
   });
 });
 

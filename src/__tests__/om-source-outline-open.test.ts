@@ -3,10 +3,9 @@
  * Opening an exact copy must keep the source outline. The number's division is the register
  * row and the print brand. A book without sourceOutline still takes its outline from the number.
  *
- * These source-outline cases fail on main: DocumentContextBar rewrites projectType to the
- * number's division, and syncStoredDivisionFromDocumentNumber calls lockSession without
- * sourceOutline, so a PS copy on a TRT number becomes TRT / plh-goby on screen and in
- * mci_om_context.
+ * These source-outline cases failed before the outline lock: DocumentContextBar rewrote
+ * projectType to the number's division, so a PS copy on a TRT number became TRT / plh-goby
+ * on screen and in mci_om_context.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement } from 'react';
